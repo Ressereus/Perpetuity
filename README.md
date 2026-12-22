@@ -7,6 +7,7 @@
 **An offline Story Mode mod for Grand Theft Auto VI on Windows x64.**
 
 The gunman who escaped your last fight might come back for revenge. He might take his boss’s place. And if you agree to a truce, he could be the one who warns you about a raid.
+Is John Dog the generic NPC behind the e-mails that he seems?
 
 **[Download Perpetuity 0.5.9 Alpha for Windows](https://github.com/wShimp/Perpetuity/releases/download/v0.5.9-alpha/Perpetuity-0.5.9-Alpha-Windows.zip)** · [Release notes](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.9-alpha) · [Player guide](GUIDE.md)
 
