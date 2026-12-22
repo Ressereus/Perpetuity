@@ -1,0 +1,30 @@
+# Building Perpetuity 0.5.9 Alpha
+
+Players can use the [Windows download](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.9-alpha). These steps are for developers.
+
+## Windows x64
+
+Install Node.js (tested with 24), Visual Studio 2022 Build Tools with Desktop development with C++ and the Windows SDK, and the .NET Framework 4.x compiler. Open an x64 Native Tools prompt and run this from the repository root.
+
+    powershell -NoProfile -File .\build.ps1
+
+The build packages the Luau modules, compiles the native plugin, runs its bank and save-slot tests, stages the mod in `build/Files/Perpetuity`, and compiles `build/Install Perpetuity.exe`. It never launches the game. To work on scripts alone, run `node source/build.cjs --release`. The generated scripts are under `source/release/Perpetuity/scripts`. With the Luau CLI available, run `luau source/tests/Run.luau` after packaging to exercise the campaign.
+
+## Try a local build
+
+Extract the [0.5.9 Alpha Windows ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.9-alpha/Perpetuity-0.5.9-Alpha-Windows.zip) into a fresh staging folder. Keep its `Files/VISE` runtime and license notices. Copy the contents of `build` listed below into the matching locations in that folder.
+
+- `Files/Perpetuity` contains your plugin, scripts, fonts and sound cues.
+- `Install Perpetuity.exe` checks your rebuilt files and the pinned VISE 0.9.1 runtime against the embedded manifest.
+
+Follow [the installation guide](INSTALL.txt). Back up saves and campaign data before playtesting. Keep the manifest in `installer/Payload.cs` up to date if you add or rename files. The build refreshes hashes for existing mod files automatically.
+
+## Where to edit
+
+- [Luau modules](source/src) cover gameplay, menus, contracts and the simulation. [The packager](source/build.cjs) enforces the VISE script size limit.
+- [Art and audio](source/art) contain the portrait, fonts and sound cues.
+- [Native plugin](native/README.md) covers story slots, input fallback and the payment adapter.
+- [Installer](installer) contains the Windows installer and baseline file manifest.
+- [Tests](source/tests) include simulation scenarios and mock host fixtures.
+
+The [MIT license](LICENSE) covers original Perpetuity code. Third-party code, fonts and other components retain their own licenses. See [credits](NOTICE.md), [catalog notices](NOTICES.txt), [Kerosene](native/LICENSE-KEROSENE.txt), [VISE](native/LICENSE-VISE.txt) and the [font licenses](source/art/InPerpetuityFonts).

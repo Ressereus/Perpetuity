@@ -1,0 +1,36 @@
+-- Women's given names, men's given names, surnames.
+return {
+    Guardia={
+        "Adriana Ana Beatriz Caridad Carmen Celia Clara Consuelo Daisy Dalia Dulce Elena Emilia Estela Eva Gloria Graciela Haydée Ileana Inés Isabel Ivette Josefina Lidia Lourdes Lucía Luisa Maribel Maritza Marlen Marta Mercedes Milagros Miriam Natalia Niurka Olga Raquel Rosa Valeria Xiomara",
+        "Alberto Alexis Armando Arturo Camilo César Darío Eduardo Ernesto Esteban Federico Francisco Gustavo Humberto Jorge José-Luis Leonardo Lorenzo Luis Manuel Miguel Nelson Pablo Pedro Rafael Ramón Reinaldo Tomás Yordan",
+        "Acosta Aguilera Alonso Álvarez Batista Benítez Cabrera Calvo Cárdenas Carrasco Cedeño Céspedes Chacón Collazo Cortés Cuesta Díaz Domínguez Duarte Espinosa Fajardo Fernández Ferrer Fuentes García Gómez González Guerra Gutiérrez Hernández Iglesias Jiménez León Lima López Machado Márquez Méndez Montes Navarro Núñez Padrón Pérez Prieto Rodríguez Romero Sánchez Santana Valdés",
+    },
+    S4S={
+        "Adeline Agnès Altagrâce Anaïse Anne-Marie Carline Cassandra Claudette Darline Daphnée Déborah Éliane Emmanuella Esther Fabienne Farah Fabiola Florence Gaëlle Guerline Jacqueline Johanne Judith Ketsia Laure Lovely Lucienne Magalie Manoucheka Marie-Claire Micheline Mireille Nadège Nathalie Pascale Roseline Ruth Sabine Solange Tamara Vanessa",
+        "Alain Amos Anderson Richard Dimitri Davidson Dieudonné Eddy Éric Émilien Enock Ernst Kenny Evans Gérard Georges Gérald Jackson Jameson Jean-Marc Jonas Josué Kensley Luc Lucien Marc Mathias Ronald Serge",
+        "Abraham Alcide Alphonse Ambroise Anglade Armand Aubert Auguste Benoît Bernard Bertrand Bien-Aimé Blaise Boisvert Brice Cadet Charlier Clément Constant Damas Daniel Délice Desrosiers Dieujuste Dorval Dupré Duval Elie Exantus Faustin Félix Fortuné Gabriel Germain Guerrier Henry Hilaire Honoré Joseph-Louis Laguerre Laroche Léger Mathurin Nicolas Olivier Potin Saint-Fleur Saint-Louis Vincent",
+    },
+    PTT={
+        "Aaliyah Alexis Alicia Alisha Amara Amber Angela Anita April Brianna Candace Carmen Cierra Dana Danielle Ebony Erica Faith Gabrielle Imani Jade Janelle Jasmine Joy Kiara Latoya Leah Lisa Monique Nia Nicole Patrice Renee Rochelle Simone Talia Tamika Tasha Tiffany Valerie Whitney",
+        "Andre Anthony Brandon Cameron Curtis Damon Desmond Devin Donovan Quentin Eric Everett Jamal Jason Jordan Kendrick Kenneth Khalil Leon Marcus Marquise Miles Nathan Omar Quincy Russell Shawn Stefan Xavier",
+        "Adams Allen Anderson Austin Bailey Bell Bennett Bishop Boyd Bradley Butler Campbell Carter Clark Coleman Collins Cook Crawford Daniels Dixon Douglas Edwards Evans Fields Fisher Freeman Green Hall Harris Henderson Hill Howard Jackson Johnson Lewis Martin Mitchell Moore Morris Nelson Powell Richardson Scott Simmons Smith Thomas Walker Washington Wright",
+    },
+    M7={
+        "Abigail Alba Alejandra Alicia Alma Amanda Andrea Araceli Beatriz Brenda Cecilia Claudia Concepción Diana Doris Elena Eliana Esmeralda Estefanía Evelyn Fátima Flor Gabriela Guadalupe Irma Jacqueline Karla Laura Leticia Lorena Marisol María Nancy Noemí Patricia Reina Rocío Sandra Silvia Verónica Wendy",
+        "Abel Alfredo Alexander Alonso Antonio Armando Ariel Bryan César Darwin Dennis Douglas Edwin Elmer Ernesto Francisco Gerardo Guillermo Henry Hugo José Juan Mauricio Nelson Omar René Salvador Sergio Walter",
+        "Aguilar Alvarado Amaya Aquino Arévalo Ávila Ayala Ávalos Barahona Benítez Bonilla Cáceres Canales Carballo Castellanos Cea Cerén Chicas Claros Cortez Domínguez Dubón Escobar Espinoza Galdámez Granados Hernández Iraheta Lara Lemus López Martínez Mejía Menjívar Miranda Montoya Morán Orellana Palacios Pérez Portillo Quintanilla Ramírez Rivas Rodríguez Sánchez Vásquez Ventura Zelaya",
+    },
+    Polilla={
+        "Adela Adriana Alejandra Amparo Ángela Antonia Aura Camila Carolina Catalina Clara Cristina Daniela Diana Fernanda Gloria Isabel Juliana Laura Lina Lorena Lucía Luz Marcela Mariana Marina Marleny Martha Mónica Natalia Paola Paula Pilar Rocío Sara Sofía Tatiana Teresa Valentina Violeta Viviana",
+        "Alejandro Álvaro Andrés-Felipe Antonio Camilo César Diego Emilio Esteban Felipe Fernando Gabriel Germán Gonzalo Hernán Jaime Jorge Juan Julián Leonardo Mauricio Miguel Pablo Pedro Ricardo Santiago Sergio Simón Wilson",
+        "Acosta Álvarez Arango Arias Becerra Beltrán Bernal Botero Calderón Cárdenas Cardona Carmona Carvajal Castaño Castro Córdoba Correa Cortés Cuéllar Delgado Escobar Espitia García Gaviria Giraldo González Gómez Gutiérrez Hernández Jaramillo Londoño López Marín Martínez Medina Mendoza Montoya Moreno Muñoz Ocampo Ospina Pardo Ramírez Restrepo Ríos Rodríguez Salazar Vargas Zapata",
+    },
+    -- Shared city pool for visitors and groups without their own name list.
+    -- Neighborhoods combines these with local family names, then draws by UID.
+    -- Check short runs in names4 after changing pool lengths.
+    General={
+        "Abby Aisha Alexia Alice Alicia Alison Amelia Amira Angela Anika April Audrey Avery Beth Bianca Brooke Cara Carla Carmen Casey Celeste Charlotte Chelsea Chloe Christina Claire Cora Dana Daria Dawn Debra Eleanor Elena Emma Eva Evelyn Fatima Fiona Gina Grace Hailey Hannah Irene Iris Isabel Jade Janet Jasmine Jessica June Karen Kayla Laura Lauren Leah Leila Linh Lisa Lucy Luna Maria Marisol Maya Mei Melanie Melissa Mia Michelle Naomi Nina Nora Olivia Paige Paula Priya Quinn Rachel Renee Rina Rose Ruth Sandra Sarah Sasha Serena Simone Sofia Stella Susan Tara Tessa Valeria Victoria Vivian Yvonne Zoe",
+        "Aaron Adam Adrian Alberto Allen Amir Andrew Anthony Antonio Arjun Arturo Axel Benjamin Bernard Billy Brad Brett Carlos Charles Charlie Chris Christopher Cody Colin Daniel David Derek Devin Diego Dominic Don Dustin Eduardo Elias Elliot Eric Ethan Evan Ezra Felix Fernando Finn Frank Gabriel Garrett Gary George Gordon Hector Henry Hugh Ian Isaiah Jack Jacob James Javier John Jonathan Jose Julian Justin Keith Kenji Kevin Kyle Leon Liam Luis Luke Manuel Mark Martin Mateo Matt Michael Miguel Miles Minh Nathan Nicholas Noah Oliver Patrick Paul Peter Phillip Rafael Raul Ravi Reza Richard Robert Ryan Samuel Sebastian Shawn Simon Stephen Steven Tariq Tim Todd Trent Trey Vincent Wesley William Zach",
+        "Adams Ahmed Alvarez Anderson Archer Bailey Baker Becker Bell Bennett Bishop Blake Brooks Brown Burton Byrne Campbell Carr Carter Chang Chavez Choi Clark Cohen Cole Collins Cooper Cruz Daniels Das Davis Dawson Delgado Desai Diaz Douglas Dunn Ellis Evans Fields Fischer Flores Fong Ford Foster Fox Garcia Gomez Gonzalez Gray Green Griffin Hall Halloran Harris Harrison Hernandez Hill Holmes Howard Hu Hughes Ito Jackson James Jimenez Johnson Jones Jordan Kapoor Kelly Khan Kim King Kowalski Kumar Lam Lee Lewis Li Liu Lopez Ma Martinez McCoy Mendoza Miller Mitchell Moore Morales Morgan Murphy Nelson Nguyen Okafor Ortiz Osei Owens Palmer Parker Perez Price Ramirez Reed Reyes Richardson Riley Rivera Roberts Robinson Rodriguez Rogers Romero Ross Ruiz Russo Sanders Sato Scott Silva Singh Smith Spencer Stewart Tan Taylor Thomas Thompson Torres Turner Valdez Walker Wallace Ward Washington Watson White Williams Wilson Wong Wood Wright Young Zhang",
+    },
+}

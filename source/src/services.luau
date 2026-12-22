@@ -1,0 +1,248 @@
+-- VISE 0.9 services with no saved handles or campaign state.
+local service={}
+-- Both target getters can fault during a camera switch or a ped stream-out.
+-- Sample camera state once per tick, and validate the actual entity at use.
+function service.targetReady(call,state,h)
+    if state.camera==nil then
+        state.camera=call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==true
+            and call("PLAYER::IS_PLAYER_CONTROL_ON","i32->b",0)==true
+    end
+    -- Give the streamed collision and actor population time to recover after freecam.
+    local t=state.clock or 0
+    if not state.camera then state.resumeAt=t+500 return false end
+    if state.resumeAt and t<state.resumeAt and t>=state.resumeAt-500 then return false end
+    state.resumeAt=nil
+    return type(h)=="string" and #h==16 and h~=string.rep("\0",16)
+        and call("ENTITY::DOES_ENTITY_EXIST","h->b",h)==true
+        and call("ENTITY::IS_ENTITY_A_PED","h->b",h)==true
+        and call("ENTITY::IS_ENTITY_DEAD","h->b",h)==false
+        and call("PED::IS_PED_READY_TO_RENDER","h->b",h)==true
+end
+
+-- A cold load should see consecutive playable frames, not merely elapsed wall
+-- time during the loading screen. Never advance the simulation while waiting.
+function service.settled(rt,call,me,delta,seconds)
+    if seconds==0 or rt.settled then return true end
+    if rt.warming~=me then rt.warming=me rt.warmTime=0 end
+    if call("PLAYER::IS_PLAYER_CONTROL_ON","i32->b",0)==false
+        or call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==false then
+        rt.warmTime=0
+        return false
+    end
+    rt.warmTime+=math.min(delta,.125)
+    rt.settled=rt.warmTime>=seconds
+    return rt.settled
+end
+local function integer(n)
+    return type(n)=="number" and n>=0 and n<=2147483647 and n%1==0
+end
+
+-- The newer story check also covers a VISE flow transition. Preserve the
+-- stock check when the newer bridge is missing or has no reading.
+function service.busy(vise)
+    if vise.story and vise.story.is_mission_active then
+        local ok,flag=pcall(vise.story.is_mission_active)
+        if ok and type(flag)=="boolean" then return flag end
+    end
+    if vise.gameui and vise.gameui.mission_flag then
+        local ok,flag=pcall(vise.gameui.mission_flag)
+        return ok and flag==true
+    end
+    return false
+end
+
+-- Probe the game population index using the actual player. Never assume a
+-- ped class id, and do not use a failed query as evidence that a post is empty.
+function service.population(rt,call,exists,closest,log)
+    local kind,tries,check=nil,0,0
+    local function nearby(k,x,y,z,r)
+        local set=call("ITEMSETS::CREATE_ITEMSET","b->i32",true)
+        if not integer(set) then return nil end
+        local ok,list=pcall(function()
+            local size=call("ENTITY::_GET_ENTITIES_NEAR_POINT","v3,f32,i32,i32->i32",x,y,z,r,set,k)
+            if not integer(size) then return nil end
+            local n=call("ITEMSETS::GET_ITEMSET_SIZE","i32->i32",set)
+            if not integer(n) or n>24 then return nil end
+            local rows,seen={},{}
+            for i=0,n-1 do
+                local item=call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET","i32,i32->i32",i,set)
+                if type(item)~="number" then return nil end
+                local h=call("MISC::_GET_PED_FROM_INDEXED_ITEM","i32->h",item)
+                if h and not seen[h] and exists(h) then
+                    seen[h]=true
+                    table.insert(rows,h)
+                end
+            end
+            return rows
+        end)
+        call("ITEMSETS::DESTROY_ITEMSET","i32->",set)
+        if ok then return list end
+    end
+    local function candidates(x,y,z,r)
+        if not kind or not rt.ready or r<=0 or r>16 then return nil end
+        return nearby(kind,x,y,z,r)
+    end
+    local function collect(x,y,z,r)
+        local rows=candidates(x,y,z,r)
+        if rows then return rows end
+        local h=closest(x,y,z,r,true)
+        return if h then {h} else {}
+    end
+    rt.candidates=candidates
+    rt.testPopulation=function(t)
+        if kind or tries>=4 or t<check or not rt.ready or not rt.me then return end
+        tries+=1
+        check=t+(if tries%2==0 then 8 else .4)
+        local k=if tries%2==1 then 1 else 3
+        local rows=nearby(k,rt.x,rt.y,rt.z,5)
+        if rows and table.find(rows,rt.me) then
+            kind=k
+            rt.asyncCandidates=collect
+            log("Nearby ped index verified / "..kind)
+        elseif tries==4 then
+            log("Nearby ped index unavailable. Using the existing search.")
+        end
+    end
+end
+
+-- Use only the four story model keys recognized in the shipped banking plugin.
+local leads={["0X6B13B6B43F959856"]=true,["0XFBF1DAE41545B75D"]=true,
+    ["0XB7431D4F0C0A634F"]=true,["0XA6B910D64A400959"]=true}
+local function storyActor(call,h)
+    if not h or call("PLAYER::PLAYER_PED_ID","->h")~=h then return false end
+    local model=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+    return type(model)=="string" and leads[model:upper()]==true
+end
+function service.quote(vise,call,h)
+    local native=vise.native
+    if not vise.story or not native or not native.resolve then return nil end
+    for _,name in ipairs({"VISE::_BANK_ROOM","VISE::_BANK_CREDIT","VISE::_GET_BANK_BALANCE"}) do
+        local ok,id=pcall(native.resolve,name)
+        if not ok or not id then return nil end
+    end
+    if not storyActor(call,h) then return {limit=0,reason="unavailable"} end
+    local room=call("VISE::_BANK_ROOM","->i64")
+    local before=call("VISE::_GET_BANK_BALANCE","u32->i64",0)
+    if not integer(room) or not integer(before) then return {limit=0,reason="unavailable"} end
+    local limit=math.max(0,math.min(room,2000000-before))
+    return {actor=h,limit=limit,before=before,reason=if limit==0 then "full" else nil}
+end
+function service.deposit(q,req,call,validSlot)
+    local r={id=req.id,amount=0,status=q.reason or "unavailable"}
+    if q.reason or req.amount>q.limit or not validSlot() or not storyActor(call,q.actor) then return r end
+    if call("VISE::_GET_BANK_BALANCE","u32->i64",0)~=q.before then return r end
+    r.before=q.before
+    -- The persistent transfer exists before this point. Never call a second
+    -- payment provider after issuing a credit, even on a missing response.
+    r.status="uncertain"
+    local n=call("VISE::_BANK_CREDIT","i64->i64",req.amount)
+    if not validSlot() or not storyActor(call,q.actor) then return r end
+    local after=call("VISE::_GET_BANK_BALANCE","u32->i64",0)
+    if n==-1 and after==q.before then
+        -- Documented inventory refusal. A missing return, a changed actor,
+        -- or any balance movement still needs review before another attempt.
+        r.status="unavailable"
+    elseif integer(n) and n<=req.amount and after==q.before+n then
+        r.amount=n r.after=after
+        r.status=if n==0 then "full" else "paid"
+    end
+    return r
+end
+
+-- Brief, one-shot lines at the recognition beat. No phone, pause or input grab.
+local greetings={
+    Bold="Back again? Take a good look. I'm still here.",
+    Cautious="Keep your hands where I can see them.",
+    Hotheaded="You've got some nerve showing up here.",
+    Loyal="My people remember you, too.",
+    Resourceful="We could both use a clean way out."
+}
+function service.recognize(vise,rt,p,name,status,withFriend)
+    if not vise.subtitle or not vise.subtitle.show then return end
+    local line=if status=="Ally" then "Good to see you on your feet."
+        elseif status=="Truce" then "We had a deal. Let's keep it."
+        elseif withFriend then "Easy. You remember who I told you about?"
+        elseif p.tier then greetings[p.trait] or "I know that face. You remember mine?"
+        else "Wait. I know you."
+    local ok,id=pcall(vise.subtitle.show,name.."   "..line,3300)
+    if ok and type(id)=="number" and id>0 then rt.subtitle=id end
+end
+function service.silence(vise,rt)
+    if rt.subtitle and vise.subtitle and vise.subtitle.clear then pcall(vise.subtitle.clear,rt.subtitle) end
+    rt.subtitle=nil
+end
+
+-- Check only when an encounter can begin, and once more when its actors
+-- have arrived. A fight delays the encounter without consuming its turn.
+function service.calm(w,rt,ui,call)
+    if ui.open or ui.talk or w.t<(rt.calmAt or 0) then return false end
+    local me=rt.me
+    if (call("PLAYER::GET_PLAYER_WANTED_LEVEL","h->i32",me) or 0)>0
+        or call("PED::IS_PED_SHOOTING","h->b",me)==true
+        or call("PED::IS_PED_IN_MELEE_COMBAT","h->b",me)==true
+        or (call("PED::COUNT_PEDS_IN_COMBAT_WITH_TARGET_WITHIN_RADIUS","h,v3,f32,i32->i32",me,rt.x,rt.y,rt.z,150,0) or 0)>0 then
+        rt.calmAt=w.t+4
+        return false
+    end
+    return true
+end
+
+function service.clearOfHunt(rt,x,y)
+    local q=rt.huntZone
+    return not q or (q.x-x)^2+(q.y-y)^2>70^2
+end
+-- Both directors retain ownership of their own actors. People needs a
+-- combined view for labels, identity checks and bodyguard exclusions.
+function service.combine(hunt,visit)
+    if not visit then return hunt end
+    local group=table.clone(hunt)
+    group.roaming=visit
+    group.actors=table.clone(hunt.actors)
+    for _,a in ipairs(visit.actors) do table.insert(group.actors,a) end
+    if visit.e.quiet then group.e=table.clone(hunt.e) group.e.quiet=true end
+    return group
+end
+
+-- A stationary player may have no fresh civilian samples. Probe a small
+-- ring of loaded pedestrian routes, requiring a real, clear floor as well.
+function service.streetSpots(rt,w,field,nearSite,walkable,clear,outing)
+    local points={}
+    for _,p in ipairs(rt.civilianSites or {}) do
+        local d=(rt.x-p.x)^2+(rt.y-p.y)^2+(rt.z-p.z)^2
+        if w.t-p.t<=(if field then 90 else 180) and d>=25^2 and d<=(if nearSite then 60 else 105)^2
+            and math.abs(rt.z-p.z)<6 then table.insert(points,p) end
+    end
+    if field and #points<2 then return {} end
+    local plan=if field then outing(w) else nil
+    local offset=if plan then math.floor(math.abs(plan.ax*31+plan.by)) else math.floor(w.t)
+    local spots={}
+    local function add(p)
+        if not p or not service.clearOfHunt(rt,p.x,p.y) then return end
+        if not field then
+            local d=(p.x-rt.x)^2+(p.y-rt.y)^2
+            if d<25^2 or d>105^2 then return end
+        end
+        for _,q in ipairs(spots) do
+            if (p.x-q.x)^2+(p.y-q.y)^2+(p.z-q.z)^2<3.2^2 then return end
+        end
+        if clear(p) then table.insert(spots,p) end
+    end
+    for n=1,math.min(14,#points) do
+        local p=points[1+(offset+n)%#points]
+        add(walkable(p.x,p.y,p.z))
+    end
+    if not field and #spots<3 then
+        for n=1,8 do
+            local angle=offset+n*.785398
+            local r=if n%2==0 then 35 else 49
+            local x,y=rt.x+math.cos(angle)*r,rt.y+math.sin(angle)*r
+            local p=walkable(x,y,rt.z,nil,"roam")
+            if p and math.abs(rt.z-p.z)<3 then x,y=p.x,p.y end
+            local ground=walkable(x,y,rt.z,nil,"huntGround")
+            if ground and math.abs(rt.z-ground.z)<3 then add(ground) end
+            if #spots>=4 then break end
+        end
+    end
+    return spots,plan
+end
+return service

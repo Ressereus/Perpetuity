@@ -27,7 +27,7 @@ Is John Dog the generic NPC behind the e-mails that he seems?
 
 You need a working copy of the game on build **1.0.2.1** and a compatible Windows x64 runner. The installer includes the **VISE 0.9.1** components Perpetuity uses. No separate trainer is required.
 
-1. Close the game and runner. Download **Perpetuity-0.5.9-Alpha-Windows.zip** from the link above. GitHub’s automatic source archives only contain the project page and documentation.
+1. Close the game and runner. Download **Perpetuity-0.5.9-Alpha-Windows.zip** from the link above. Use the Windows ZIP for installation.
 2. Choose **Extract All** and keep the `Files` folder next to `Install Perpetuity.exe`.
 3. Run **Install Perpetuity.exe**. Check the detected runner path or choose **Browse** to select the executable you use. Click **Install Perpetuity**.
 4. Load Story Mode and wait for free roam. Press **F3** or hold **R3** and tap **D-pad Down**.
@@ -37,6 +37,10 @@ The installer is unsigned. [Manual installation, upgrade and removal instruction
 ## Report an alpha bug
 
 [Open an issue](https://github.com/wShimp/Perpetuity/issues/new) with the runner and version, what you did, what you expected and what happened. For a spawn or turf war problem, include the site or NPC name. Remove personal information from screenshots and log excerpts. Keep saves, keys and game files private.
+
+## Open source
+
+Perpetuity is open source under the [MIT license](LICENSE). [Build from source](BUILD.md) or explore the [gameplay scripts](source/src), [native plugin](native) and [installer](installer). Third-party components retain their own licenses.
 
 ## Unofficial project
 
