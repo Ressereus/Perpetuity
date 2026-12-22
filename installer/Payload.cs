@@ -1,6 +1,6 @@
 internal static class Payload { internal static readonly string[,] Files = new string[,] {
-  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "6b0c690f060e6d658beeac317ce81ea3eeb14f57ce95c4282c1ab82da2009915" },
-  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "179ff404de469f77896a5ef2a38c7ea5c409e36f6b27af304c0f97e658bb22fe" },
+  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "13b0d0a1e79f02dc15e2f9f1a25eea536fd266cf7b3628f22c7d1ab606f81778" },
+  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "84cf4a53ae04167f55f8bcd3014d0505b7e471d54069b964a4fb3ae98e13d6ae" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\death.wav", "c7f427f457aeef7e2f9313d10f2e401bbee09b596dec5a6194e3d0d0cfa785ba" },
@@ -13,7 +13,7 @@ internal static class Payload { internal static readonly string[,] Files = new s
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\Inter-Regular.ttf", "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123" },
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\Inter-SemiBold.ttf", "0dc98e8aa59585394880f25ab89e6d915ad5134522e961b046ca51fad3a18255" },
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\OFL.txt", "348a8c5ea0a42c87c2fe01509814f83167339fdd309a61e2f717fe5712982630" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "c76eafae9f41f2e383050dff599e7e53bd11aafddaf9e32ee491bb10583c3d41" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "60adfeb6e87f45858b2dbcc2a539621486d8117208f8c7b9c8ec156ffdc00f6f" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "b5a195563cd17ee84de3e2d495eec1794445e8534d842003a657452092c0fdbd" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "b48764a08582a14e012952ad0ae42803eef51f78ac55365a023dabe2feae05e8" },
   { @"Files\VISE\plugins\vise-luau.asi", "3a6394d09dc5deb65711822cd38f249e146c47879b82d689959b73eee5506f6e" },

@@ -2,14 +2,14 @@
   <img src="assets/perpetuity.png" alt="Perpetuity" width="360">
 </p>
 
-# Perpetuity 0.5.11 Alpha
+# Perpetuity 0.5.12 Alpha
 
 **An offline Story Mode mod for Grand Theft Auto VI on Windows x64.**
 
 The gunman who escaped your last fight might come back for revenge. He might take his boss’s place. And if you agree to a truce, he could be the one who warns you about a raid.
 Is John Dog the generic NPC behind the e-mails that he seems?
 
-**[Get the Windows installer](https://github.com/wShimp/Perpetuity/releases/download/v0.5.11-alpha/Install-Perpetuity.exe)** | [Offline ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.11-alpha/Perpetuity-0.5.11-Alpha-Windows.zip) | [Release notes](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.11-alpha) | [Player guide](GUIDE.md)
+**[Get the Windows installer](https://github.com/wShimp/Perpetuity/releases/download/v0.5.12-alpha/Install-Perpetuity.exe)** | [Offline ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.12-alpha/Perpetuity-0.5.12-Alpha-Windows.zip) | [Release notes](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.12-alpha) | [Player guide](GUIDE.md)
 
 > **Alpha build for playtesting.** Expect bugs, especially with NPC behavior, spawning and runner compatibility. Back up your Story Mode saves and any existing Perpetuity campaign before playing. Use a separate save slot for testing.
 
@@ -34,7 +34,7 @@ You need game build **1.0.2.1** and a compatible Windows x64 runner. Back up you
 
 For offline setup, extract the full ZIP and run `Install Perpetuity.exe` beside the Files folder. Online checks are optional. This is the same installer as the standalone download.
 
-The package includes VISE 0.9.7. No separate trainer is required. Setup can upgrade the original VISE 0.9.1 binaries bundled with 0.5.9 and stops on unknown loaders. Check compatibility with other mods sharing your runner. [Setup, backups and removal](INSTALL.txt) | [SHA-256 checksums](SHA256SUMS.txt) | [Scan results and remaining warnings](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.11-alpha)
+The package includes VISE 0.9.7. No separate trainer is required. Setup can upgrade the original VISE 0.9.1 binaries bundled with 0.5.9 and stops on unknown loaders. Check compatibility with other mods sharing your runner. [Setup, backups and removal](INSTALL.txt) | [SHA-256 checksums](SHA256SUMS.txt) | [Scan results and remaining warnings](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.12-alpha)
 
 ## Report an alpha bug
 

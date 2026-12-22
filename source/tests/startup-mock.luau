@@ -2666,7 +2666,9 @@ local function native(name,sig,...)
         exclusive[b]=true
         return
     end
-    if name=="CAMERA::IS_GAMEPLAY_CAM_RENDERING" or name=="PLAYER::IS_PLAYER_CONTROL_ON" then return true end
+    if name=="CAMERA::IS_GAMEPLAY_CAM_RENDERING" then return true end
+    -- An invalid interaction ID is normal even while driving in free roam.
+    if name=="PLAYER::IS_PLAYER_CONTROL_ON" then return false end
     if name=="PED::IS_PED_READY_TO_RENDER" then return h~=nil and not h.unready end
     if name=="MISC::SET_GAME_PAUSED" or name=="PLAYER::SET_PLAYER_CONTROL" then paused+=1 end
     if name=="PATH::GET_SAFE_COORD_FOR_PED" then
@@ -2877,6 +2879,8 @@ local fake={
     input={just_pressed=function(k)return k==key end,is_down=function(k)return k==held end,
         pad_is_down=function(k)return k==held end,pad_just_pressed=function(k)return k==key end},
     log=function(s) logs=s end}
+local messages={}
+fake.log=function(s) logs=s table.insert(messages,s) end
 local nav,npc,input,gameKit=getLibs(fake)
 Start(fake,World,cfg,S,Interface,nav,npc,input,gameKit)
 local function advance(n,k)
@@ -2950,12 +2954,30 @@ assert(cfg.startupSeconds==2 and not hook)
 local savedTime=w.t
 local ordinary=fake.native.call
 local playing=true
+local cutscene,faded=false,false
 fake.native.call=function(name,...)
     if name=="CAMERA::IS_GAMEPLAY_CAM_RENDERING" then return playing end
+    if name=="ANIMSCENE::_IS_CUTSCENE_PLAYING" then return cutscene end
+    if name=="CAMERA::IS_SCREEN_FADED_OUT" then return faded end
     return ordinary(name,...)
 end
+local function loggedOnce(fragment)
+    local count=0
+    for _,line in ipairs(messages) do
+        if line:find(fragment,1,true) then count+=1 end
+    end
+    assert(count==1,fragment.." logged "..count.." times")
+end
+mission=true advance(24) mission=false
+cutscene=true advance(24) cutscene=false
+faded=true advance(24) faded=false
+assert(not hook and w.t==savedTime,"started during mission, cutscene or fade")
+loggedOnce("mission or transition")
+loggedOnce("cutscene")
+loggedOnce("screen faded out")
 advance(10)
 playing=false advance(8)
+loggedOnce("gameplay camera inactive")
 playing=true advance(15)
 assert(not hook and w.t==savedTime,"advanced before two continuous seconds of gameplay")
 advance(4)
@@ -2964,4 +2986,17 @@ advance(1)
 assert(w.t>savedTime and w.t-savedTime<.2,"cold start charged campaign timers")
 advance(8)
 advance(1,"F3") sees("Options")
-print("Cold load, camera interruption, population staging, timers and F3 passed")
+loggedOnce("Free roam active")
+
+local service=require("../release/Perpetuity/scripts/lib/inperpetuity_content").services
+local actor=ordinary("PLAYER::PLAYER_PED_ID","->h")
+local state={clock=100}
+playing=false
+assert(not service.targetReady(fake.native.call,state,actor))
+playing=true
+state.camera=nil state.clock=599
+assert(not service.targetReady(fake.native.call,state,actor))
+state.camera=nil state.clock=600
+assert(service.targetReady(fake.native.call,state,actor),"valid NPC target query blocked by invalid interaction")
+assert(not service.targetReady(fake.native.call,state,string.rep("\0",16)))
+print("Cold load, start conditions, logs, timers, F3 and target checks passed")

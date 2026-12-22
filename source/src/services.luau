@@ -4,8 +4,8 @@ local service={}
 -- Sample camera state once per tick, and validate the actual entity at use.
 function service.targetReady(call,state,h)
     if state.camera==nil then
+        -- VISE's IS_PLAYER_CONTROL_ON validates an interaction ID, not player input.
         state.camera=call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==true
-            and call("PLAYER::IS_PLAYER_CONTROL_ON","i32->b",0)==true
     end
     -- Give the streamed collision and actor population time to recover after freecam.
     local t=state.clock or 0
@@ -19,14 +19,34 @@ function service.targetReady(call,state,h)
         and call("PED::IS_PED_READY_TO_RENDER","h->b",h)==true
 end
 
+-- Log each reason only once per cold start, even if two checks alternate.
+function service.waitFor(rt,log,reason)
+    rt.warmTime=0
+    if rt.settled or rt.ready then return end
+    rt.waitReasons=rt.waitReasons or {}
+    if not rt.waitReasons[reason] then
+        rt.waitReasons[reason]=true
+        log("Waiting for free roam / "..reason)
+    end
+end
+
+function service.interruption(vise,call)
+    if service.busy(vise) then return "mission or transition" end
+    if call("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b") then return "cutscene" end
+    if call("CAMERA::IS_SCREEN_FADED_OUT","->b") then return "screen faded out" end
+    return nil
+end
+
 -- A cold load should see consecutive playable frames, not merely elapsed wall
 -- time during the loading screen. Never advance the simulation while waiting.
-function service.settled(rt,call,me,delta,seconds)
+function service.settled(rt,call,me,delta,seconds,log)
     if seconds==0 or rt.settled then return true end
-    if rt.warming~=me then rt.warming=me rt.warmTime=0 end
-    if call("PLAYER::IS_PLAYER_CONTROL_ON","i32->b",0)==false
-        or call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==false then
-        rt.warmTime=0
+    if rt.warming~=me then
+        if rt.warming then service.waitFor(rt,log,"player changed") end
+        rt.warming=me rt.warmTime=0
+    end
+    if call("CAMERA::IS_GAMEPLAY_CAM_RENDERING","->b")==false then
+        service.waitFor(rt,log,"gameplay camera inactive")
         return false
     end
     rt.warmTime+=math.min(delta,.125)

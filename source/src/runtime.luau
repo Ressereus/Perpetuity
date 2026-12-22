@@ -3456,7 +3456,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function update(dt)
         errors.camera=nil
         errors.clock=rt.tick or 0
-        if not vise.native.available() or not bindSlot(dt) then return end
+        if not vise.native.available() then services.waitFor(rt,log,"VISE natives unavailable") return end
+        if not bindSlot(dt) then services.waitFor(rt,log,"story slot pending") return end
         if journal and journal.loading and not rt.blocked then journal:loadNext() return end
         if rt.extra and not rt.blocked then
             local part=rt.extra
@@ -3468,7 +3469,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local hidden=call("MISC::_GET_PAUSE_STATE_FLAGS","->b")==true
             or call("GRAPHICS::_IS_ANIMPOSTFX_STACKHASH_PLAYING","u32->b",0xF4089660)==true
         if hidden then
-            rt.warmTime=0
+            services.waitFor(rt,log,"pause or map screen")
             if not rt.hidden then
                 padInput.listen(false) padInput.reset()
                 if rt.ready and w then map.refreshTimers(w,rt.pin) end
@@ -3525,7 +3526,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if not exists(me) then
             -- Loading and hospital transitions can run ticks without a player.
             -- Never charge that time to a pending dispute on the first playable frame.
-            rt.elapsed=0 rt.warmTime=0
+            rt.elapsed=0 services.waitFor(rt,log,"player unavailable")
             if rt.ready then stop() end
             return
         end
@@ -3534,7 +3535,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local delta=rt.elapsed
         rt.elapsed=0
         if dead(me)==true then
-            rt.warmTime=0
+            services.waitFor(rt,log,"player dead")
             if w and rt.ready then
                 local i=(w.claim and w.claim.site) or (rt.scene and rt.scene.i)
                 local victor=people.defeat(me)
@@ -3547,15 +3548,15 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
             return
         end
-        local mission=services.busy(vise)
-        if mission or call("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b") or call("CAMERA::IS_SCREEN_FADED_OUT","->b") then
-            rt.warmTime=0
+        local reason=services.interruption(vise,call)
+        if reason then
+            services.waitFor(rt,log,reason)
             if rt.ready then stop() end
             return
         end
         local x,y,z=pos(me)
-        if not z or x~=x or y~=y or z~=z or math.abs(x)+math.abs(y)<0.1 then rt.warmTime=0 return end
-        if not services.settled(rt,call,me,delta,cfg.startupSeconds) then return end
+        if not z or x~=x or y~=y or z~=z or math.abs(x)+math.abs(y)<0.1 then services.waitFor(rt,log,"player position unavailable") return end
+        if not services.settled(rt,call,me,delta,cfg.startupSeconds,log) then return end
         if not journal then journal=Journal.new(storage,log,true) return end
         -- The VISE work allowance resets between callbacks. Keep unpacking,
         -- contact reconciliation and the first world scan on separate ticks.
@@ -3778,7 +3779,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             stop()
         end
     end)
-    log("Loading 0.5.11. Waiting for free roam.")
+    log("Loading 0.5.12. Waiting for free roam.")
 end
 return launch
 

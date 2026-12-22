@@ -14,8 +14,8 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.11.0")]
-[assembly: AssemblyFileVersion("0.5.11.0")]
+[assembly: AssemblyVersion("0.5.12.0")]
+[assembly: AssemblyFileVersion("0.5.12.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -202,7 +202,7 @@ internal sealed class Setup {
         if(Hash(before)==Hash(after))return;
         Changes.Add(new Item{Rel=rel,Before=before,After=after});
     }
-    internal static readonly Version Bundled=new Version("0.5.11");
+    internal static readonly Version Bundled=new Version("0.5.12");
     internal readonly Version VersionNumber;
     internal static Version ScriptVersion(byte[] script){
         if(script==null)return null;

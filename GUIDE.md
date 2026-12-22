@@ -1,4 +1,4 @@
-# Perpetuity 0.5.11 Alpha
+# Perpetuity 0.5.12 Alpha
 
 GTA VI Story Mode · Windows x64 · VISE 0.9.7
 

@@ -1,6 +1,6 @@
-# Building Perpetuity 0.5.11 Alpha
+# Building Perpetuity 0.5.12 Alpha
 
-Players can use the [Windows download](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.11-alpha). These steps are for developers.
+Players can use the [Windows download](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.12-alpha). These steps are for developers.
 
 ## Windows x64
 
@@ -12,7 +12,7 @@ The build packages the Luau modules, compiles the native plugin, runs its bank a
 
 ## Try a local build
 
-Extract the [0.5.11 Alpha Windows ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.11-alpha/Perpetuity-0.5.11-Alpha-Windows.zip) into a fresh staging folder. Keep its `Files/VISE` runtime and license notices. Copy the contents of `build` listed below into the matching locations in that folder.
+Extract the [0.5.12 Alpha Windows ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.12-alpha/Perpetuity-0.5.12-Alpha-Windows.zip) into a fresh staging folder. Keep its `Files/VISE` runtime and license notices. Copy the contents of `build` listed below into the matching locations in that folder.
 
 - `Files/Perpetuity` contains your plugin, scripts, fonts and sound cues.
 - `Install Perpetuity.exe` checks your rebuilt files and the pinned VISE 0.9.7 runtime against the embedded manifest.
