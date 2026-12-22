@@ -1,0 +1,134 @@
+# Perpetuity 0.5.9 Alpha
+
+GTA VI Story Mode · Windows x64 · VISE 0.9.1
+
+See INSTALL.txt for setup. The game keeps running with the menu open.
+
+| Action | Keyboard | Controller |
+|---|---|---|
+| Open or close Perpetuity | F3 by default | R3 + D-pad Down |
+| Change tabs | Q / E | L1 / R1 or LB / RB |
+| Navigate | Arrow keys | D-pad or left stick |
+| Select or go back | Enter / Backspace | Cross / Circle or A / B |
+| Help when prompted | H | D-pad Left |
+| Question a downed person | U | L2 or LT + D-pad Right |
+
+In **Options → Menu hotkey**, press Enter, choose F3, F1, F2, Page Up or Page Down with Left and Right, then press Enter to apply. Backspace cancels the change. Each campaign slot remembers its own key. The controller shortcut always works.
+
+## Read the map
+
+From the **Map** tab, press **Down** to select an owner. From the owner list, choose either route.
+
+- **Enter** opens the family. **Up / Down** cycles through the sites it holds. Check the highlighted site's distance, income and status, then press **Enter** to set GPS. On a controller, use the D-pad and the confirm button.
+- Within a family, press **Right** for the chain of command. **Up / Down** selects an officer. Use **Seek lead** if their location is unknown. **Left** returns to the highlighted site. **Back** returns to the owner list.
+- From the owner list, **Left** moves to the dots on the full map. Choose a dot and press **Enter** to open its site. Press **Enter** again for actions. At your own operation, choose **Assign Crew** to compare, transfer or recall a manager. Confirm the change to save it.
+
+**Options → Map Key** explains each crest and marker. Crossed flags mean a turf war. A clock in a gang’s color means its crew is moving in. A yellow question mark inside a search circle belongs to a contract. A white question mark signals a street encounter. Hold **D-pad Down** for nearby sites within one mile. Your route, active objectives and raids remain visible. The pause map keeps all sites.
+
+## Fund and order a raid
+
+In **Crew → Funds**, choose **Add to reserves** to set aside pending BuckMe earnings, or **Withdraw** to put money back into your next BuckMe payout. Use **Up / Down** to choose an amount, then **Review** and **Confirm**. Crew reserves hold up to **$25,000**. Money already paid into your bank stays there.
+
+Once you have an operating site, open a rival family under **Map**, highlight one of its sites and press **Left** to review a raid. You can also choose **Order raid** from the site's actions. The review shows the target, distance, deployment cost and remaining reserves. Back out for free or choose **Send raid** to attack immediately.
+
+Deployment costs **$240–$690** depending on your reserves. Better-funded crews can send reinforcements sooner. You pay once, even if the attack fails. Join the fight within **six minutes** or let your crew handle it. Wait for any planned or active turf war to finish before ordering another.
+
+## Who runs a site
+
+At a site you own, each confirmed guard recognizes you as a friendly when they arrive. They keep their posts. When a rival attacks, they switch to defending the operation. Returning to the site applies the same check to anyone who has just arrived.
+
+**Crew → Roster** lists both kinds of site lead. A foreman is the local who runs an operation until you send someone. They draw no crew wage and use no roster slot. A manager is a recruit you put in charge. They earn Trust and can be transferred or recalled. In **Assignments**, read across each row to see the operation, the person in charge and the income. The blue pin follows your selection. Mint dots show your other operations, including those below the visible list.
+
+## Who you’ll meet
+
+Women make up about one in three new gang members selected by Perpetuity over time. Each fresh post gets its own roll. A trio can have anywhere from zero to three women, and the next group has no quota to make up. Your crew and the unaffiliated gangs draw from their own pools. The eight named rival gangs use their own female models.
+
+The starting leaders, named contract parties and people already in your campaign keep their identities. The game also provides its own residents, so individual locations can look quite different. Women can become rivals, take charge of a site, join your crew or serve as your bodyguard.
+
+## Follow a rival’s money
+
+Rival families can hold up to **$25,000**. Operations bring in money and cost money to maintain. Families also pay to send people into the streets and launch raids. Well-funded rivals can bring their next wave in up to nine seconds sooner. Deals and extortion can turn a profit if they go through.
+
+Check a family’s balance and most recent transaction after a deployment. Interrupt an exchange and see what the gang misses out on. Your own contract rates and crew pay are unchanged.
+
+## Approach a white question mark
+
+Spontaneous encounters happen about half as often as before. After fast travel or stepping out of a vehicle, you get at least **30 seconds** before a new random street group can appear. Traveling and fighting at a site leave tension intact.
+
+Travel away from busy sites and contract parties. Slow below about 18 mph and get a clear view within **24 m** to reveal the scene. You can pull over and come back if you pass it at speed. For a **Help** action, get out of your vehicle, close F3, keep a clear view and tap **H** or **D-pad Left**.
+
+| Scene | What to try |
+|---|---|
+| Extortion | Use **Help** within 9 m of the collector before the exchange ends. |
+| Execution | Use **Help** within 10 m of the captive and keep them alive until they escape. |
+| Defection | Use **Help** within 5 m, then stay within 7 m for six seconds. Check **Crew → Recruit** after the encounter. |
+| Wounded survivor | Use **Help** within 3 m. Stay beside them for two seconds. |
+| Deal | Watch the dealer from 3–10 m away for three uninterrupted seconds. Get too close and the buyer may leave. |
+| Informant | Approach on foot within 5 m for a tip about a leader or raid. |
+| Reunion | Get within 8 m in clear view. Wait for recognition, then leave peacefully until you are more than 32 m apart. |
+| Funeral | Stand quietly on foot with the lead mourner in view within 7 m for 20 continuous seconds. |
+| Ambush | Look to either side for a rival’s backup. |
+| Drive-by | Watch the passenger and the rival on the roadside. |
+
+If you kill a family member, the family can hold a wake at its own gathering place. Ask another member **“What is your crew planning?”** to learn where. An imminent raid takes priority. You can also pass within 110 m of the location during the hour after a loss. The family needs at least a minute to gather, a living host and clear ground. The white question mark appears once the group is there, or earlier if someone tips you off.
+
+New street groups wait while you search for a contract target. People in an undiscovered encounter keep their identities hidden until you approach or deliberately interact with them.
+
+Someone you wounded might confront you, set an ambush or come after you in a passing car. A driver needs money and a clear stretch of road. A quiet reunion is rare, and an existing truce or alliance still protects you from that person's revenge.
+
+An encounter can continue after a truce, a rescue or a word of thanks. Moving well away, entering another operation or starting a battle can still end it.
+
+Look under **News** for follow-up stories and **People** for individual histories. **Brief alerts** and **Menu and event sounds** can be switched off separately in Options.
+
+## How rivalries start
+
+Someone who defeats you or escapes two separate fights can become a rival. A first escape can also count if you questioned them, both of you drew blood, you wounded them repeatedly, you broke a truce or they lost a friend. An officer with a grudge can lead a reprisal. Discover the encounter to meet your new rival. Driving past an unopened question mark won’t create one.
+
+Routine member and raider deaths stay in **People**. Higher ranks and your assigned crew still get a brief alert with a short click.
+
+## Work a contract
+
+Select John Dog’s letter under **Contracts**. Read below his signature for the landmark, direction and guard count. Search the lot and nearby paths first. The letter can update once the party arrives.
+
+All 50 contracts can use indoor locations once you’re inside. The game must confirm a loaded room and a walkable surface on your floor. The guards must arrive in the same room and on the same level as the target. At **Status Auto Imports**, check the showroom if you can walk inside. If the building is inaccessible, check the frontage by the EV chargers and reread the letter. The search circle stays the same size. At **Gino’s Ice Cream**, the party avoids a section of the parking garage where the floor was unusable.
+
+Use binoculars to identify the target. If nobody appears, stand near the entrance or outside at street level and choose **Contracts → active letter → Right → Retry spawn**. **Easy contract mode** in Options shows a crosshair from acceptance.
+
+Contract fees scale with story progress. The quoted fee stays fixed once John sends the offer.
+
+## Bring a bodyguard
+
+Under **Crew → Roster**, select a reserve and choose **Manage → Bring as bodyguard**. A mint shield marks your companion. A gold shield with a cross means they are down. Stand within 3.5 m on foot, select their name in **Roster** and choose **First aid**. You get one attempt per call.
+
+If the game takes a moment to register a recruit, the call waits for that person. A friendly recruit can still follow you when there’s no party slot.
+
+If your bodyguard falls behind on foot, they’ll jog to catch up as soon as they’re free to move. The long-distance teleport still works if you get separated.
+
+Your crew can respond to a nearby attacker while your weapon is holstered. Your active bodyguard is excluded from hostage selection where the game supports it. If a robbery still makes them surrender, they can recover on foot when able to move. When a contract or reunion ends, fallen people can stay for up to 90 seconds after cleanup before the game takes over. Leaving the area or reaching the 16-body limit can return them to the game sooner.
+
+## Fight for a site
+
+With **Options → Brief alerts** on, entering a hostile site shows its owner, leader status and confirmed defenders. The count can grow as people arrive. After the leader falls, the panel uses the same defender count as your takeover attempt. During a turf war, the panel shows active raiders at the site and lists pending arrivals separately as **incoming**.
+
+New attacks on your crew give you five minutes plus 15 seconds per kilometer of travel, up to seven minutes. If you never show up and the attackers win, they now have a 65% chance of taking the site, up from 50%. Home stays protected.
+
+If the clock runs out while you’re at a contested site, the timer reads **Live**. Neither side wins by having more people there. The fight stays open until one side runs out of fighters, including any remaining waves. Defeating the defending leader preserves your chance to claim the site while the fight continues.
+
+When you leave, the campaign can settle the fight as usual. Surviving defenders keep their identities through a takeover. Results already recorded in your campaign stand.
+
+## Raid sizes
+
+The first local visit to a new raid allows at least 60 seconds for two waves or 90 seconds for three. Large garrisons can draw extra attackers up to the 12-person limit. An attack already underway keeps the force it committed. These are the planned minimums. Arrivals still depend on clear ground and successful spawns.
+
+| Attackers | Waves | Sites |
+|---|---|---|
+| 12 | 4 + 4 + 4 | La Cascara Motel, Nova Auto Junkyard, Industrial Weed Grow, Kingpin Bowling, Palmer Fishing Warehouse, Saber Shipping Facility, Sunrise RV Park |
+| 10 | 4 + 3 + 3 | Brooks Boatworks, Casa Guardia, Farm Fix Meth Lab, Mill Station Radar Base, Saber Shipping Yard, Watson Bay Safehouse, Weed Grow |
+| 8 | 4 + 4 | Chatfield Storage & Logistics, Fishing Shacks, Irons Building Supply, JanJak's Garage, Kamar Devon Community Center, La Perle Trap House, Leonida Carrier Warehouse, Manatee Motel, Parlor Apartments, Sound4Sound Studio, Stash House, Vespucci Mansion, Walker Farm |
+| 6 | 3 + 3 | Biker Hideout, Carter Mining Boathouse, Cigar Import Front, Exotic Animals Front, Gas Station Meth Front, Hog Stars Garage, Illegal Sneaker Trade, June Warehouse, Ocean Beach Lab, Slator Towing Inc, Southside Trap House |
+
+## Journal
+
+Select a person under **People** to inspect a recorded hit. **Simulated path** lists up to three structures along an estimated bullet path, in order. A chest hit might show upper ribs, left lung and heart. A recorded central impact below the pelvis can register as a groin hit. If the record lacks enough detail, the journal keeps the broader region. The estimate has no effect on health or combat.
+
+Open **People** and select a wildlife encounter. Color variants such as Leonida Wild White Tom now use their species' wireframe, including older English entries. If the game saved only a partial pose, the viewer uses a complete anatomical reference and overlays any recorded hit direction.

@@ -1,0 +1,120 @@
+PERPETUITY   /   0.5.9 ALPHA
+GTA VI Story Mode   •   Windows x64   •   Game build 1.0.2.1
+
+This alpha is for playtesting. Expect bugs. Back up your saves and any
+existing Perpetuity campaign before you play.
+
+QUICK INSTALL
+
+1. Start with a working offline Story Mode setup. Close the game and its
+   runner. If you already play Perpetuity, back up your game saves and the
+   runner's scripts\.data folder together before upgrading.
+
+2. Right-click the ZIP, choose Extract All and open the extracted folder.
+   Keep the Files folder beside Install Perpetuity.exe.
+
+3. Double-click Install Perpetuity.exe. Check the runner path, then click
+   Install Perpetuity. If several copies appear, pick the one your launcher
+   actually starts. Browse lets you select the runner executable directly.
+
+4. Launch the game as usual. Load a Story Mode save and wait for free roam.
+   Press F3 or hold R3 and tap D-pad Down. Check for 0.5.9 in Options.
+   If you changed the hotkey in an existing campaign, use that key.
+
+The ZIP includes the Perpetuity mod and the VISE 0.9.1 components it uses.
+It works offline. You supply the game and a compatible runner. You don't
+need to install VISE Trainer, ViceHook, TrueKeys or Kerosene separately.
+The setup app uses the Windows .NET Framework 4.8 and is unsigned.
+You can use the manual steps below if you prefer.
+
+WHICH FOLDER?
+
+Larp More Better
+  %LOCALAPPDATA%\larp-more-better\bin
+  Choose larp.exe or larp-znver5.exe. Both share this folder.
+
+AmericasLauncher with Vodka
+  %LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release
+  Choose vodka.exe. A custom sources directory or build may differ.
+
+Use the directory containing the executable that runs the game. Skip the
+launcher, game content, cache and build dependency folders. Detection checks
+common launcher locations and nearby folders. Detection alone cannot confirm
+a runner's compatibility. Use one runner at a time.
+
+WHAT SETUP CHANGES
+
+Setup verifies the package before installation. It adds missing VISE files
+and leaves matching copies alone. If a different loader or VISE version
+uses the same file, setup stops. Use a clean compatible runner or resolve
+the conflict with your runner's VISE installer before trying again.
+Keep your existing loader if another mod needs it.
+
+Setup installs the scripts, fonts, seven sounds and InPerpetuity.asi.
+It retires recognized older InPerpetuityBank.asi and InPerpetuitySlots.asi
+helpers. It updates the required vise.ini keys while keeping unrelated
+settings and any higher storage limit. It leaves your game saves, campaign,
+trainer, other mods and runner executable in place.
+
+Before replacing existing files, setup saves the originals under
+  %LOCALAPPDATA%\Perpetuity\Backups
+The dated folder contains restore.txt and the original files in their
+relative folders. A fresh install with no replacements needs no backup.
+Setup never downloads anything or launches the game.
+
+MANUAL INSTALL
+
+1. Close the game and runner. Back up existing files first.
+2. For a clean runner, merge the contents of Files\VISE into the runner
+   folder. This includes xinput1_4.dll, vise_core.dll, profiles, plugins
+   and scripts. Skip this step for a complete VISE 0.9.1 installation.
+   Do not overwrite another loader, mix VISE versions or replace whole
+   folders. Preserve existing libraries and scripts\.data.
+3. Move old InPerpetuityBank.asi and InPerpetuitySlots.asi files out of
+   plugins. Merge Files\Perpetuity\plugins and Files\Perpetuity\scripts
+   into the runner's matching folders. Check that you now have
+   plugins\InPerpetuity.asi and scripts\InPerpetuity.luau there.
+4. Create or edit vise.ini beside the runner executable. Merge these
+   keys into their existing sections. Keep a higher max_storage_bytes
+   value if one is already set. Keep existing frame_gen_compat settings.
+
+   [vise]
+   enable_overlay = true
+   game_tick = frame
+   log_level = info
+   frame_gen_compat = off
+
+   [luau]
+   max_storage_bytes = 1048576
+
+5. Start Story Mode and use the controls in step 4 of Quick Install.
+
+IF THE MENU DOESN'T OPEN
+
+Make sure the selected runner is the one you started. Look in its vise.log
+for the Perpetuity loading message. If the log is missing, confirm VISE
+is loading in that runner. If Perpetuity is waiting for a slot, load a
+Story Mode save, leave info logging enabled and check that the single
+combined plugin is present. The campaign is separate for each save slot.
+
+REMOVE PERPETUITY
+
+Close the game. Remove only these entries from the runner folder.
+
+  plugins\InPerpetuity.asi
+  scripts\InPerpetuity.luau
+  scripts\lib\inperpetuity_content.luau
+  scripts\lib\inperpetuity_crew.luau
+  scripts\lib\inperpetuity_people.luau
+  scripts\InPerpetuityAudio
+  scripts\InPerpetuityFonts
+
+Keep scripts\.data to retain your campaign. Leave shared VISE files in
+place if other mods use them. If you began with a completely clean runner,
+you can also remove the files listed under Files\VISE and the new vise.ini
+provided no other mods or changes now depend on them. Never delete the
+whole scripts, plugins or profiles folder.
+
+Player guide.md covers controls, contracts, territory, crew and rivals.
+The Licenses folder contains third-party notices and VISE credits.
+VISE project   https://github.com/letilav0/VISE
