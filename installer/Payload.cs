@@ -1,6 +1,6 @@
 internal static class Payload { internal static readonly string[,] Files = new string[,] {
-  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "4a9a10db4b989a75d5b30ac8ee58908cc4d821a3058a5141c0885cab50e977cd" },
-  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "11e274a2666d2a21fa81fdc84e8d58f67d3673a104acf6512873675243f71188" },
+  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "d9e366c5dd5c4152430df0fc9fa375f2af4941dadd386e05da05c30ba6faa456" },
+  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "95e7fcbbd7edd3fd08f23f660bf6a40fae89c7f3672f90aa65e900a31d444ff5" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\death.wav", "c7f427f457aeef7e2f9313d10f2e401bbee09b596dec5a6194e3d0d0cfa785ba" },
@@ -16,7 +16,7 @@ internal static class Payload { internal static readonly string[,] Files = new s
   { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "c76eafae9f41f2e383050dff599e7e53bd11aafddaf9e32ee491bb10583c3d41" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "b5a195563cd17ee84de3e2d495eec1794445e8534d842003a657452092c0fdbd" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "b48764a08582a14e012952ad0ae42803eef51f78ac55365a023dabe2feae05e8" },
-  { @"Files\VISE\plugins\vise-luau.asi", "bcb3dcb57a54f5482bcc460ef8c9fdde5d35cfd7d7b3ff72f8e04e97e4b5805d" },
+  { @"Files\VISE\plugins\vise-luau.asi", "3a6394d09dc5deb65711822cd38f249e146c47879b82d689959b73eee5506f6e" },
   { @"Files\VISE\profiles\1.0.2.1.json", "4716aff968e8541f5920d983673c901961a6a1db96353110e928ff70d6bdfa22" },
   { @"Files\VISE\profiles\natives.1.0.2.1.json", "2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd" },
   { @"Files\VISE\scripts\lib\npc_director.luau", "80f1e3c09d0907c517f8694c390981ed6e9dd0907bb92fdac0cd1691d6e6fcec" },
@@ -26,6 +26,6 @@ internal static class Payload { internal static readonly string[,] Files = new s
   { @"Files\VISE\scripts\lib\ui_kit_game.luau", "8585dac043592a5d3d0201d0a6d8ccedd034c9a3683ea73c1fa37394e841ebd1" },
   { @"Files\VISE\scripts\lib\ui_kit_input.luau", "06576af8be7f9e50c95da0f04367ec23f9093c2f6300e8f2f3e88c5de386f755" },
   { @"Files\VISE\scripts\lib\world_nav.luau", "a7e7075fd8336247d4641c68193cf57a5c383097054464a1aa2b0502555a93bb" },
-  { @"Files\VISE\vise_core.dll", "b461c2d9bac32926d1c7d84f6119f20c34b70f283b6fb844102ea81044ece710" },
-  { @"Files\VISE\xinput1_4.dll", "d7c99836d98ddc784b886c10105c8ab752dec76d12a0f8d34f92ee90670cac50" },
+  { @"Files\VISE\vise_core.dll", "db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e" },
+  { @"Files\VISE\xinput1_4.dll", "bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d" },
 };}

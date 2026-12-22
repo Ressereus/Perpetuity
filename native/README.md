@@ -2,7 +2,7 @@
 
 ## Story slot helper
 
-InPerpetuity.asi includes the story slot helper, the DualSense fallback and the payment adapter. Remove the former separate Bank and Slots plugins before installing. It uses the ABI 1.5 event interface to answer a script query on a story load. This version recognizes both the older root-only startup line and VISE 0.9.1's versioned line. It reads the VISE log beside vise_core.dll, counts new title loads since bootstrap and ignores repeated reads of the same load. Keep info logging enabled. The script compares the count with the generation from vise.gameui.save_get. A missing, incomplete or ambiguous result keeps the script waiting. It retries once per second. The plugin has no save writer and does not modify GTA saves. The included build.cmd compiles the combined plugin and runs both test suites.
+InPerpetuity.asi includes the story slot helper, the DualSense fallback and the payment adapter. Remove the former separate Bank and Slots plugins before installing. It uses the ABI 1.5 event interface to answer a script query on a story load. This version recognizes both the older root-only startup line and VISE 0.9.7's versioned line. It reads the VISE log beside vise_core.dll, counts new title loads since bootstrap and ignores repeated reads of the same load. Keep info logging enabled. The script compares the count with the generation from vise.gameui.save_get. A missing, incomplete or ambiguous result keeps the script waiting. It retries once per second. The plugin has no save writer and does not modify GTA saves. The included build.cmd compiles the combined plugin and runs both test suites.
 
 When VISE reports no gamepad, the script can request [Windows controller input](https://learn.microsoft.com/en-us/windows/win32/api/joystickapi/ns-joystickapi-joyinfoex) for a standard DualSense (054C/0CE6). With the game in the foreground, the helper reports the D-pad, ×, ○, L1, R1 and R3 to an open menu. While driving with the menu closed, it reports only R3 and D-pad Down for the shortcut. For questioning on foot, it reports only L2 and D-pad Right. Each request expires after 1.1 seconds without a renewal. The helper leaves the controller bindings alone.
 
@@ -10,7 +10,7 @@ The controller helper accepts boolean flags on `inperpetuity.pad.watch`. Send `{
 
 ## InPerpetuityBank
 
-The combined plugin contains the optional Windows x64 story-mode payment adapter. It uses the original VISE 0.5.0 ABI 1.5 headers with VISE 0.9.1 and game build 1.0.2.1. Perpetuity 0.3.0 prefers the VISE bank functions and can use the plugin when those functions are absent. It never submits to both for one payment. Copy only the compiled .asi into the VISE plugins folder. Leave these sources and notices in the distribution. No ViceHook or Kerosene installation is required.
+The combined plugin contains the optional Windows x64 story-mode payment adapter. It uses the original VISE 0.5.0 ABI 1.5 headers with VISE 0.9.7 and game build 1.0.2.1. Perpetuity 0.3.0 prefers the VISE bank functions and can use the plugin when those functions are absent. It never submits to both for one payment. Copy only the compiled .asi into the VISE plugins folder. Leave these sources and notices in the distribution. No ViceHook or Kerosene installation is required.
 
 ## Scope and test status
 

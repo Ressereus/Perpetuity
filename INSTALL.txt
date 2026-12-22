@@ -1,5 +1,5 @@
-PERPETUITY   /   0.5.9 ALPHA
-GTA VI Story Mode   •   Windows x64   •   Game build 1.0.2.1
+PERPETUITY   /   0.5.10 ALPHA
+GTA VI Story Mode   Ã¢â‚¬Â¢   Windows x64   Ã¢â‚¬Â¢   Game build 1.0.2.1
 
 This alpha is for playtesting. Expect bugs. Back up your saves and any
 existing Perpetuity campaign before you play.
@@ -18,13 +18,16 @@ QUICK INSTALL
    actually starts. Browse lets you select the runner executable directly.
 
 4. Launch the game as usual. Load a Story Mode save and wait for free roam.
-   Press F3 or hold R3 and tap D-pad Down. Check for 0.5.9 in Options.
+   Press F3 or hold R3 and tap D-pad Down. Check for 0.5.10 in Options.
    If you changed the hotkey in an existing campaign, use that key.
 
-The ZIP includes the Perpetuity mod and the VISE 0.9.1 components it uses.
+The ZIP includes the Perpetuity mod and the VISE 0.9.7 components it uses.
 It works offline. You supply the game and a compatible runner. You don't
 need to install VISE Trainer, ViceHook, TrueKeys or Kerosene separately.
 The setup app uses the Windows .NET Framework 4.8 and is unsigned.
+VISE can check GitHub for updates when the overlay is on. To disable
+this check, set update_reminder = false under [vise] in vise.ini.
+Keep antivirus protection on. If a file is blocked, pause installation.
 You can use the manual steps below if you prefer.
 
 WHICH FOLDER?
@@ -45,9 +48,13 @@ a runner's compatibility. Use one runner at a time.
 WHAT SETUP CHANGES
 
 Setup verifies the package before installation. It adds missing VISE files
-and leaves matching copies alone. If a different loader or VISE version
-uses the same file, setup stops. Use a clean compatible runner or resolve
-the conflict with your runner's VISE installer before trying again.
+and leaves matching copies alone. It can upgrade the three original VISE
+0.9.1 binaries bundled with Perpetuity 0.5.9. Setup verifies each old
+file by path and SHA-256 before replacing it. Other mods in the same
+runner share this runtime. Check their compatibility first.
+If an unknown loader or runtime occupies a required path, setup stops.
+Use a clean compatible runner or resolve the conflict with your runner's
+VISE installer before trying again.
 Keep your existing loader if another mod needs it.
 
 Setup installs the scripts, fonts, seven sounds and InPerpetuity.asi.
@@ -65,9 +72,11 @@ Setup never downloads anything or launches the game.
 MANUAL INSTALL
 
 1. Close the game and runner. Back up existing files first.
-2. For a clean runner, merge the contents of Files\VISE into the runner
-   folder. This includes xinput1_4.dll, vise_core.dll, profiles, plugins
-   and scripts. Skip this step for a complete VISE 0.9.1 installation.
+2. For the 0.5.9 bundle, use Quick Install above to verify and upgrade
+   shared files automatically. For a clean runner, merge the contents
+   of Files\VISE into the runner folder. This includes xinput1_4.dll,
+   vise_core.dll, profiles, plugins and scripts. Skip this step
+   for a complete VISE 0.9.7 installation.
    Do not overwrite another loader, mix VISE versions or replace whole
    folders. Preserve existing libraries and scripts\.data.
 3. Move old InPerpetuityBank.asi and InPerpetuitySlots.asi files out of

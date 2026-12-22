@@ -1,4 +1,4 @@
--- Perpetuity | VISE 0.9.1 runtime. Keep every native on the game tick.
+-- Perpetuity | VISE 0.9.7 runtime. Keep every native on the game tick.
 local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local CREW=C.player
     local services=content.services
@@ -659,7 +659,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         if not rt.warnedSpawn then
             rt.warnedSpawn=true
-            notify("VISE spawn bridge unavailable","Check the VISE 0.9.1 installation.",10)
+            notify("VISE spawn bridge unavailable","Check the VISE 0.9.7 installation.",10)
         end
     end
 
@@ -3778,7 +3778,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             stop()
         end
     end)
-    log("Loading 0.5.9. Waiting for free roam.")
+    log("Loading 0.5.10. Waiting for free roam.")
 end
 return launch
 

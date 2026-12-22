@@ -101,6 +101,8 @@ int wmain(int argc, wchar_t** argv) {
                        "[INFO] save blob: Example removed from SARC0000 (hr 0x00000000)\n"s;
 
     const auto versioned = "[INFO] vise_core bootstrap started; version=0.9.1; root=D:\\Test Runner\r\n"s;
+    const auto updated = "[INFO] vise_core bootstrap started; version=0.9.7; root=D:\\Test Runner\r\n"s;
+    test("VISE 0.9.7 reload", updated + first + same + next, 2, "SARC0000");
     test("VISE 0.9.1 first", versioned + first, 1, "SARC0015");
     test("VISE 0.9.1 reload", versioned + first + same + next, 2, "SARC0000");
     test("new VISE session", boot + first + next + versioned + first, 1, "SARC0015");

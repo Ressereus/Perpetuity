@@ -32,7 +32,7 @@ const section=(name,file)=>'\nlocal '+name+' = (function()\n'+source(file).repla
   // The VISE menu's first 50 entries are firearms, ending with the two MGs.
   .replace('-- PERPETUITY_FIREARMS',()=>captions.slice(0,50).map(row=>row.split('=')[0]+'=true').join(','))
   .replace('-- VISE_ITEM_CAPTIONS',()=>captions.join(',')+'\n')+'\nend)()\n';
-let s='-- Perpetuity 0.5.9 | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
+let s='-- Perpetuity 0.5.10 | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
 section('Settings','config')+'\nlocal cliModule=require\nlocal personnel=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./lib/inperpetuity_crew")\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./lib/inperpetuity_people")\nlocal content=if type(vise)=="table" then require("inperpetuity_content") else cliModule("./lib/inperpetuity_content")\nlocal World,Notices=personnel.world,personnel.notices\nlocal Controller,Mail,ControlPass=content.controller,content.mail,content.control\n'+'local Neighborhoods=components.neighborhoods\n'+section('Systems','sim')+'\nlocal MapMarkers=content.mapMarkers\nlocal Figure,People=components.figure,components.people\n'+'\nlocal Team=content.team\n'+section('Interface','display')+'\nlocal Journal,Ambient=personnel.journal,components.ambient\n' +section('Start','runtime')+
 '\nif type(vise)~="table" then return {Systems,World,Settings,Start,Interface,Mail} end -- Luau CLI tests\nStart(vise, World, Settings, Systems(World, Settings), Interface, require("world_nav"), require("npc_director"), require("ui_kit_input"), require("ui_kit_game"))\n';
 fs.mkdirSync(path.join(base,'scripts/lib'),{recursive:true});
@@ -78,7 +78,7 @@ console.log('Luau bytes / main, people, content, crew:',...[packaged,library,con
 const bridge=path.join(__dirname,'tests/bridge.luau');
 if(!process.argv.includes('--release') && fs.existsSync(bridge)){
   let smoke=fs.readFileSync(bridge,'utf8');
-  const dir=path.join(__dirname,'../vise-bundle/VISE-Runner-Bundle-0.9.1-windows-x64/scripts/lib');
+  const dir=path.join(__dirname,'../vise-bundle/VISE-Runner-Bundle-0.9.7-windows-x64/scripts/lib');
   const lib=name=>fs.readFileSync(path.join(dir,name+'.luau'),'utf8').replace(/^\uFEFF/,'');
   const libs='local function getLibs(vise)\nlocal nav=(function()\n'+lib("world_nav")+'\nend)()\nlocal npc=(function()\n'+lib("npc_director").replace('require("world_nav")','nav')+'\nend)()\n'+
     'local input=(function()\n'+lib("ui_kit_input")+'\nend)()\nlocal gameKit=(function()\n'+lib("ui_kit_game").replace('require("ui_kit_input")','input').replace('require("ui_kit_draw").native_call','vise.native.call')+'\nend)()\nreturn nav,npc,input,gameKit end\n';

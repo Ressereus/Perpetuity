@@ -1,1 +1,1 @@
-d289cefed75508829b5bb4c782d5afd979e0938c557615b53fb2db41ac5e3f90  Perpetuity-0.5.9-Alpha-Windows.zip
+68b4b86d601721648653304519c17c02b93216e674dac708fe1611c7ca71d75c  Perpetuity-0.5.10-Alpha-Windows.zip

@@ -13,8 +13,8 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.9.0")]
-[assembly: AssemblyFileVersion("0.5.9.0")]
+[assembly: AssemblyVersion("0.5.10.0")]
+[assembly: AssemblyFileVersion("0.5.10.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -165,8 +165,14 @@ internal sealed class Setup {
     internal List<Item> Changes=new List<Item>();
     internal string Root;
     internal int Runtime;
-    internal bool AnyOld,Ini;
+    internal bool AnyOld,Ini,UpgradeVise;
     internal string Backup;
+    // Upgrade only exact path and hash pairs from the 0.5.9 Alpha bundle.
+    static readonly Dictionary<string,string> Vise091=new Dictionary<string,string>{
+        { @"plugins\vise-luau.asi","bcb3dcb57a54f5482bcc460ef8c9fdde5d35cfd7d7b3ff72f8e04e97e4b5805d" },
+        { @"vise_core.dll","b461c2d9bac32926d1c7d84f6119f20c34b70f283b6fb844102ea81044ece710" },
+        { @"xinput1_4.dll","d7c99836d98ddc784b886c10105c8ab752dec76d12a0f8d34f92ee90670cac50" }
+    };
     static readonly Dictionary<string,string> Legacy=new Dictionary<string,string>{
         { @"plugins\InPerpetuityBank.asi","ded3d84048a1d59b936eada5056ee6da0531a0367e0261dda45a069a34a0005b" },
         { @"plugins\InPerpetuitySlots.asi","317dc257c3864363816bbac6ddb815e4bd8dfc67c45098203208cf056db01a0b" }
@@ -218,8 +224,14 @@ internal sealed class Setup {
             byte[] data=Read(Target(source,name));
             if(Hash(data)!=Payload.Files[i,1])throw new IOException("Missing or changed file. Extract the entire ZIP again.\r\n"+name);
             byte[] before=Read(Target(Root,rel));
-            if(Hash(before)==Payload.Files[i,1])continue;
-            if(runtime&&before!=null)throw new IOException("Another loader or VISE version uses "+rel+". Setup will leave it alone. Use a clean runner or install the matching VISE 0.9.1 files first.");
+            string current=Hash(before);
+            if(current==Payload.Files[i,1])continue;
+            if(runtime&&before!=null){
+                string previous;
+                if(!Vise091.TryGetValue(rel,out previous)||current!=previous)
+                    throw new IOException("Another loader or VISE version uses "+rel+". Setup will leave it alone. Use a clean runner or install the matching VISE 0.9.7 files first.");
+                UpgradeVise=true;
+            }
             if(runtime)Runtime++;
             Add(rel,before,data);
         }
@@ -229,8 +241,8 @@ internal sealed class Setup {
         Changes=Changes.OrderBy(x=>x.Rel=="xinput1_4.dll"?3:x.Rel==@"scripts\InPerpetuity.luau"?2:x.Rel=="vise.ini"?1:0).ToList();
     }
     internal string Summary(){
-        if(Changes.Count==0)return "Perpetuity 0.5.9 is already installed. All required files match.";
-        string s=Runtime>0?"Adds the required VISE 0.9.1 files and Perpetuity.":"Uses your installed VISE 0.9.1 runtime.";
+        if(Changes.Count==0)return "Perpetuity 0.5.10 is already installed. All required files match.";
+        string s=UpgradeVise?"Upgrades shared VISE 0.9.1 files to 0.9.7 and updates Perpetuity.":Runtime>0?"Adds the required VISE 0.9.7 files and Perpetuity.":"Uses your installed VISE 0.9.7 runtime.";
         if(Ini)s+=" Updates vise.ini.";
         if(AnyOld)s+=" Replaces legacy helpers.";
         return s;
@@ -330,7 +342,7 @@ internal sealed class Window : Form {
         using(var img=Image.FromStream(s)){
             Controls.Add(new PictureBox{Image=new Bitmap(img),SizeMode=PictureBoxSizeMode.Zoom,Left=32,Top=17,Width=210,Height=92});
         }
-        Copy("0.5.9    /    ALPHA",445,44,256,38,18,Mint,true).TextAlign=ContentAlignment.MiddleRight;
+        Copy("0.5.10    /    ALPHA",445,44,256,38,18,Mint,true).TextAlign=ContentAlignment.MiddleRight;
         Controls.Add(new Panel{Left=34,Top=126,Width=668,Height=1,BackColor=Muted});
         Copy("Choose your runner",31,146,672,36,25,Text1,true);
         Copy("Close the game and runner first. Select the copy you use to play.",33,188,678,27,16,Quiet);
@@ -408,7 +420,7 @@ internal sealed class Window : Form {
             plan.Install(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Perpetuity","Backups"));
             var verify=new Setup(path.Text,source);
             if(verify.Changes.Count!=0)throw new IOException("Setup could not confirm every file. Close the game and run setup again.");
-            summary.Text="Perpetuity 0.5.9 Alpha is installed. Start Story Mode and wait for free roam.\r\nPress F3 or hold R3 and tap D-pad Down.";
+            summary.Text="Perpetuity 0.5.10 Alpha is installed. Start Story Mode and wait for free roam.\r\nPress F3 or hold R3 and tap D-pad Down.";
             action.Text=plan.Backup==null?"Files verified. Launch the game as usual.":"Backup saved in %LOCALAPPDATA%\\Perpetuity\\Backups";
             if(plan.Backup!=null)tips.SetToolTip(action,plan.Backup);
             Finish();

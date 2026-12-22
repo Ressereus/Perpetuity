@@ -1,6 +1,6 @@
-# Perpetuity 0.5.9 Alpha
+# Perpetuity 0.5.10 Alpha
 
-GTA VI Story Mode · Windows x64 · VISE 0.9.1
+GTA VI Story Mode · Windows x64 · VISE 0.9.7
 
 See INSTALL.txt for setup. The game keeps running with the menu open.
 
