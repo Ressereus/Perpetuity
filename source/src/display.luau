@@ -986,8 +986,9 @@ function Display.draw(ui,v,angle)
             if groups[i] then
                 label(groups[i],57,y+7,370,muted,face(20,true))
                 if i==12 then
+                    label("Updates via Install Perpetuity.exe",151,y+8,306,muted,face(17))
                     label(v.slot,461,y+8,194,muted,face(19),1)
-                    label("v0.5.10",662,y+8,98,muted,face(19),1)
+                    label("v0.5.11",662,y+8,98,muted,face(19),1)
                 end
                 y+=30
             end

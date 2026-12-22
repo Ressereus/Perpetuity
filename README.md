@@ -2,14 +2,14 @@
   <img src="assets/perpetuity.png" alt="Perpetuity" width="360">
 </p>
 
-# Perpetuity 0.5.10 Alpha
+# Perpetuity 0.5.11 Alpha
 
 **An offline Story Mode mod for Grand Theft Auto VI on Windows x64.**
 
 The gunman who escaped your last fight might come back for revenge. He might take his boss’s place. And if you agree to a truce, he could be the one who warns you about a raid.
 Is John Dog the generic NPC behind the e-mails that he seems?
 
-**[Download Perpetuity 0.5.10 Alpha for Windows](https://github.com/wShimp/Perpetuity/releases/download/v0.5.10-alpha/Perpetuity-0.5.10-Alpha-Windows.zip)** · [Release notes](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.10-alpha) · [Player guide](GUIDE.md)
+**[Get the Windows installer](https://github.com/wShimp/Perpetuity/releases/download/v0.5.11-alpha/Install-Perpetuity.exe)** | [Offline ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.11-alpha/Perpetuity-0.5.11-Alpha-Windows.zip) | [Release notes](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.11-alpha) | [Player guide](GUIDE.md)
 
 > **Alpha build for playtesting.** Expect bugs, especially with NPC behavior, spawning and runner compatibility. Back up your Story Mode saves and any existing Perpetuity campaign before playing. Use a separate save slot for testing.
 
@@ -23,22 +23,18 @@ Is John Dog the generic NPC behind the e-mails that he seems?
 - **Interrogations and hit history.** Question wounded enemies about raids and weak sites. Inspect recorded poses and estimated bullet paths on 3D wireframes of people and wildlife.
 - **Campaign news.** Read about betrayals, promotions and takeovers you missed. Each Story Mode save slot keeps its own campaign.
 
-## Upgrading from 0.5.9
+## Install or update
 
-The installer can upgrade the original bundled VISE 0.9.1 files to [0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7). It backs up replacements and checks each old runtime file by path and SHA-256. Check compatibility with other mods sharing your runner. Back up your saves and `scripts\.data` together before upgrading.
+You need game build **1.0.2.1** and a compatible Windows x64 runner. Back up your saves and the runner's `scripts\.data` folder together. Close the game and runner before updating.
 
-VISE 0.9.7 addresses [a reported Defender false positive](https://github.com/letilav0/VISE/issues/414). [Read the scan results and remaining warnings](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.10-alpha) before installing. Keep antivirus enabled and pause if it blocks a file.
+1. **Keep the installer.** If you have 0.5.10 or earlier, get the new EXE once. You can pin it to Start. The installer is unsigned. Keep antivirus enabled and pause if anything is blocked.
+2. Select the runner you play with. Use **Browse** if needed.
+3. Click **Check for updates**. Read the release notes, then choose **Install** or **Update to** the offered version. Setup downloads and verifies the package and backs up changed files. It never runs the installer inside the download.
+4. In Story Mode free roam, press **F3** or hold **R3** and tap **D-pad Down**.
 
-## Install
+For offline setup, extract the full ZIP and run `Install Perpetuity.exe` beside the Files folder. Online checks are optional. This is the same installer as the standalone download.
 
-You need a working copy of the game on build **1.0.2.1** and a compatible Windows x64 runner. The installer includes the **VISE 0.9.7** components Perpetuity uses. No separate trainer is required.
-
-1. Close the game and runner. Download **Perpetuity-0.5.10-Alpha-Windows.zip** from the link above. Use the Windows ZIP for installation.
-2. Choose **Extract All** and keep the `Files` folder next to `Install Perpetuity.exe`.
-3. Run **Install Perpetuity.exe**. Check the detected runner path or choose **Browse** to select the executable you use. Click **Install Perpetuity**.
-4. Load Story Mode and wait for free roam. Press **F3** or hold **R3** and tap **D-pad Down**.
-
-The installer is unsigned. [Manual installation, upgrade and removal instructions](INSTALL.txt) are included. The installer backs up files it replaces and stops if a different loader occupies a required path. [Check the ZIP’s SHA-256](SHA256SUMS.txt).
+The package includes VISE 0.9.7. No separate trainer is required. Setup can upgrade the original VISE 0.9.1 binaries bundled with 0.5.9 and stops on unknown loaders. Check compatibility with other mods sharing your runner. [Setup, backups and removal](INSTALL.txt) | [SHA-256 checksums](SHA256SUMS.txt) | [Scan results and remaining warnings](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.11-alpha)
 
 ## Report an alpha bug
 

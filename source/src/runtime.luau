@@ -3778,7 +3778,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             stop()
         end
     end)
-    log("Loading 0.5.10. Waiting for free roam.")
+    log("Loading 0.5.11. Waiting for free roam.")
 end
 return launch
 

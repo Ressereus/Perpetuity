@@ -17,7 +17,15 @@ try {
         $manifest=$manifest.Replace($match.Groups[2].Value,$hash)
     }
     Set-Content build\Payload.cs $manifest -Encoding UTF8
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /win32icon:installer\P.ico /resource:assets\perpetuity.png,Title.png "/out:build\Install Perpetuity.exe" installer\Alpha.cs build\Payload.cs
+    $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    $setupArgs=@('/nologo','/optimize+','/platform:x64','/r:System.IO.Compression.dll',
+        '/r:System.Web.Extensions.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
+        'installer\Alpha.cs','installer\Update.cs','build\Payload.cs')
+    & $csc /target:exe /main:Perpetuity.UpdateTests /out:build\UpdateTests.exe @setupArgs installer\UpdateTests.cs
+    if ($LASTEXITCODE) { throw 'Updater test build failed' }
+    & .\build\UpdateTests.exe
+    if ($LASTEXITCODE) { throw 'Updater tests failed' }
+    & $csc /target:winexe /win32icon:installer\P.ico /resource:assets\perpetuity.png,Title.png "/out:build\Install Perpetuity.exe" @setupArgs
     if ($LASTEXITCODE) { throw 'Installer build failed' }
 } finally { Pop-Location }
 

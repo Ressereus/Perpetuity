@@ -11,10 +11,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.10.0")]
-[assembly: AssemblyFileVersion("0.5.10.0")]
+[assembly: AssemblyVersion("0.5.11.0")]
+[assembly: AssemblyFileVersion("0.5.11.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -201,12 +202,27 @@ internal sealed class Setup {
         if(Hash(before)==Hash(after))return;
         Changes.Add(new Item{Rel=rel,Before=before,After=after});
     }
-    internal Setup(string root,string source){
+    internal static readonly Version Bundled=new Version("0.5.11");
+    internal readonly Version VersionNumber;
+    internal static Version ScriptVersion(byte[] script){
+        if(script==null)return null;
+        string line=Encoding.UTF8.GetString(script,0,Math.Min(100,script.Length)).TrimStart('\uFEFF');
+        var match=Regex.Match(line,@"\A-- Perpetuity ([0-9]+\.[0-9]+\.[0-9]+) \|");
+        Version version;
+        return match.Success&&Version.TryParse(match.Groups[1].Value,out version)?version:null;
+    }
+    internal static Version Installed(string root){
+        if(root.StartsWith(@"\\")||root.Length<=3)throw new IOException("Choose a local runner folder.");
+        return ScriptVersion(Read(Target(root,@"scripts\InPerpetuity.luau")));
+    }
+    internal Setup(string root,string source,Dictionary<string,byte[]> update=null){
         Root=Path.GetFullPath(root).TrimEnd('\\');
         if(!Environment.Is64BitOperatingSystem||Root.Length<=3||Runners.Names(Root).Length==0)
             throw new IOException("Select a supported 64-bit runner, such as larp.exe or vodka.exe.");
-        if(Root.StartsWith(@"\\")||Runners.IC.Equals(Root,Path.GetFullPath(source).TrimEnd('\\')))
+        if(Root.StartsWith(@"\\")||(update==null&&Runners.IC.Equals(Root,Path.GetFullPath(source).TrimEnd('\\'))))
             throw new IOException("Extract this package to a separate local folder and select a local runner.");
+        VersionNumber=update==null?Bundled:ScriptVersion(update[@"Files\Perpetuity\scripts\InPerpetuity.luau"]);
+        if(VersionNumber==null||Installed(Root)>VersionNumber)throw new IOException("Setup will not downgrade this installation.");
         foreach(string part in new[]{"scripts","plugins","profiles"}) {
             string folder=Target(Root,part);
             if(File.Exists(folder))throw new IOException("Expected a folder at "+folder);
@@ -221,15 +237,16 @@ internal sealed class Setup {
             string name=Payload.Files[i,0];
             string rel=name.Split(new[]{'\\'},3)[2];
             bool runtime=name.StartsWith(@"Files\VISE\");
-            byte[] data=Read(Target(source,name));
-            if(Hash(data)!=Payload.Files[i,1])throw new IOException("Missing or changed file. Extract the entire ZIP again.\r\n"+name);
+            byte[] data=update==null?Read(Target(source,name)):update[name];
+            string wanted=Hash(data);
+            if(wanted==null||(update==null&&wanted!=Payload.Files[i,1]))throw new IOException("Missing or changed file. Extract the entire ZIP again.\r\n"+name);
             byte[] before=Read(Target(Root,rel));
             string current=Hash(before);
-            if(current==Payload.Files[i,1])continue;
+            if(current==wanted)continue;
             if(runtime&&before!=null){
                 string previous;
-                if(!Vise091.TryGetValue(rel,out previous)||current!=previous)
-                    throw new IOException("Another loader or VISE version uses "+rel+". Setup will leave it alone. Use a clean runner or install the matching VISE 0.9.7 files first.");
+                if(current!=Payload.Files[i,1]&&(!Vise091.TryGetValue(rel,out previous)||current!=previous))
+                    throw new IOException("Another loader or VISE version uses "+rel+". Setup will leave it alone. See the release notes for the required VISE version.");
                 UpgradeVise=true;
             }
             if(runtime)Runtime++;
@@ -241,8 +258,8 @@ internal sealed class Setup {
         Changes=Changes.OrderBy(x=>x.Rel=="xinput1_4.dll"?3:x.Rel==@"scripts\InPerpetuity.luau"?2:x.Rel=="vise.ini"?1:0).ToList();
     }
     internal string Summary(){
-        if(Changes.Count==0)return "Perpetuity 0.5.10 is already installed. All required files match.";
-        string s=UpgradeVise?"Upgrades shared VISE 0.9.1 files to 0.9.7 and updates Perpetuity.":Runtime>0?"Adds the required VISE 0.9.7 files and Perpetuity.":"Uses your installed VISE 0.9.7 runtime.";
+        if(Changes.Count==0)return "Perpetuity "+VersionNumber+" is already installed. All required files match.";
+        string s=UpgradeVise?"Upgrades shared VISE 0.9.1 files to 0.9.7 and updates Perpetuity.":Runtime>0?"Adds VISE 0.9.7 and Perpetuity.":"Uses your installed VISE 0.9.7 runtime.";
         if(Ini)s+=" Updates vise.ini.";
         if(AnyOld)s+=" Replaces legacy helpers.";
         return s;
@@ -306,10 +323,17 @@ internal sealed class Choice {
         string label=Folder.ToLowerInvariant().Contains("larp-more-better")?"Larp More Better":Path.GetFileNameWithoutExtension(names.FirstOrDefault()??"Runner");
         var m=Regex.Match(Folder,@"\\sources\\([^\\]+)\\target\\",RegexOptions.IgnoreCase);
         if(m.Success)label="AmericasLauncher   /   "+m.Groups[1].Value+"   /   "+Path.GetFileName(Folder);
-        return label+"     ·     "+String.Join(", ",names);
+        return label+"     \u00b7     "+String.Join(", ",names);
     }
 }
 internal sealed class Window : Form {
+    readonly bool local;
+    readonly Button check,notes;
+    readonly Label status;
+    Update latest;
+    enum Mode { None, Check, Online, Offline, Done }
+    Mode mode;
+    bool busy;
     static readonly Color Ink=Color.FromArgb(16,18,24),Text1=Color.FromArgb(246,247,251),Quiet=Color.FromArgb(184,193,207),
         Muted=Color.FromArgb(42,46,57),Blue=Color.FromArgb(24,110,222),Mint=Color.FromArgb(83,226,183);
     readonly string source;
@@ -334,15 +358,16 @@ internal sealed class Window : Form {
     }
     internal Window(string package,List<string> detected){
         source=package;paths=detected;
+        local=File.Exists(Path.Combine(source,@"Files\Perpetuity\scripts\InPerpetuity.luau"));
         AutoScaleMode=AutoScaleMode.None;BackColor=Ink;ForeColor=Text1;Font=Face(16,false);
         Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-        Text="Perpetuity   ·   Alpha Setup";StartPosition=FormStartPosition.CenterScreen;
-        FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;ClientSize=new Size(736,508);
+        Text="Perpetuity   \u00b7   Alpha Setup";StartPosition=FormStartPosition.CenterScreen;
+        FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;ClientSize=new Size(736,588);
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Title.png"))
         using(var img=Image.FromStream(s)){
             Controls.Add(new PictureBox{Image=new Bitmap(img),SizeMode=PictureBoxSizeMode.Zoom,Left=32,Top=17,Width=210,Height=92});
         }
-        Copy("0.5.10    /    ALPHA",445,44,256,38,18,Mint,true).TextAlign=ContentAlignment.MiddleRight;
+        Copy("SETUP    /    "+Setup.Bundled+"    /    ALPHA",375,44,326,38,18,Mint,true).TextAlign=ContentAlignment.MiddleRight;
         Controls.Add(new Panel{Left=34,Top=126,Width=668,Height=1,BackColor=Muted});
         Copy("Choose your runner",31,146,672,36,25,Text1,true);
         Copy("Close the game and runner first. Select the copy you use to play.",33,188,678,27,16,Quiet);
@@ -367,15 +392,27 @@ internal sealed class Window : Form {
             menu.Closed+=delegate{BeginInvoke((Action)(()=>menu.Dispose()));};
             menu.Show(choices,new Point(0,choices.Height));
         };
-        browse=Btn("Browse…",578,227,123,37,Muted);browse.Click+=Browse;
+        browse=Btn("Browse\u2026",578,227,123,37,Muted);browse.Click+=Browse;
         path=Copy("",33,272,666,49,14,Quiet);
-        summary=Copy("",33,332,669,74,17,Mint,true);
-        Controls.Add(new Panel{Left=34,Top=408,Width=668,Height=1,BackColor=Muted});
-        action=Copy("Your saves and campaign stay in place.",33,432,444,52,15,Quiet);
-        install=Btn("Install Perpetuity",484,430,217,54,Blue);
+        Controls.Add(new Panel{Left=34,Top=323,Width=668,Height=1,BackColor=Muted});
+        status=Copy(local?"Offline package   /   "+Setup.Bundled:"GitHub   /   Windows releases",33,346,344,34,16,Quiet,true);
+        check=Btn("Check for updates",518,341,183,40,Muted);check.Click+=Check;
+        notes=Btn("Release notes",374,341,132,40,Muted);notes.Visible=false;
+        notes.Click+=delegate{
+            try{Process.Start(new ProcessStartInfo(latest.Notes){UseShellExecute=true});}
+            catch{MessageBox.Show(this,latest.Notes,"Release notes");}
+        };
+        summary=Copy("",33,404,669,74,17,Mint,true);
+        Controls.Add(new Panel{Left=34,Top=488,Width=668,Height=1,BackColor=Muted});
+        action=Copy("Your saves and campaign stay in place.",33,512,444,52,15,Quiet);
+        install=Btn("Install Perpetuity",484,510,217,54,Blue);
         install.Enabled=false;install.Click+=Confirm;
         foreach(string root in paths)options.Add(new Choice(root));
         if(options.Count==1)selected=0;
+        else{
+            var installed=paths.Where(dir=>File.Exists(Path.Combine(dir,@"scripts\InPerpetuity.luau"))).ToArray();
+            if(installed.Length==1)selected=paths.IndexOf(installed[0]);
+        }
         Preview();
     }
     void Browse(object sender,EventArgs e){
@@ -391,43 +428,111 @@ internal sealed class Window : Form {
             selected=paths.FindIndex(p=>Runners.IC.Equals(p,dir));Preview();
         }
     }
+    void Busy(bool on){
+        busy=on;
+        choices.Enabled=browse.Enabled=check.Enabled=install.Enabled=!on;
+        UseWaitCursor=on;
+    }
+    async void Check(object sender,EventArgs e){
+        if(busy||finished)return;
+        Busy(true);
+        latest=null; notes.Visible=false;tips.SetToolTip(status,null);
+        status.ForeColor=Quiet;status.Text="Checking GitHub for Windows releases\u2026";
+        try{
+            latest=await Task.Run<Update>(()=>Perpetuity.Update.Check());
+            if(IsDisposed)return;
+            status.ForeColor=Mint;
+            status.Text="GitHub   /   "+latest.Tag+"     \u00b7     "+(latest.Size/1048576.0).ToString("0.0")+" MB";
+            notes.Visible=true;
+            check.Text="Check again";
+        }catch(Exception ex){
+            if(IsDisposed)return;
+            status.ForeColor=Color.Salmon;status.Text="GitHub check failed. Try again later.";
+            tips.SetToolTip(status,ex.Message);
+        }finally{
+            if(!IsDisposed){Busy(false);Preview();}
+        }
+    }
     void Finish(){
-        finished=true;install.Enabled=true;install.Text="Done";choices.Visible=browse.Visible=false;Copy(options[selected].ToString(),33,232,661,33,18,Text1,true);
+        finished=true;install.Enabled=true;install.Text="Done";choices.Visible=browse.Visible=check.Visible=false;
+        Copy(options[selected].ToString(),33,232,661,33,18,Text1,true);
+        notes.Visible=false;status.ForeColor=Quiet;status.Text="Keep this installer for future updates. The EXE works on its own.";
+        status.Width=666;
     }
     void Preview(){
-        if(finished)return;
-        install.Enabled=false;install.Text="Install Perpetuity";
+        if(finished||busy)return;
+        install.Enabled=false;install.Text="Install Perpetuity";mode=Mode.None;
+        check.Visible=local||latest!=null||selected<0;
         path.Text="";tips.SetToolTip(summary,null);summary.ForeColor=Mint;action.Text="Your saves and campaign stay in place.";
-        choices.Text=selected<0?(options.Count==0?"Browse for a runner…":"Select a runner…"):options[selected].ToString();
+        choices.Text=selected<0?(options.Count==0?"Browse for a runner\u2026":"Select a runner\u2026"):options[selected].ToString();
         if(selected<0){
             summary.Text=options.Count==0?"No runner found. Browse to larp.exe, vodka.exe or another supported runner.":"Choose one of the "+options.Count+" detected folders or browse to your runner.";
             return;
         }
         path.Text=paths[selected];tips.SetToolTip(path,path.Text);
         try{
+            Version current=Setup.Installed(path.Text);
+            string installed=current==null?"No version detected.":"Installed   /   "+current;
+            if(latest!=null&&(current==null||latest.Number>current)&&(!local||latest.Number>Setup.Bundled)){
+                mode=Mode.Online;
+                summary.Text=installed+"    Setup will download and verify the update.";
+                install.Text=(current==null?"Install ":"Update to ")+latest.Number;
+                action.Text="Changed files are backed up first. Check compatibility if other mods share VISE.";
+                install.Enabled=true;return;
+            }
+            if(!local||current>Setup.Bundled){
+                if(latest!=null){
+                    summary.Text=installed+"    "+(current==latest.Number?"You're up to date.":"Your copy is newer than the GitHub release.");
+                    install.Text="Done";mode=Mode.Done;install.Enabled=true;
+                }else{
+                    summary.Text=installed+"    You choose whether to install after checking GitHub.";
+                    check.Visible=false;install.Text="Check for updates";mode=Mode.Check;install.Enabled=true;
+                }
+                return;
+            }
             var plan=new Setup(path.Text,source);
-            summary.Text=plan.Summary();install.Enabled=true;
-            if(plan.Changes.Count==0){install.Text="Done";action.Text="In free roam, press F3 or hold R3 and tap D-pad Down.";}
-            else if(plan.Changes.Any(i=>i.Before!=null))action.Text="Changed files will be backed up first. Saves and campaign data stay in place.";
+            summary.Text=plan.Summary();mode=Mode.Offline;install.Enabled=true;
+            if(plan.Changes.Count==0){
+                install.Text="Done";mode=Mode.Done;
+                if(latest!=null)summary.Text="Perpetuity "+current+" is up to date. All required files match.";
+                action.Text="In free roam, press F3 or hold R3 and tap D-pad Down.";
+            }else{
+                if(current!=null)install.Text=current==Setup.Bundled?"Repair installation":"Update to "+Setup.Bundled;
+                if(plan.Changes.Any(i=>i.Before!=null))action.Text="Changed files will be backed up first. Saves and campaign data stay in place.";
+            }
         }catch(Exception e){summary.ForeColor=Color.Salmon;summary.Text=e.Message;tips.SetToolTip(summary,e.Message);}
     }
-    void Confirm(object o,EventArgs e){
-        if(finished||install.Text=="Done"){Close();return;}
-        install.Enabled=false;UseWaitCursor=true;
+    async void Confirm(object o,EventArgs e){
+        if(busy)return;
+        if(finished||mode==Mode.Done){Close();return;}
+        if(mode==Mode.None)return;
+        if(mode==Mode.Check){Check(o,e);return;}
+        string folder=paths[selected];
+        var release=mode==Mode.Online?latest:null;
+        Busy(true);
         try{
-            var plan=new Setup(path.Text,source);
-            if(plan.Summary()!=summary.Text){Preview();return;}
+            Runners.Closed(folder);
+            Dictionary<string,byte[]> files=null;
+            if(release!=null){
+                summary.Text="Downloading and verifying "+release.Tag+" from GitHub\u2026";
+                files=await Task.Run<Dictionary<string,byte[]>>(()=>release.Download());
+                if(IsDisposed)return;
+            }
+            var plan=new Setup(folder,source,files);
+            if(files==null&&plan.Summary()!=summary.Text)return;
+            if(files!=null&&plan.Runtime>0&&MessageBox.Show(this,
+                "This update also changes the shared VISE runtime. Other mods in this runner may depend on it. Continue?",
+                "Update shared files?",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             plan.Install(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Perpetuity","Backups"));
-            var verify=new Setup(path.Text,source);
+            var verify=new Setup(folder,source,files);
             if(verify.Changes.Count!=0)throw new IOException("Setup could not confirm every file. Close the game and run setup again.");
-            summary.Text="Perpetuity 0.5.10 Alpha is installed. Start Story Mode and wait for free roam.\r\nPress F3 or hold R3 and tap D-pad Down.";
+            summary.Text="Perpetuity "+plan.VersionNumber+" is installed. Start Story Mode and wait for free roam.\r\nPress F3 or hold R3 and tap D-pad Down.";
             action.Text=plan.Backup==null?"Files verified. Launch the game as usual.":"Backup saved in %LOCALAPPDATA%\\Perpetuity\\Backups";
             if(plan.Backup!=null)tips.SetToolTip(action,plan.Backup);
             Finish();
         }catch(Exception ex){
-            MessageBox.Show(this,ex.Message,"Could not complete setup",MessageBoxButtons.OK,MessageBoxIcon.Warning);
-            Preview();
-        }finally{UseWaitCursor=false;}
+            if(!IsDisposed)MessageBox.Show(this,ex.Message,"Could not complete setup",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        }finally{if(!IsDisposed){Busy(false);Preview();}}
     }
 }
 internal static class App {
@@ -435,8 +540,6 @@ internal static class App {
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         try {
             string root=AppDomain.CurrentDomain.BaseDirectory;
-            if(!File.Exists(Path.Combine(root,@"Files\Perpetuity\scripts\InPerpetuity.luau")))
-                throw new IOException("Use Extract All on the ZIP, then run Install Perpetuity.exe from the extracted folder.");
             var list=Runners.Detect(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),root);
             Application.Run(new Window(root,list));
         } catch(Exception ex){MessageBox.Show(ex.Message,"Perpetuity Setup",MessageBoxButtons.OK,MessageBoxIcon.Warning);}

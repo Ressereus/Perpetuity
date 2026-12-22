@@ -1,6 +1,6 @@
 internal static class Payload { internal static readonly string[,] Files = new string[,] {
-  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "d9e366c5dd5c4152430df0fc9fa375f2af4941dadd386e05da05c30ba6faa456" },
-  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "95e7fcbbd7edd3fd08f23f660bf6a40fae89c7f3672f90aa65e900a31d444ff5" },
+  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "6b0c690f060e6d658beeac317ce81ea3eeb14f57ce95c4282c1ab82da2009915" },
+  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "179ff404de469f77896a5ef2a38c7ea5c409e36f6b27af304c0f97e658bb22fe" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\death.wav", "c7f427f457aeef7e2f9313d10f2e401bbee09b596dec5a6194e3d0d0cfa785ba" },
