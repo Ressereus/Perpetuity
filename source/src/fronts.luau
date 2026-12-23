@@ -529,6 +529,117 @@ function F.noonWait(w)
     if h>0 then return string.format("%dh %02dm",h,m) end
     return m.."m"
 end
+-- HUD card shown near a front, rendered by the existing site-card widget.
+function F.card(w,C,rt)
+    local f=F.ensure(w,C)
+    if type(rt.x)~="number" or type(rt.y)~="number" then return nil end
+    local best,bi
+    for id,p in ipairs(PROPS) do
+        local dx,dy=rt.x-p[4],rt.y-p[5]
+        local d=dx*dx+dy*dy
+        if d<=28^2 and (type(rt.z)~="number" or math.abs(rt.z-p[6])<=8) and (not best or d<best) then best,bi=d,id end
+    end
+    if not bi then return nil end
+    local p=PROPS[bi]
+    local k=KINDS[p[2]]
+    local g,sec=F.levels(w,bi)
+    local atk=f.attacks[bi]
+    local info={title=p[1],id=C.player,owner=C.groups[C.player].label}
+    if atk and f.owned[bi] then
+        info.owner="Attacked by "..(C.groups[atk.gang] and C.groups[atk.gang].label or atk.gang)
+        info.action="ATTACKED"
+        info.urgent=true
+        info.status="Under attack - "..F.attackWait(w,atk)
+        info.frontStats={
+            {"Guards "..g.."/3","Security "..sec.."/3","Defense "..F.defense(w,bi)},
+            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Upkeep $"..F.upkeepOf(bi,g,sec)},
+        }
+    elseif f.owned[bi] then
+        info.action="Your front"
+        info.status=(if f.arrears>0 then "Arrears - half speed" else "Operating")
+        info.frontStats={
+            {"Guards "..g.."/3","Security "..sec.."/3","Defense "..F.defense(w,bi)},
+            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Upkeep $"..F.upkeepOf(bi,g,sec)},
+        }
+    elseif f.estate[bi] then
+        local gang=f.estate[bi]
+        local def=F.gangDefense(bi)
+        info.id=gang
+        info.owner=C.groups[gang] and C.groups[gang].label or gang
+        info.action="Rival front"
+        info.status="Rival-owned - not for sale"
+        info.frontStats={
+            {"Rival-owned","Defense "..def,"Force "..F.playerForce(w,C).."/"..def},
+            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Raid $"..F.attackCost(bi)},
+        }
+    else
+        info.id="Independent"
+        info.owner="For sale"
+        info.action="For sale"
+        info.status=k.label.." - "..p[3]
+        info.frontStats={
+            {"For sale","Defense "..F.baseDefense(bi),"Price $"..p[7]},
+            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Receipts "..(if F.trade(bi)>0 then "$"..F.trade(bi) else "None")},
+        }
+    end
+    return info
+end
+-- Pause-map and radar pins for every front, colour-coded by ownership.
+local BLIP_STYLE=0xFA79D23F
+local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
+local pins={ids={},styles={},sig=nil,at=0}
+local function removeBlip(vise,id)
+    local b=buffer.create(4)
+    buffer.writei32(b,0,id)
+    pcall(vise.native.call,"MAP::REMOVE_BLIP","buf->",b)
+end
+function F.syncPins(w,C,vise)
+    if type(vise)~="table" or type(w.fronts)~="table" then return end
+    local f=F.ensure(w,C)
+    if w.t<pins.at then return end
+    pins.at=w.t+1
+    local parts={}
+    for id=1,#PROPS do
+        local tag="F"
+        if f.attacks[id] and f.owned[id] then tag="A"
+        elseif f.owned[id] then tag="O"
+        elseif f.estate[id] then tag="R"..f.estate[id] end
+        parts[id]=tag
+    end
+    local sig=table.concat(parts,",")
+    if sig==pins.sig then return end
+    for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
+    table.clear(pins.ids)
+    pins.sig=sig
+    local gm=vise.gameui and vise.gameui.map
+    local function style(key)
+        if pins.styles[key] then return pins.styles[key] end
+        local h
+        if gm and type(gm.style_add)=="function" then
+            local ok,r=pcall(gm.style_add,"fronts_"..key,{parent=BLIP_STYLE,sprite_color=BLIP_COLORS[key]})
+            if ok and type(r)=="number" and r>0 then h=r end
+        end
+        h=h or BLIP_STYLE
+        pins.styles[key]=h
+        return h
+    end
+    for id,p in ipairs(PROPS) do
+        local key,label
+        if f.attacks[id] and f.owned[id] then key,label="attacked",p[1].." - ATTACKED"
+        elseif f.owned[id] then key,label="owned",p[1].." - Yours"
+        elseif f.estate[id] then key,label="rival",p[1].." - "..(C.groups[f.estate[id]] and C.groups[f.estate[id]].label or f.estate[id])
+        else key,label="available",p[1].." - For sale" end
+        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
+        if ok and type(blip)=="number" and blip>0 then
+            if gm and type(gm.text_key)=="function" then
+                local okh,h=pcall(gm.text_key,label)
+                if okh and h then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,h) end
+            end
+            table.insert(pins.ids,blip)
+        end
+    end
+    if #pins.ids==0 then pins.sig=nil end
+end
 function F.bank(call,delta)
     if type(call)~="function" then return nil end
     local ok,result=pcall(call,"VISE::_ADD_CASH","u32,i64->i64",BANK,delta)
@@ -1081,7 +1192,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
 end
 -- Menu notice ageing, shared with the main runtime to keep its source under
 -- VISE's per-module limit. Keeps the original staggering rules unchanged.
-function F.advanceNotices(rt,w,ui,Display,dt)
+function F.advanceNotices(rt,w,ui,Display,dt,vise,C)
+    if vise and C and w then F.syncPins(w,C,vise) end
     local list=rt.notices
     if not list then return end
     for i=#list,1,-1 do

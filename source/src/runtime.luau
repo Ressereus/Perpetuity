@@ -2727,8 +2727,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if not v.open then
             local scene=rt.scene
             if scene and w.options.diagnostics then v.diagnostic=scene.info
-            elseif scene and w.options.alerts then
-                local card=components.siteView.card(w,rt,C,S,cfg,distance(rt.x,rt.y,rt.z,scene.center))
+            elseif w.options.alerts then
+                local card=components.siteView.card(w,rt,C,S,cfg,scene and distance(rt.x,rt.y,rt.z,scene.center))
                 if card then
                     local open=false
                     local phone=vise.gameui and vise.gameui.phone
@@ -3500,7 +3500,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if prev and tick==prev then updateLabels(false) return end
             if prev then dt=math.clamp((tick-prev)/1000,0,0.5) end
         end
-        if w and rt.ready then Fronts.advanceNotices(rt,w,ui,Display,math.clamp(dt,0,.25)) end
+        if w and rt.ready then Fronts.advanceNotices(rt,w,ui,Display,math.clamp(dt,0,.25),vise,C) end
         rt.elapsed+=math.clamp(dt,0,0.5)
         local me=call("PLAYER::PLAYER_PED_ID","->h")
         if not exists(me) then

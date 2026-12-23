@@ -66,6 +66,28 @@ Owned fronts wash dirty money every 10-minute play cycle. Each front washes a pe
 
 The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
 
+## Fronts on the map
+
+All 29 fronts have their own pins on the pause map and radar. The colour follows the situation:
+
+| Pin colour | Meaning |
+|---|---|
+| Mint | Owned by you |
+| Red | Owned by you and currently **ATTACKED** |
+| Pink | Owned by a rival gang |
+| Blue | Still for sale |
+
+The pin label gives the business name and its status, such as `Suburban - Yours`, `Delights Cabaret - ATTACKED`, `Callus - Decor District - M7` or `Drip Drops - For sale`. Pins are rebuilt automatically when ownership or an attack changes.
+
+When you come within about **28 metres** of a front, a HUD card appears in the lower-right corner. It shows the business name, owner or attacker, and two rows of statistics:
+
+- **Owned front**: `Guards 1/3`, `Security 2/3`, `Defense 7`, then `Speed 4% / c`, `Fee 22%`, `Upkeep $421`.
+- **Attacked front**: the attacker and remaining deadline in the header, with the same upgrade and yield statistics; the action is shown in red as **ATTACKED**.
+- **Rival front**: the gang name, its defense, your crew force, laundering speed, fee and raid cost.
+- **Unowned front**: defense, purchase price, laundering speed, fee and dirty receipts per cycle.
+
+If the player is also standing at a Perpetuity operation, the operation's own card keeps priority.
+
 ## Rival clans and attacks
 
 Rival gangs also buy fronts from the same 29-business pool. Each clan receives a slow daily investment trickle, even when it owns no bases or fronts, plus a small daily dividend from its fronts. At most one gang purchase happens per day. A clan reduced to zero bases can save up, buy a small front and rebuild. In **Market**, a rival-owned front is labelled **Rival-owned** and cannot be bought normally.

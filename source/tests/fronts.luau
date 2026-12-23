@@ -9,6 +9,7 @@ cfg.firstWar,cfg.warGap,cfg.warAt,cfg.firstEvent=1e12,1e12,1e12,1e12
 cfg.payEvery=600
 local S=require("../src/sim")(C,cfg)
 local Mail=require("../src/mail")
+local SiteView=require("../src/siteview")
 local passed=0
 local function test(name,fn)
     local ok,err=pcall(fn)
@@ -860,6 +861,147 @@ test("Menu renders rival fronts, attack confirmation and the attacked-front acti
     text=render(v2,ui2)
     for _,needle in ipairs({"> Defend  (1 vs gang 3)","Sell  for $67,500 paid to bank now","Hire guard"}) do
         assert(text:find(needle,1,true),needle.." missing from attacked action menu")
+    end
+end)
+
+test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and upkeep",function()
+    local w=quietWorld(715)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local p=F.catalog[shop]
+    local rt={x=p[4]+3,y=p[5]-4,z=p[6]}
+    -- Owned, operating.
+    f.owned[shop]=true
+    f.up[shop]={g=1,s=2}
+    local info=F.card(w,C,rt)
+    assert(info and info.title=="Nifty Threads Island Wear" and info.id==C.player and info.action=="Your front")
+    assert(info.status=="Operating" and not info.urgent)
+    assert(info.frontStats[1][1]=="Guards 1/3" and info.frontStats[1][2]=="Security 2/3")
+    assert(info.frontStats[1][3]=="Defense "..F.defense(w,shop))
+    assert(info.frontStats[2][1]=="Speed 3% / c" and info.frontStats[2][2]=="Fee 20%")
+    assert(info.frontStats[2][3]=="Upkeep $"..F.upkeepOf(shop,1,2))
+    -- Owned, under attack.
+    w.world=43200
+    f.attacks[shop]={gang="M7",deadline=43200+86400,stolen=100}
+    info=F.card(w,C,rt)
+    assert(info.action=="ATTACKED" and info.urgent and info.owner=="Attacked by M7")
+    assert(info.status=="Under attack - 24h 00m",info.status)
+    assert(info.frontStats[1][3]=="Defense "..F.defense(w,shop))
+    -- Owned with unpaid upkeep.
+    f.attacks[shop]=nil
+    f.arrears=50
+    info=F.card(w,C,rt)
+    assert(info.status=="Arrears - half speed" and info.frontStats[1][3]=="Defense "..F.defense(w,shop))
+    f.arrears=0
+    -- Rival-owned.
+    local shoe=idOf("Callus - Decor District")
+    local q=F.catalog[shoe]
+    f.estate[shoe]="M7"
+    info=F.card(w,C,{x=q[4],y=q[5],z=q[6]})
+    assert(info.id=="M7" and info.owner=="M7" and info.action=="Rival front")
+    assert(info.frontStats[1][1]=="Rival-owned" and info.frontStats[1][2]=="Defense "..F.gangDefense(shoe))
+    assert(info.frontStats[2][3]=="Raid $"..F.attackCost(shoe))
+    -- Unowned.
+    local suburban=idOf("Suburban")
+    local s=F.catalog[suburban]
+    info=F.card(w,C,{x=s[4],y=s[5],z=s[6]})
+    assert(info.id=="Independent" and info.owner=="For sale" and info.action=="For sale")
+    assert(info.frontStats[1][3]=="Price $400000" or info.frontStats[1][3]=="$400000")
+    assert(info.frontStats[2][1]=="Speed 5% / c" and info.frontStats[2][2]=="Fee 18%")
+    -- Too far away.
+    assert(F.card(w,C,{x=0,y=0,z=0})==nil)
+end)
+
+test("Map pins are created for all fronts, recoloured by ownership and rebuilt on change",function()
+    local w=quietWorld(716)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local shoe=idOf("Callus - Decor District")
+    f.owned[shop]=true
+    f.owned[idOf("Drip Drops")]=true
+    f.estate[shoe]="M7"
+    f.attacks[shop]={gang="M7",deadline=99999,stolen=0}
+    local added,removed,labels,styles={},0,{},{}
+    local nextId=1
+    local vise={
+        native={call=function(name,sig,...)
+            if name=="MAP::BLIP_ADD_FOR_COORDS" then
+                local style,x,y,z=...
+                local id=nextId
+                nextId+=1
+                table.insert(added,{id=id,style=style,x=x,y=y,z=z})
+                return id
+            elseif name=="MAP::_BLIP_SET_TEXT_BY_HASH" then
+                local id,hash=...
+                labels[id]=hash
+            elseif name=="MAP::REMOVE_BLIP" then
+                removed+=1
+            end
+        end},
+        gameui={map={
+            style_add=function(name,opts)
+                table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent})
+                return 500+#styles
+            end,
+            text_key=function(text) return #text end,
+        }},
+    }
+    F.syncPins(w,C,vise)
+    assert(#added==#F.catalog,"every front should get a pin")
+    assert(#styles==4,"owned, attacked, rival and available styles should be created")
+    local byStyle={}
+    for _,s in ipairs(styles) do byStyle[s.name]=s end
+    assert(byStyle.fronts_owned.color==0x5EF5C4 and byStyle.fronts_attacked.color==0xD52D41)
+    assert(byStyle.fronts_rival.color==0xFF75BA and byStyle.fronts_available.color==0x45C4FF)
+    assert(byStyle.fronts_owned.parent==0xFA79D23F)
+    -- The attacked shop and rival shoe use their dedicated style; others use available.
+    local function pin(id)
+        for i=#added,1,-1 do
+            local a=added[i]
+            if a.x==F.catalog[id][4] and a.y==F.catalog[id][5] then return a end
+        end
+    end
+    assert(pin(shop).style==503 and pin(shoe).style==504 and pin(idOf("Suburban")).style==501)
+    assert(#labels==#F.catalog,"every pin should get a text label")
+    -- No rebuild when nothing changed (one-second throttle also passes).
+    w.t=2
+    local count=#added
+    F.syncPins(w,C,vise)
+    assert(#added==count and removed==0)
+    -- Ownership change rebuilds all pins and removes the previous ones.
+    f.attacks[shop]=nil
+    w.t=4
+    F.syncPins(w,C,vise)
+    assert(removed==#F.catalog and #added==2*#F.catalog)
+    assert(pin(shop).style==502) -- now owned style
+    -- Fallback when custom styles are unavailable: stock safehouse style still makes pins.
+    local w2=quietWorld(717)
+    w2.t=10
+    local fallbackAdded=0
+    local vise2={native={call=function(name) if name=="MAP::BLIP_ADD_FOR_COORDS" then fallbackAdded+=1 return 900+fallbackAdded end end},
+        gameui={map={style_add=function() error("no custom styles") end}}}
+    F.syncPins(w2,C,vise2)
+    assert(fallbackAdded==#F.catalog)
+end)
+
+test("The existing HUD card widget renders the two rows of front statistics",function()
+    local w=quietWorld(718)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local p=F.catalog[shop]
+    f.owned[shop]=true
+    f.up[shop]={g=1,s=2}
+    local info=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
+    local out={}
+    local function label(s,...) table.insert(out,s) end
+    local function face(n) return tostring(n) end
+    local function width(s) return #s*10 end
+    local noop=function() end
+    local colors={Crew={.3,.87,.7},M7={.99,.62,.26},Independent={.87,.86,.84}}
+    SiteView.draw(info,face,width,noop,noop,noop,label,{draw=noop},colors,noop,noop,noop,noop,noop,noop,noop)
+    local text=table.concat(out,"\n")
+    for _,needle in ipairs({"Your crew","Your front","Nifty Threads Island Wear","Guards 1/3","Security 2/3","Defense "..F.defense(w,shop),"Speed 3% / c","Fee 20%","Upkeep $"..F.upkeepOf(shop,1,2)}) do
+        assert(text:find(needle,1,true),needle.." missing from HUD card")
     end
 end)
 
