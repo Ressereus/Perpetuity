@@ -44,5 +44,9 @@ assert(card.remaining==6 and card.wounded==0 and card.unconscious==1 and card.de
 rt.actors[2].unconscious=nil
 card=read()
 assert(card.remaining==7 and card.wounded==0 and card.unconscious==0 and card.dead==1 and card.status=="Leader dead")
+rt.noteLift=true
+assert(read().lift==104)
+rt.noteLift=false
+assert(read().lift==nil)
 print("PASS defender breakdown: standing, wounded, unconscious, guard dead and leader states")
 return true

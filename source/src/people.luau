@@ -466,6 +466,12 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
         return person
     end
     function P.site(s,p,killed,mine)
+        if rt.noteAt~=w.t then
+            rt.noteAt=w.t
+            local robbery=call("SCRIPT::_GET_NEAREST_ROBBERY_SITE","v3,f32,b,b->u32",rt.x,rt.y,rt.z,8.0,false,false)
+            rt.noteLift=(robbery~=nil and robbery~=0)
+                or call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK","h,b->b",rt.me,true)==true
+        end
         if p.owner==s.owner and p.role~="raider" then
             if killed then p.wound=nil p.unconscious=nil
             else

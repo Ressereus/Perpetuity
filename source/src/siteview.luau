@@ -207,6 +207,7 @@ function M.card(w,rt,C,S,cfg,d)
     if d>range+(if s.hudInside and not claim then 18 else 0) then s.hudInside=nil return end
     s.hudInside=true
     local info={title=s.center.label,id=s.owner,owner=C.groups[s.owner].label}
+    if rt.noteLift then info.lift=104 end
     if claim then
         local odds,n,total=S.odds(claim)
         info.remaining=total-n
