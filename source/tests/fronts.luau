@@ -543,7 +543,7 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     local v3={tabs=false}
     F.view(v3,ui3,w2,S2,C,rt,cfg)
     local t3=render(v3,ui3)
-    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$3,600","Launders and generates dirty cash"}) do
+    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$3,600","Launders + dirty receipts"}) do
         assert(t3:find(needle,1,true),needle.." missing from strip club view")
     end
     ui3.fronts.at=table.find(F.rows(w2,C,2),idOf("Gibson Brothers Bank"))
@@ -845,7 +845,7 @@ test("Menu renders rival fronts, attack confirmation and the attacked-front acti
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business.selEstate=="M7" and v.primary=="Attack" and v.business.canAttack)
     local text=render(v,ui)
-    for _,needle in ipairs({"Rival: M7","Attack cost","$11,000","Their defense","Your crew force","Ready to attack","Rival-owned   /   M7"}) do
+    for _,needle in ipairs({"Rival: M7","Attack cost","$11,000","Their defense","Your crew force","Ready to attack","Rival-owned / M7"}) do
         assert(text:find(needle,1,true),needle.." missing from rival front view")
     end
     F.input(ui,w,S2,C,rt,0,0,true,save,b.call)
@@ -871,7 +871,7 @@ test("Menu renders rival fronts, attack confirmation and the attacked-front acti
     F.view(v2,ui2,w2,S2,C,rt2,cfg)
     assert(v2.primary=="Manage")
     text=render(v2,ui2)
-    for _,needle in ipairs({"ATTACKED: M7","Deadline in 24h 00m","under attack and cannot launder"}) do
+    for _,needle in ipairs({"ATTACKED","Deadline in 24h 00m","under attack and cannot launder"}) do
         assert(text:find(needle,1,true),needle.." missing from attacked view")
     end
     F.input(ui2,w2,S2,C,rt2,0,0,true,save,b.call)
@@ -896,9 +896,9 @@ test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and u
     assert(info and info.title=="Nifty Threads Island Wear" and info.id==C.player and info.action=="Your front")
     assert(info.status=="Operating" and not info.urgent)
     assert(info.frontStats[1][1]=="Guards 1/3" and info.frontStats[1][2]=="Security 2/3")
-    assert(info.frontStats[1][3]=="Defense "..F.defense(w,shop))
-    assert(info.frontStats[2][1]=="Speed 3% / c" and info.frontStats[2][2]=="Fee 20%")
-    assert(info.frontStats[2][3]=="Upkeep $"..F.upkeepOf(shop,1,2))
+    assert(info.frontStats[2][1]=="Defense "..F.defense(w,shop))
+    assert(info.frontStats[2][2]=="Upkeep "..F.money(F.upkeepOf(shop,1,2)).."/day")
+    assert(info.frontStats[3][1]=="Speed 3% / cycle" and info.frontStats[3][2]=="Fee 20%")
     -- Native Focus prompts take over the lower-right corner; keep the lift
     -- on the hidden card so notices still stack above the prompts.
     rt.focusHud=true
@@ -910,14 +910,14 @@ test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and u
     w.world=43200
     f.attacks[shop]={gang="M7",deadline=43200+86400,stolen=100}
     info=F.card(w,C,rt)
-    assert(info.action=="ATTACKED" and info.urgent and info.owner=="Attacked by M7")
+    assert(info.action=="ATTACKED" and info.urgent and info.owner=="M7")
     assert(info.status=="Under attack - 24h 00m",info.status)
-    assert(info.frontStats[1][3]=="Defense "..F.defense(w,shop))
+    assert(info.frontStats[2][1]=="Defense "..F.defense(w,shop))
     -- Owned with unpaid upkeep.
     f.attacks[shop]=nil
     f.arrears=50
     info=F.card(w,C,rt)
-    assert(info.status=="Arrears - half speed" and info.frontStats[1][3]=="Defense "..F.defense(w,shop))
+    assert(info.status=="Arrears - half speed" and info.frontStats[2][1]=="Defense "..F.defense(w,shop))
     f.arrears=0
     -- Rival-owned.
     local shoe=idOf("Callus - Decor District")
@@ -925,15 +925,17 @@ test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and u
     f.estate[shoe]="M7"
     info=F.card(w,C,{x=q[4],y=q[5],z=q[6]})
     assert(info.id=="M7" and info.owner=="M7" and info.action=="Rival front")
-    assert(info.frontStats[1][1]=="Rival-owned" and info.frontStats[1][2]=="Defense "..F.gangDefense(shoe))
-    assert(info.frontStats[2][3]=="Raid $"..F.attackCost(shoe))
+    assert(info.frontStats[1][1]=="Defense "..F.gangDefense(shoe))
+    assert(info.frontStats[1][2]=="Your force "..F.playerForce(w,C).."/"..F.gangDefense(shoe))
+    assert(info.frontStats[3][1]=="Raid cost" and info.frontStats[3][2]==F.money(F.attackCost(shoe)))
     -- Unowned.
     local suburban=idOf("Suburban")
     local s=F.catalog[suburban]
     info=F.card(w,C,{x=s[4],y=s[5],z=s[6]})
     assert(info.id=="Independent" and info.owner=="For sale" and info.action=="For sale")
-    assert(info.frontStats[1][3]=="Price $400000" or info.frontStats[1][3]=="$400000")
-    assert(info.frontStats[2][1]=="Speed 5% / c" and info.frontStats[2][2]=="Fee 18%")
+    assert(info.frontStats[1][1]=="Price $400,000" and info.frontStats[1][2]=="Defense 1")
+    assert(info.frontStats[2][1]=="Speed 5% / cycle" and info.frontStats[2][2]=="Fee 18%")
+    assert(info.frontStats[3][1]=="Dirty receipts" and info.frontStats[3][2]=="None")
     -- Too far away.
     assert(F.card(w,C,{x=0,y=0,z=0})==nil)
 end)
@@ -1005,10 +1007,15 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     w2.t=10
     w2.fronts.owned[idOf("Suburban")]=true
     local fallbackAdded=0
-    local vise2={native={call=function(name) if name=="MAP::BLIP_ADD_FOR_COORDS" then fallbackAdded+=1 return 900+fallbackAdded end end},
+    local fallbackRemoved=0
+    local vise2={native={call=function(name)
+        if name=="MAP::BLIP_ADD_FOR_COORDS" then fallbackAdded+=1 return 900+fallbackAdded
+        elseif name=="MAP::REMOVE_BLIP" then fallbackRemoved+=1 end
+    end},
         gameui={map={style_add=function() error("no custom styles") end}}}
     F.syncPins(w2,C,vise2)
     assert(fallbackAdded==1)
+    assert(fallbackRemoved==3,"switching campaign world must remove the previous campaign's pins")
 end)
 
 test("The existing HUD card widget renders the two rows of front statistics",function()
@@ -1027,7 +1034,7 @@ test("The existing HUD card widget renders the two rows of front statistics",fun
     local colors={Crew={.3,.87,.7},M7={.99,.62,.26},Independent={.87,.86,.84}}
     SiteView.draw(info,face,width,noop,noop,noop,label,{draw=noop},colors,noop,noop,noop,noop,noop,noop,noop)
     local text=table.concat(out,"\n")
-    for _,needle in ipairs({"Your crew","Your front","Nifty Threads Island Wear","Guards 1/3","Security 2/3","Defense "..F.defense(w,shop),"Speed 3% / c","Fee 20%","Upkeep $"..F.upkeepOf(shop,1,2)}) do
+    for _,needle in ipairs({"Your crew","Your front","Nifty Threads Island Wear","Guards 1/3","Security 2/3","Defense "..F.defense(w,shop),"Upkeep "..F.money(F.upkeepOf(shop,1,2)).."/day","Speed 3% / cycle","Fee 20%"}) do
         assert(text:find(needle,1,true),needle.." missing from HUD card")
     end
 end)
@@ -1145,7 +1152,7 @@ test("About a quarter of the shops are unavailable, refused at purchase and show
     local p=F.catalog[closed]
     local card=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
     assert(card.action=="Unavailable" and card.owner=="Not for sale" and card.status=="Closed to buyers")
-    assert(card.frontStats[1][1]=="Unavailable" and card.frontStats[2][1]=="Speed -")
+    assert(card.frontStats[1][1]=="Not for sale" and card.frontStats[2][1]=="Unavailable" and card.frontStats[2][2]=="No laundering")
 end)
 
 test("Residential catalogue has 128 Vice Living homes with kinds, prices and daily rents",function()
@@ -1287,17 +1294,17 @@ test("Residential HUD cards and validation cover owned, rented, vacant and for-s
     local rt={x=h[4],y=h[5],z=h[6]}
     local info=F.card(w,C,rt)
     assert(info and info.action=="For sale" and info.owner=="For sale")
-    assert(info.frontStats[1][1]=="For sale" and info.frontStats[1][2]=="Price $325000")
-    assert(info.frontStats[1][3]=="Rent $2600 / d")
-    assert(info.frontStats[2][1]=="House" and info.frontStats[2][2]=="8 rooms" and info.frontStats[2][3]=="231 m2")
+    assert(info.frontStats[1][1]=="Price $325,000" and info.frontStats[1][2]=="Rent $2,600 / day")
+    assert(info.frontStats[2][1]=="For sale" and info.frontStats[2][2]=="House")
+    assert(info.frontStats[3][1]=="8 rooms" and info.frontStats[3][2]=="231 m2")
     f.homes[1]=true
     info=F.card(w,C,rt)
     assert(info.action=="Your home" and info.status=="Vacant - not earning")
     assert(info.frontStats[1][1]=="Owned" and info.frontStats[1][2]=="Vacant")
     f.rented[1]=true
     info=F.card(w,C,rt)
-    assert(info.action=="Rented out" and info.status:find("Rent $2600 / day",1,true))
-    assert(info.frontStats[1][2]=="Rented out" and info.frontStats[1][3]=="Rent $2600 / d")
+    assert(info.action=="Rented out" and info.status:find("Rent $2,600 / day",1,true))
+    assert(info.frontStats[1][2]=="Rented out" and info.frontStats[2][1]=="Rent $2,600 / day")
     assert(S.valid(w))
     local function bad(field,value)
         local old=f[field]
@@ -1447,7 +1454,7 @@ test("The Garages page buys and sells standalone garages and explains home-attac
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.primary==nil and v.business.selGarageHome>0)
     text=render(v,ui)
-    assert(text:find("Comes with "..F.homes[v.business.selGarageHome][1],1,true))
+    assert(text:find("Included - "..F.homes[v.business.selGarageHome][1],1,true))
     assert(text:find("Buy that home to get it automatically",1,true))
 end)
 
@@ -1458,14 +1465,16 @@ test("Garage HUD cards and validation cover standalone, owned and home-attached 
     local rt={x=g[3],y=g[4],z=g[5]}
     local info=F.card(w,C,rt)
     assert(info and info.action=="For sale" and info.owner=="For sale")
-    assert(info.frontStats[1][1]=="For sale" and info.frontStats[1][2]=="Price $31000" and info.frontStats[1][3]=="2 spaces")
+    assert(info.frontStats[1][1]=="Price $31,000" and info.frontStats[1][2]=="2 spaces")
+    assert(info.frontStats[2][1]=="For sale" and info.frontStats[2][2]=="No rent")
     f.garages[1]=true
     info=F.card(w,C,rt)
-    assert(info.action=="Your garage" and info.status=="0 / 2 vehicle spaces used")
-    assert(info.frontStats[1][1]=="Owned" and info.frontStats[1][2]=="0 / 2 vehicles" and info.frontStats[1][3]=="Standalone")
+    assert(info.action=="Your garage" and info.status=="0 / 2 spaces used")
+    assert(info.frontStats[1][1]=="Owned" and info.frontStats[1][2]=="Standalone")
+    assert(info.frontStats[2][1]=="Vehicles 0 / 2" and info.frontStats[2][2]=="2 spaces")
     f.garageCars[1]={"0xDEADBEEF"}
     info=F.card(w,C,rt)
-    assert(info.status=="1 / 2 vehicle spaces used")
+    assert(info.status=="1 / 2 spaces used")
     assert(S.valid(w))
     local function bad(field,value)
         local old=f[field]
@@ -1481,6 +1490,117 @@ test("Garage HUD cards and validation cover standalone, owned and home-attached 
     f.garageCars[1]=nil
     f.garageCars={[2]={"0xDEADBEEF"}}
     assert(not S.valid(w),"cars stored without owning the garage must be rejected")
+end)
+
+test("QA: compact fronts save stays below 1024 nodes and round-trips every asset type",function()
+    local w=quietWorld(730)
+    local f=w.fronts
+    for id=1,#F.catalog do
+        if F.available(id) then f.owned[id]=true f.up[id]={g=3,s=3} end
+    end
+    for id=1,#F.homes do f.homes[id]=true f.rented[id]=true end
+    for id=1,#F.garages do f.garages[id]=true end
+    f.garageCars[1]={"0xDEADBEEF","0xCAFEBABE"}
+    local closed=idOf("Volcano Coffee Co. - Capri")
+    f.stock[1]=1234 f.estate[closed]="M7" f.gangFunds.M7=12345
+    f.attacks[6]={gang="M7",deadline=99999,stolen=50,tried=true}
+    f.clean=777 f.arrears=12 f.rentEarned=3456
+    local packed=F.pack(f)
+    assert(type(packed)=="table" and type(packed.owned)=="string" and type(packed.homes)=="string")
+    local snap=table.clone(w)
+    snap.fronts=nil snap.frontsPack=packed
+    local function nodes(v)
+        if type(v)~="table" then return 1 end
+        local n=1
+        for _,child in pairs(v) do n+=nodes(child) end
+        return n
+    end
+    local count=nodes(snap)
+    assert(count<1024,"packed campaign must fit VISE's node cap, got "..count)
+    assert(nodes(packed)<40,"fronts should collapse to a handful of strings, got "..nodes(packed))
+    local restored=table.clone(w)
+    restored.fronts=F.unpack(packed)
+    local r=restored.fronts
+    assert(r and r.owned[6] and r.up[6].g==3 and r.up[6].s==3)
+    assert(r.homes[128] and r.rented[128] and r.garages[1] and r.garageCars[1][1]=="0xDEADBEEF" and r.garageCars[1][2]=="0xCAFEBABE")
+    assert(r.stock[1]==1234 and r.estate[closed]=="M7" and r.gangFunds.M7==12345 and r.attacks[6].tried==true)
+    assert(r.clean==777 and r.arrears==12 and r.rentEarned==3456)
+    assert(F.valid(restored,C))
+end)
+
+test("QA: homes saved before garages existed receive their attached garages on load",function()
+    local w=quietWorld(731)
+    local f=w.fronts
+    local gid,homeId
+    for id,g in ipairs(F.garages) do if g[8]>0 then gid,homeId=id,g[8] break end end
+    f.homes[homeId]=true
+    f.garages=nil f.garageCars=nil
+    F.ensure(w,C)
+    assert(f.garages[gid]==true and type(f.garageCars)=="table")
+    assert(S.valid(w))
+end)
+
+test("QA: a calendar rollback moves the next noon forward instead of freezing payouts",function()
+    local w=quietWorld(732)
+    local f=w.fronts
+    f.clean=1000 f.noon=129600
+    w.world=100
+    local events={}
+    assert(F.payNoon(w,C,f,100,events)==0)
+    assert(f.noon==43200 and f.clean==1000,"rollback should reschedule the next noon")
+    w.world=43200
+    local paid=F.payNoon(w,C,f,43200,events)
+    assert(paid==1000 and w.pending==1000 and f.clean==0)
+end)
+
+test("QA: a rival-owned shop that became unavailable can still be attacked",function()
+    local w=quietWorld(733)
+    local f=w.fronts
+    local closed=idOf("Volcano Coffee Co. - Capri")
+    assert(not F.available(closed))
+    f.estate[closed]="M7"
+    local b=bank(500000)
+    local S2=dummyS()
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=500000}
+    local v={tabs=false}
+    F.input(ui,w,S2,C,rt,0,0,false,function() return true end,b.call)
+    ui.fronts.at=assert(table.find(F.rows(w,C,2),closed))
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Attack" and v.business.selEstate=="M7")
+    F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
+    F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
+    assert(f.owned[closed]==true and f.estate[closed]==nil and b.balance==500000-F.attackCost(closed))
+end)
+
+test("QA: laundering preview ignores attacked fronts, halves on arrears and uses integer rounding",function()
+    local w=quietWorld(734)
+    local f=w.fronts
+    local club=idOf("Delights Cabaret")
+    f.owned[club]=true f.cash=1000
+    f.attacks[club]={gang="M7",deadline=99999,stolen=0}
+    local s=F.summary(w,C)
+    assert(s.rate==0 and s.previewProcessed==0 and s.previewNet==0)
+    f.attacks[club]=nil f.arrears=1
+    s=F.summary(w,C)
+    assert(s.rate==10 and s.previewProcessed==100 and s.previewFee==16 and s.previewNet==84)
+    -- Exact integer arithmetic: 35% of 180 is 63 (not 62), fee is 3, net 60.
+    local w2=quietWorld(735)
+    local f2=w2.fronts
+    local bankId=idOf("Gibson Brothers Bank")
+    f2.owned[bankId]=true
+    w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
+    f2.stock[1]=180 w2.t=cfg.payEvery
+    F.accrue(w2,C,cfg)
+    assert(f2.laundered==63 and f2.fees==3 and f2.clean==60 and f2.stock[1]==117)
+    -- Suburban (5%,18) + Callus (4%,19): 9% of 15000 is exactly 1350, weighted fee 249.
+    local w3=quietWorld(736)
+    local f3=w3.fronts
+    f3.owned[idOf("Suburban")]=true f3.owned[idOf("Callus - Decor District")]=true
+    w3.bases[1].owner=C.player w3.bases[1].vacantUntil=nil w3.bases[1].tasks=nil
+    f3.stock[1]=15000 w3.t=cfg.payEvery
+    F.accrue(w3,C,cfg)
+    assert(f3.laundered==1350 and f3.fees==249 and f3.clean==1101)
 end)
 
 print(string.format("All %d business-front tests passed",passed))

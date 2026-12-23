@@ -202,6 +202,9 @@ function F.ensure(w,C)
     if type(f.rented)~="table" then f.rented={} end
     if type(f.garages)~="table" then f.garages={} end
     if type(f.garageCars)~="table" then f.garageCars={} end
+    for hid in pairs(f.homes) do
+        for gid,g in ipairs(Garages) do if g[8]==hid then f.garages[gid]=true end end
+    end
     -- Cycle timestamps follow the fractional world clock, unlike whole-dollar balances.
     for k,v in pairs({cash=0,clean=0,at=math.floor(w.t or 0),banked=0,fees=0,laundered=0,earned=0,arrears=0,rentEarned=0}) do
         if f[k]==nil then f[k]=v end
@@ -356,6 +359,62 @@ function F.valid(w,C)
     end
     return true
 end
+-- Compact save form for VISE's 1024-node limit: each group is one short string.
+local function joinIds(map)
+    local ids={}
+    for id,v in pairs(map or {}) do if v then table.insert(ids,id) end end
+    table.sort(ids)
+    return table.concat(ids,",")
+end
+local function readIds(s,t)
+    for id in (s or ""):gmatch("%d+") do t[tonumber(id)]=true end
+end
+function F.pack(f)
+    local p={owned=joinIds(f.owned),homes=joinIds(f.homes),rented=joinIds(f.rented),garages=joinIds(f.garages)}
+    local rows={}
+    for id,u in pairs(f.up or {}) do table.insert(rows,id..":"..u.g..":"..u.s) end
+    table.sort(rows) p.up=table.concat(rows,";")
+    rows={}
+    for id,v in pairs(f.stock or {}) do table.insert(rows,id..":"..v) end
+    table.sort(rows) p.stock=table.concat(rows,";")
+    rows={}
+    for id,a in pairs(f.attacks or {}) do table.insert(rows,id..":"..a.gang..":"..a.deadline..":"..a.stolen..":"..(if a.tried then "1" else "0")) end
+    table.sort(rows) p.attacks=table.concat(rows,";")
+    rows={}
+    for id,family in pairs(f.estate or {}) do table.insert(rows,id..":"..family) end
+    table.sort(rows) p.estate=table.concat(rows,";")
+    rows={}
+    for family,funds in pairs(f.gangFunds or {}) do table.insert(rows,family..":"..funds) end
+    table.sort(rows) p.gangFunds=table.concat(rows,";")
+    rows={}
+    for id,cars in pairs(f.garageCars or {}) do if #cars>0 then table.insert(rows,id.."="..table.concat(cars,",")) end end
+    table.sort(rows) p.garageCars=table.concat(rows,";")
+    local meta={}
+    for _,v in ipairs({f.cash or 0,f.clean or 0,f.at or 0,f.banked or 0,f.fees or 0,f.laundered or 0,f.earned or 0,f.arrears or 0,f.rentEarned or 0,f.rng or 1,f.noon or 0}) do table.insert(meta,tostring(v)) end
+    p.meta=table.concat(meta,":")
+    return p
+end
+function F.unpack(p)
+    if type(p)~="table" then return nil end
+    local f={stock={},owned={},up={},attacks={},estate={},gangFunds={},homes={},rented={},garages={},garageCars={}}
+    readIds(p.owned,f.owned) readIds(p.homes,f.homes) readIds(p.rented,f.rented) readIds(p.garages,f.garages)
+    for id,g,s in (p.up or ""):gmatch("(%d+):(%d+):(%d+)") do f.up[tonumber(id)]={g=tonumber(g),s=tonumber(s)} end
+    for id,v in (p.stock or ""):gmatch("(%d+):(%d+)") do f.stock[tonumber(id)]=tonumber(v) end
+    for id,gang,deadline,stolen,tried in (p.attacks or ""):gmatch("(%d+):([^:;]+):(%d+):(%d+):([01])") do
+        f.attacks[tonumber(id)]={gang=gang,deadline=tonumber(deadline),stolen=tonumber(stolen),tried=tried=="1" or nil}
+    end
+    for id,family in (p.estate or ""):gmatch("(%d+):([^:;]+)") do f.estate[tonumber(id)]=family end
+    for family,funds in (p.gangFunds or ""):gmatch("([^:;]+):(%d+)") do f.gangFunds[family]=tonumber(funds) end
+    for id,list in (p.garageCars or ""):gmatch("(%d+)=([^;]*)") do
+        local cars={}
+        for model in list:gmatch("[^,]+") do table.insert(cars,model) end
+        if #cars>0 then f.garageCars[tonumber(id)]=cars end
+    end
+    local keys={"cash","clean","at","banked","fees","laundered","earned","arrears","rentEarned","rng","noon"}
+    local i=0
+    for v in (p.meta or ""):gmatch("[^:]+") do i+=1 if keys[i] then f[keys[i]]=tonumber(v) end end
+    return f
+end
 -- Take a share of every dirty reservoir. Used by raids on player fronts.
 function F.steal(f,fraction)
     local removed=0
@@ -454,6 +513,7 @@ end
 -- Noon: pay upkeep from clean due then pending, release the rest into
 -- BuckMe, then run one daily rival move. Returns the amount added to pending.
 function F.payNoon(w,C,f,now,events)
+    if f.noon>now+86400 then f.noon=nextNoon(now) end
     if now<f.noon then return 0 end
     local upkeep=F.upkeep(w,C)
     local owed=f.arrears+upkeep
@@ -531,7 +591,7 @@ function F.summary(w,C)
     local s={dirtyBase=0,dirtyTrade=f.cash,stockCap=0,owned=0,totalRate=0,weighted=0,
         due=f.clean,banked=f.banked,fees=f.fees,laundered=f.laundered,nextNoon=f.noon}
     for id,p in ipairs(PROPS) do
-        if f.owned[id] then
+        if f.owned[id] and not f.attacks[id] then
             local k=KINDS[p[2]]
             s.owned+=1
             s.totalRate+=k.rate
@@ -540,8 +600,10 @@ function F.summary(w,C)
             s.maxFee=math.max(s.maxFee or k.fee,k.fee)
         end
     end
-    s.rate=math.min(100,s.totalRate)
     s.avgFee=if s.totalRate>0 then s.weighted/s.totalRate else 0
+    local rateNum=s.totalRate*(if f.arrears>0 then 1 else 2)
+    if rateNum>200 then rateNum=200 end
+    s.rate=rateNum/2
     for i,b in ipairs(w.bases or {}) do
         if b.owner==C.player and not C.sites[i].retired then
             local cap=F.baseCap(C.sites[i])
@@ -550,17 +612,16 @@ function F.summary(w,C)
         end
     end
     s.dirty=s.dirtyBase+s.dirtyTrade
-    local frac=s.rate/100
     local processed=0
     for i,b in ipairs(w.bases or {}) do
         local cur=f.stock[i] or 0
         if b.owner==C.player and cur>0 then
-            processed+=if s.rate>=100 then cur else math.floor(cur*frac)
+            processed+=if rateNum>=200 then cur else math.floor(cur*rateNum/200)
         end
     end
-    if f.cash>0 then processed+=if s.rate>=100 then f.cash else math.floor(f.cash*frac) end
+    if f.cash>0 then processed+=if rateNum>=200 then f.cash else math.floor(f.cash*rateNum/200) end
     s.previewProcessed=processed
-    s.previewFee=math.floor(processed*s.avgFee/100)
+    s.previewFee=if s.totalRate>0 then math.floor(processed*s.weighted/(s.totalRate*100)) else 0
     s.previewNet=processed-s.previewFee
     return s
 end
@@ -589,9 +650,9 @@ function F.accrue(w,C,cfg)
                 if k.trade then table.insert(clubs,id) end
             end
         end
-        local avgFee=if totalRate>0 then weighted/totalRate else 0
-        if degraded then totalRate*=.5 end
-        local rate=math.min(100,totalRate)
+        local rawRate=totalRate
+        local rateNum=totalRate*(if degraded then 1 else 2)
+        if rateNum>200 then rateNum=200 end
         for _=1,elapsed do
             if #clubs>0 then
                 local made=0
@@ -599,13 +660,12 @@ function F.accrue(w,C,cfg)
                 if degraded then made=math.floor(made*.5) end
                 f.cash=math.min(CASH_CAP,f.cash+made)
             end
-            if rate>0 then
+            if rateNum>0 then
                 local processed=0
-                local frac=rate/100
                 for i in pairs(ownedBases) do
                     local cur=f.stock[i] or 0
                     if cur>0 then
-                        local cut=if rate>=100 then cur else math.floor(cur*frac)
+                        local cut=if rateNum>=200 then cur else math.floor(cur*rateNum/200)
                         if cut>0 then
                             f.stock[i]=cur-cut
                             processed+=cut
@@ -613,14 +673,14 @@ function F.accrue(w,C,cfg)
                     end
                 end
                 if f.cash>0 then
-                    local cut=if rate>=100 then f.cash else math.floor(f.cash*frac)
+                    local cut=if rateNum>=200 then f.cash else math.floor(f.cash*rateNum/200)
                     if cut>0 then
                         f.cash-=cut
                         processed+=cut
                     end
                 end
                 if processed>0 then
-                    local fee=math.floor(processed*avgFee/100)
+                    local fee=if rawRate>0 then math.floor(processed*weighted/(rawRate*100)) else 0
                     local net=processed-fee
                     f.clean+=net
                     f.laundered+=processed
@@ -682,24 +742,27 @@ function F.card(w,C,rt)
             local info={title=g[1],id=if owned then C.player else "Independent",owner=if owned then C.groups[C.player].label elseif attached then "With home" else "For sale"}
             if owned then
                 info.action="Your garage"
-                info.status=used.." / "..g[7]..(if g[7]==1 then " vehicle space used" else " vehicle spaces used")
+                info.status=used.." / "..g[7].." spaces used"
                 info.frontStats={
-                    {"Owned",used.." / "..g[7].." vehicles",if attached then "With home" else "Standalone"},
-                    {g[2],g[7]..(if g[7]==1 then " space" else " spaces"),"No rent"},
+                    {"Owned",if attached then "With home" else "Standalone"},
+                    {"Vehicles "..used.." / "..g[7],g[7].." spaces"},
+                    {"No rent",g[2]},
                 }
             elseif attached then
                 info.action="With home"
-                info.status="Comes with "..Homes[g[8]][1]
+                info.status="Comes with a home"
                 info.frontStats={
-                    {"With home",g[7]..(if g[7]==1 then " space" else " spaces"),"Not sold alone"},
-                    {g[2],Homes[g[8]][1],"No rent"},
+                    {"With home",g[7]..(if g[7]==1 then " space" else " spaces")},
+                    {"Not sold alone","No rent"},
+                    {"Garage",g[2]},
                 }
             else
                 info.action="For sale"
                 info.status=g[2].." - garage"
                 info.frontStats={
-                    {"For sale","Price $"..g[6],g[7]..(if g[7]==1 then " space" else " spaces")},
-                    {"Garage",g[2],"No rent"},
+                    {"Price "..F.money(g[6]),g[7]..(if g[7]==1 then " space" else " spaces")},
+                    {"For sale","No rent"},
+                    {"Garage",g[2]},
                 }
             end
             if rt.focusHud then info.hidden=true info.lift=math.max(info.lift or 0,FOCUS_LIFT) end
@@ -712,17 +775,19 @@ function F.card(w,C,rt)
         local info={title=h[1],id=if owned then C.player else "Independent",owner=if owned then C.groups[C.player].label else "For sale"}
         if owned then
             info.action=if rented then "Rented out" else "Your home"
-            info.status=if rented then "Rent $"..rent.." / day, paid at noon" else "Vacant - not earning"
+            info.status=if rented then "Rent "..F.money(rent).." / day at noon" else "Vacant - not earning"
             info.frontStats={
-                {"Owned",if rented then "Rented out" else "Vacant","Rent $"..rent.." / d"},
-                {h[2],h[8].." rooms",h[9].." m2"},
+                {"Owned",if rented then "Rented out" else "Vacant"},
+                {"Rent "..F.money(rent).." / day",h[2]},
+                {h[8].." rooms",h[9].." m2"},
             }
         else
             info.action="For sale"
             info.status=h[2].." - "..h[3]
             info.frontStats={
-                {"For sale","Price $"..h[7],"Rent $"..rent.." / d"},
-                {h[2],h[8].." rooms",h[9].." m2"},
+                {"Price "..F.money(h[7]),"Rent "..F.money(rent).." / day"},
+                {"For sale",h[2]},
+                {h[8].." rooms",h[9].." m2"},
             }
         end
         if rt.focusHud then info.hidden=true info.lift=math.max(info.lift or 0,FOCUS_LIFT) end
@@ -734,20 +799,22 @@ function F.card(w,C,rt)
     local atk=f.attacks[bi]
     local info={title=p[1],id=C.player,owner=C.groups[C.player].label}
     if atk and f.owned[bi] then
-        info.owner="Attacked by "..(C.groups[atk.gang] and C.groups[atk.gang].label or atk.gang)
+        info.owner=C.groups[atk.gang] and C.groups[atk.gang].label or atk.gang
         info.action="ATTACKED"
         info.urgent=true
         info.status="Under attack - "..F.attackWait(w,atk)
         info.frontStats={
-            {"Guards "..g.."/3","Security "..sec.."/3","Defense "..F.defense(w,bi)},
-            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Upkeep $"..F.upkeepOf(bi,g,sec)},
+            {"Guards "..g.."/3","Security "..sec.."/3"},
+            {"Defense "..F.defense(w,bi),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
+            {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
         }
     elseif f.owned[bi] then
         info.action="Your front"
         info.status=(if f.arrears>0 then "Arrears - half speed" else "Operating")
         info.frontStats={
-            {"Guards "..g.."/3","Security "..sec.."/3","Defense "..F.defense(w,bi)},
-            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Upkeep $"..F.upkeepOf(bi,g,sec)},
+            {"Guards "..g.."/3","Security "..sec.."/3"},
+            {"Defense "..F.defense(w,bi),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
+            {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
         }
     elseif f.estate[bi] then
         local gang=f.estate[bi]
@@ -757,8 +824,9 @@ function F.card(w,C,rt)
         info.action="Rival front"
         info.status="Rival-owned - not for sale"
         info.frontStats={
-            {"Rival-owned","Defense "..def,"Force "..F.playerForce(w,C).."/"..def},
-            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Raid $"..F.attackCost(bi)},
+            {"Defense "..def,"Your force "..F.playerForce(w,C).."/"..def},
+            {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
+            {"Raid cost",F.money(F.attackCost(bi))},
         }
     elseif not F.available(bi) then
         info.id="Independent"
@@ -766,8 +834,9 @@ function F.card(w,C,rt)
         info.action="Unavailable"
         info.status="Closed to buyers"
         info.frontStats={
-            {"Unavailable","Not for sale","Defense "..F.baseDefense(bi)},
-            {"Speed -","Fee -","Receipts -"},
+            {"Not for sale","Defense "..F.baseDefense(bi)},
+            {"Unavailable","No laundering"},
+            {"Status","Closed"},
         }
     else
         info.id="Independent"
@@ -775,8 +844,9 @@ function F.card(w,C,rt)
         info.action="For sale"
         info.status=k.label.." - "..p[3]
         info.frontStats={
-            {"For sale","Defense "..F.baseDefense(bi),"Price $"..p[7]},
-            {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Receipts "..(if F.trade(bi)>0 then "$"..F.trade(bi) else "None")},
+            {"Price "..F.money(p[7]),"Defense "..F.baseDefense(bi)},
+            {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
+            {"Dirty receipts",if F.trade(bi)>0 then "+"..F.money(F.trade(bi)) else "None"},
         }
     end
     if rt.focusHud then info.hidden=true info.lift=math.max(info.lift or 0,FOCUS_LIFT) end
@@ -785,14 +855,20 @@ end
 -- Pause-map and radar pins for every front, colour-coded by ownership.
 local BLIP_STYLE=0xFA79D23F
 local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
-local pins={ids={},styles={},sig=nil,at=0}
+local pins={ids={},styles={},sig=nil,at=0,world=nil}
 local function removeBlip(vise,id)
     local b=buffer.create(4)
     buffer.writei32(b,0,id)
     pcall(vise.native.call,"MAP::REMOVE_BLIP","buf->",b)
 end
 function F.syncPins(w,C,vise)
-    if type(vise)~="table" or type(w.fronts)~="table" then return end
+    if type(vise)~="table" then return end
+    if pins.world~=w then
+        for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
+        table.clear(pins.ids)
+        pins.sig,pins.at,pins.world=nil,0,w
+    end
+    if type(w.fronts)~="table" then return end
     local f=F.ensure(w,C)
     if w.t<pins.at then return end
     pins.at=w.t+1
@@ -1287,7 +1363,7 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
             a.confirm=nil a.msg="You already own "..p[1]..". Switch to Portfolio to manage it." a.good=true
             return
         end
-        if not F.available(id) then
+        if not f.estate[id] and not F.available(id) then
             a.confirm=nil a.msg=p[1].." is unavailable. It is not for sale." a.good=false
             return
         end
@@ -1407,7 +1483,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
         elseif a.confirm then v.primary="Confirm"
         elseif isBase or not id then v.primary=nil
         elseif a.mode==2 then
-            if f.owned[id] or not F.available(id) then v.primary=nil
+            if f.owned[id] or (not f.estate[id] and not F.available(id)) then v.primary=nil
             elseif f.estate[id] then v.primary=(if force>=F.gangDefense(id) then "Attack" else nil)
             else v.primary="Buy" end
         elseif a.mode==4 then v.primary=(if f.homes[id] then nil else "Buy")
@@ -1490,7 +1566,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             elseif g[8]>0 then right,color="With home",muted
             else right,color=F.money(g[6]),mint end
             label(right,470,y+10,160,color,bold,1)
-            local detail=g[2].."   /   "..g[7]..(if g[7]==1 then " vehicle space" else " vehicle spaces")..(if g[8]>0 then "   /   "..Homes[g[8]][1] else "")..(owned and "   /   "..#(a.garageCars and a.garageCars[id] or {}).." stored" or "")
+            local detail=g[2].." / "..g[7].."p"..(if g[8]>0 then " / With "..Homes[g[8]][1] else "")..(owned and " / "..#(a.garageCars and a.garageCars[id] or {}).." stored" or "")
             label(detail,62,y+40,440,if selected then primary else muted,sm)
         elseif homesMode then
             local h=Homes[id]
@@ -1507,7 +1583,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 if rented then right,color="+"..F.money(F.homeRent(id)).." / d",mint else right,color="Vacant",muted end
             end
             label(right,470,y+10,160,color,bold,1)
-            local detail=h[2].."   /   "..h[3].."   /   "..h[8].." rooms   /   "..h[9].." m2"
+            local detail=h[2].." / "..h[3].." / "..h[8].."p / "..h[9].."m2"
             label(detail,62,y+40,440,if selected then primary else muted,sm)
         elseif books then
             local siteName=a.names and a.names[id] or nil
@@ -1530,7 +1606,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             local right=if portfolio then k.rate.."% / c" elseif F.available(id) then F.money(p[7]) else "Unavailable"
             label(right,470,y+10,160,if not portfolio and not F.available(id) then muted else mint,bold,1)
             local rivalName=not portfolio and a.ownerNames and a.ownerNames[id] or nil
-            local detail=if rivalName then "Rival-owned   /   "..rivalName else k.label.."   /   "..p[3]
+            local detail=if rivalName then "Rival-owned / "..rivalName else k.label.." / "..p[3]
             label(detail,62,y+40,440,if rivalName then pink elseif selected then primary else muted,sm)
         end
     end
@@ -1545,8 +1621,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         label(tostring(a.garageUsed or 0).." / "..tostring(a.garageSpaces or 0),943,255,215,white,face(32,true))
         label("Clean rent / day",1166,228,210,muted,sm)
         label("$0",1165,255,215,muted,face(32,true))
-        label("Garages are for the player's own vehicles: no dirty money, no rent and no gang attacks.",723,306,660,lilac,sm)
-        label("125 garages are sold on their own. 15 come automatically with their house or mansion.",723,332,660,muted,sm)
+        label("Garages are for your own vehicles: no dirty money, no rent, no attacks.",723,306,660,lilac,sm)
+        label("125 standalone garages; 15 come automatically with their home.",723,332,660,muted,sm)
         label("Vehicle storage: "..(a.garageUsed or 0).." stored across "..(a.garageSpaces or 0).." spaces",723,358,660,if (a.garageUsed or 0)>0 then mint else muted,sm)
     elseif homesMode then
         title(if a.mode==4 then "Homes for sale" else "Your rentals",721,165,670)
@@ -1556,8 +1632,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         label(tostring(a.homesRented or 0),943,255,215,white,face(32,true))
         label("Clean rent / day",1166,228,210,muted,sm)
         label(F.money(a.homesRent or 0),1165,255,215,mint,face(32,true))
-        label("Buy a home once, then rent it out from Rentals. Rented homes pay clean money into BuckMe every day at noon.",723,306,660,lilac,sm)
-        label("Rent is about 0.8% of the purchase price per game day. Homes never launder dirty cash and are never attacked.",723,332,660,muted,sm)
+        label("Buy a home, then rent it out in Rentals. Clean rent is paid at noon.",723,306,660,lilac,sm)
+        label("Rent: about 0.8% of price per game day. No dirty money, no attacks.",723,332,660,muted,sm)
         label("Next noon BuckMe credit  "..a.wait..((a.homesRent or 0)>0 and "   /   "..F.money(a.homesRent).." rent due" or ""),723,358,660,if (a.homesRent or 0)>0 then amber else muted,sm)
     else
         title(if portfolio then "Your portfolio" elseif books then "Dirty money" else "Businesses for sale",721,165,670)
@@ -1571,12 +1647,12 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         if a.rate>0 then
             local fee=a.minFee.."%"
             if a.minFee~=a.maxFee then fee=a.minFee.."%-"..a.maxFee.."%" end
-            label("Next cycle at this stock  "..F.money(a.previewProcessed).." dirty  ->  "..F.money(a.previewNet).." clean   /   fee "..fee,723,332,660,if a.dirty>0 then white else muted,sm)
+            label("Next cycle: "..F.money(a.previewProcessed).." dirty -> "..F.money(a.previewNet).." clean / fee "..fee,723,332,660,if a.dirty>0 then white else muted,sm)
         else
             label("No front owned yet. Buy a business to start laundering.",723,332,660,muted,sm)
         end
         if a.arrears>0 then
-            label("UPKEEP ARREARS  "..F.money(a.arrears).."   /   fronts at half speed   /   next noon "..a.wait,723,358,660,amber,sm)
+            label("ARREARS "..F.money(a.arrears).." / half speed / next noon "..a.wait,723,358,660,amber,sm)
         else
             label("Next noon BuckMe credit  "..a.wait..(a.due>0 and "   /   "..F.money(a.due).." waiting" or ""),723,358,660,if a.due>0 then amber else muted,sm)
         end
@@ -1603,8 +1679,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         if width(g[1],nf)>660 then nf=face(24,true) end
         label(g[1],722,428,665,white,nf)
         local status,statusColor
-        if owned then status,statusColor="Owned",mint
-        elseif attached then status,statusColor="Included with "..Homes[homeId][1],amber
+        if owned then status,statusColor=(if attached then "Owned with home" else "Owned"),mint
+        elseif attached then status,statusColor="With home",amber
         else status,statusColor="For sale",pink end
         label(status,723,472,360,statusColor,bold)
         if a.dist then
@@ -1619,7 +1695,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         row(523,"Purchase price",if attached then "Included with home" else F.money(g[6]),white,true)
         row(547,"Vehicle spaces",tostring(g[7])..(if g[7]==1 then " space" else " spaces"),mint,true)
         row(571,"Vehicles stored",tostring(a.selGarageUsed or 0).." / "..tostring(g[7]),white)
-        row(595,"Status",if owned then (if attached then "Owned with "..Homes[homeId][1] else "Owned - standalone") elseif attached then "Comes with "..Homes[homeId][1] else "Available to buy",statusColor)
+        row(595,"Status",if owned then (if attached then "Yes - "..Homes[homeId][1] else "Owned - standalone") elseif attached then "Included - "..Homes[homeId][1] else "Available to buy",statusColor)
         row(619,"Home included",if attached then Homes[homeId][1] else "None - sold separately",lilac)
         row(643,"Resale value",if attached then "Not sold separately" else F.money(math.floor(g[6]*SELL_SHARE)),if attached then muted else white)
         if a.garageManage then
@@ -1766,7 +1842,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     if width(p[1],nf)>660 then nf=face(24,true) end
     label(p[1],722,428,665,white,nf)
     local status,statusColor
-    if atk then status="ATTACKED: "..(a.selAttackGang or "gang") statusColor=amber
+    if atk then status="ATTACKED" statusColor=amber
     elseif owned then status="Owned" statusColor=mint
     elseif rival then status="Rival: "..(a.selOwnerName or rival) statusColor=pink
     elseif not a.selAvailable then status="Unavailable" statusColor=amber
@@ -1811,7 +1887,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         row(571,"Laundering fee",k.fee.."%")
         row(595,"Dirty receipts / cycle",if receipts>0 then "+"..F.money(receipts) else "None",if receipts>0 then amber else muted,receipts>0)
         row(619,"Base defense rating",tostring(a.selDefense or 0))
-        row(643,"Role",if receipts>0 then "Launders and generates dirty cash" else "Laundering only",if receipts>0 then white else lilac)
+        row(643,"Role",if receipts>0 then "Launders + dirty receipts" else "Laundering only",if receipts>0 then white else lilac)
     end
     if a.manage then
         rect(720,674,676,100,fill,15)

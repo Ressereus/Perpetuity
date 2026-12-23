@@ -421,7 +421,7 @@ function Display.draw(ui,v,angle)
             bottom+=162
         elseif v.siteCard then
             left=sw-407*scale
-            local height=if v.siteCard.attackers or v.siteCard.breakdown then 145 else 119
+            local height=if v.siteCard.frontStats then 171 elseif v.siteCard.attackers or v.siteCard.breakdown then 145 else 119
             local lift=(v.siteCard.lift or 0)*scale
             top=sh-(bottom+height)*scale-lift
             reserve(left,top,height*scale)

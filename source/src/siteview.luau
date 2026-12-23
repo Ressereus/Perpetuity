@@ -277,19 +277,21 @@ function M.draw(info,face,width,rect,dot,line,label,emblems,colors,night,white,b
     if info.hidden then return end
     local tone=colors[info.id] or body
     local small=face(18)
-    rect(0,0,378,if info.attackers or info.breakdown or info.frontStats then 145 else 119,night,16,.91)
+    rect(0,0,378,if info.frontStats then 171 elseif info.attackers or info.breakdown then 145 else 119,night,16,.91)
     emblems.draw(info.id,28,24,11,tone,rect,dot,line)
     label(info.owner,47,12,175,tone,face(20,true))
     label(info.action,223,13,139,if info.action=="Alerted" or info.urgent then red else gold,face(18,true),1)
-    label(info.title,17,41,344,white,if width(info.title,face(24,true))>344 then face(20,true) else face(24,true))
+    local titleFont=face(24,true)
+    if width(info.title,titleFont)>344 then titleFont=face(20,true) end
+    if width(info.title,titleFont)>344 then titleFont=face(18,true) end
+    label(info.title,17,41,344,white,titleFont)
     line(17,76,361,76,{.25,.27,.32})
     if info.frontStats then
         local stats=face(16)
         for r,row in ipairs(info.frontStats) do
-            local y=if r==1 then 85 else 112
-            label(row[1],17,y,112,white,stats)
-            label(row[2],132,y,116,body,stats)
-            label(row[3],252,y,109,body,stats,1)
+            local y=85+(r-1)*27
+            label(row[1],17,y,168,white,stats)
+            label(row[2],196,y,165,body,stats)
         end
         return
     end

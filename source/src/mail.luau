@@ -92,6 +92,10 @@ function Mail.storage(w)
             table.insert(out.contacts,pack(table.move(w.links,i,math.min(i+11,#w.links),1,{})))
         end
     end
+    if Fronts and type(out.fronts)=="table" then
+        out.frontsPack=Fronts.pack(out.fronts)
+        out.fronts=nil
+    end
     if nodes(out)<980 then return out end
     local mem={displaced=pack(w.displaced),locals=pack(w.locals)}
     out.displaced=nil out.locals=nil
@@ -123,6 +127,10 @@ function Mail.storage(w)
     return out
 end
 function Mail.restore(w)
+    if w.frontsPack then
+        if Fronts then w.fronts=Fronts.unpack(w.frontsPack) end
+        w.frontsPack=nil
+    end
     if w.contacts then
         w.links={}
         for _,s in ipairs(w.contacts) do
