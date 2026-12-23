@@ -1091,4 +1091,48 @@ test("Campaign reset erases every key of the active slot only",function()
     assert(not F.wipe(vise,""))
 end)
 
+test("About a quarter of the shops are unavailable, refused at purchase and shown as such",function()
+    local off=0
+    for id=1,#F.catalog do if not F.available(id) then off+=1 end end
+    assert(off==127,"expected 127 unavailable extra shops")
+    assert(off/#F.catalog>=.24 and off/#F.catalog<=.26)
+    -- All 29 curated fronts stay purchasable.
+    for id=1,29 do assert(F.available(id),"curated front "..id.." must remain available") end
+    local closed=idOf("Volcano Coffee Co. - Capri")
+    assert(not F.available(closed))
+    local w=S.new(719)
+    local b=bank(500000)
+    local ok,msg=F.buy(w,closed,b.call)
+    assert(not ok and msg:find("is unavailable",1,true) and b.balance==500000 and not w.fronts.owned[closed])
+    -- Gangs never buy unavailable shops: with only 180 000 $ they buy the cheapest available one.
+    local f=w.fronts
+    for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
+    f.gangFunds[C.rivals[2]]=170000
+    local events={}
+    F.daily(w,C,f,43200,events)
+    for id in pairs(f.estate) do assert(F.available(id),"a gang bought an unavailable shop") end
+    -- Market input refuses the purchase and the view labels it Unavailable.
+    local S2=dummyS()
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=500000}
+    local v={tabs=false}
+    local saves=0
+    local function save() saves+=1 return true end
+    F.input(ui,w,S2,C,rt,0,0,false,save,b.call)
+    ui.fronts.at=assert(table.find(F.rows(w,C,2),closed))
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary==nil and v.business.selAvailable==false)
+    local text=render(v,ui)
+    for _,needle in ipairs({"Unavailable","not for sale","Listed for information only","Purchase price","(closed)"}) do
+        assert(text:find(needle,1,true),needle.." missing from unavailable view")
+    end
+    F.input(ui,w,S2,C,rt,0,0,true,save,b.call)
+    assert(not ui.fronts.confirm and ui.fronts.msg:find("is unavailable",1,true) and saves==0)
+    -- The HUD card also says unavailable when standing at the closed shop.
+    local p=F.catalog[closed]
+    local card=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
+    assert(card.action=="Unavailable" and card.owner=="Not for sale" and card.status=="Closed to buyers")
+    assert(card.frontStats[1][1]=="Unavailable" and card.frontStats[2][1]=="Speed -")
+end)
+
 print(string.format("All %d business-front tests passed",passed))
