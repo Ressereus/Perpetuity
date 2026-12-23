@@ -468,8 +468,9 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
     function P.site(s,p,killed,mine)
         if rt.noteAt~=w.t then
             rt.noteAt=w.t
-            local robbery=call("SCRIPT::_GET_NEAREST_ROBBERY_SITE","v3,f32,b,b->u32",rt.x,rt.y,rt.z,3.0,false,false)
-            rt.noteLift=robbery~=nil and robbery~=0
+            local robbery=call("SCRIPT::_GET_NEAREST_ROBBERY_SITE","v3,f32,b,b->u32",rt.x,rt.y,rt.z,8.0,false,false)
+            local ambient=call("PLAYER::IS_PLAYER_FREE_FOR_AMBIENT_TASK","i32->b",0)
+            rt.noteLift=robbery~=nil and robbery~=0 and ambient==false
         end
         if p.owner==s.owner and p.role~="raider" then
             if killed then p.wound=nil p.unconscious=nil
