@@ -466,6 +466,15 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
         return person
     end
     function P.site(s,p,killed,mine)
+        if p.owner==s.owner and p.role~="raider" then
+            if killed then p.wound=nil
+            else
+                p.wound=p.prone
+                    or call("PED::IS_PED_INCAPACITATED","h->b",p.h)==true
+                    or call("TASK::IS_PED_IN_WRITHE","h->b",p.h)==true
+                    or call("PED::_IN_DOWNED_MOTION_STATE","h->b",p.h)==true
+            end
+        end
         local seen=transient[p.h]
         if s.battle and seen and not p.identity and p.role=="guard" and seen.owner==p.owner
             and seen.model==norm(call("ENTITY::GET_ENTITY_MODEL","h->u64",p.h)) then

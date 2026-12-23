@@ -20,7 +20,7 @@ local card=read()
 assert(card.remaining==9 and card.wounded==0 and card.dead==0 and card.status=="Leader active" and card.breakdown)
 local labels=labelsFor(card)
 assert(labels["9 defenders left"] and labels["0 wounded"] and labels["0 guards dead"])
-rt.actors[2].prone=true
+rt.actors[2].wound=true
 card=read()
 assert(card.remaining==8 and card.wounded==1 and card.dead==0 and card.status=="Leader active")
 labels=labelsFor(card)
@@ -33,7 +33,7 @@ assert(labels["7 defenders left"] and labels["1 wounded"] and labels["1 guard de
 head.killed=true head.down=true
 card=read()
 assert(card.remaining==6 and card.wounded==1 and card.dead==1 and card.status=="Leader dead")
-rt.actors[2].prone=false
+rt.actors[2].wound=nil
 card=read()
 assert(card.remaining==7 and card.wounded==0 and card.dead==1 and card.status=="Leader dead")
 print("PASS defender breakdown: standing, wounded, guard dead and leader dead")

@@ -229,7 +229,7 @@ function M.card(w,rt,C,S,cfg,d)
         guards[uid]=true
         local head=p.role=="head"
         local gone=p.killed or p.lastState=="Dead" or (p.observation and p.observation.outcome=="Dead")
-        local hurt=not gone and p.prone and cfg.countIncapacitated
+        local hurt=not gone and p.wound and cfg.countIncapacitated
         if head then
             leader=if gone then "dead" elseif p.down then nil elseif hurt then "wounded" else "active"
             if hurt then wounded+=1 elseif not gone and not p.down then standing+=1 end

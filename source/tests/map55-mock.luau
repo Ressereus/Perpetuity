@@ -3047,7 +3047,7 @@ rtView.actors={
     {role="head",owner=zone.owner},{role="guard",owner=zone.owner,identity={uid=7000}},
     {role="guard",owner=zone.owner,identity={uid=7000}},
     {role="guard",owner=zone.owner,identity={uid=7001},killed=true},
-    {role="guard",owner=zone.owner,identity={uid=7002},prone=true},
+    {role="guard",owner=zone.owner,identity={uid=7002},prone=true,wound=true},
     {role="guard",owner=zone.owner},{role="raider",owner=other,identity={uid=7003}}
 }
 local card=readCard()
@@ -3082,7 +3082,7 @@ zone.battle=other
 zone.raiders=6
 zone.priorLosses=1
 rtView.actors={
-    {role="head",owner=zone.owner,prone=true},
+    {role="head",owner=zone.owner,prone=true,wound=true},
     {role="guard",owner=zone.owner}, -- A registered fighter before identity assignment.
     {role="guard",owner=zone.owner,down=true}, -- Streamed out, death unconfirmed.
     {role="raider",owner=other},{role="raider",owner=other,prone=true},
