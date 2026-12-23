@@ -17,24 +17,32 @@ local head={role="head",owner="Guardia"}
 rt.actors={head}
 for uid=101,108 do rt.actors[#rt.actors+1]={role="guard",owner="Guardia",identity={uid=uid}} end
 local card=read()
-assert(card.remaining==9 and card.wounded==0 and card.dead==0 and card.status=="Leader active" and card.breakdown)
+assert(card.remaining==9 and card.wounded==0 and card.unconscious==0 and card.dead==0 and card.status=="Leader active" and card.breakdown)
 local labels=labelsFor(card)
-assert(labels["9 defenders left"] and labels["0 wounded"] and labels["0 guards dead"])
+assert(labels["9 defenders left"] and labels["0 wounded"] and labels["0 unconscious"] and labels["0 guards dead"])
 rt.actors[2].wound=true
 card=read()
-assert(card.remaining==8 and card.wounded==1 and card.dead==0 and card.status=="Leader active")
+assert(card.remaining==8 and card.wounded==1 and card.unconscious==0 and card.dead==0 and card.status=="Leader active")
 labels=labelsFor(card)
-assert(labels["8 defenders left"] and labels["1 wounded"] and labels["0 guards dead"])
+assert(labels["8 defenders left"] and labels["1 wounded"] and labels["0 unconscious"] and labels["0 guards dead"])
+rt.actors[2].wound=nil rt.actors[2].unconscious=true
+card=read()
+assert(card.remaining==8 and card.wounded==0 and card.unconscious==1 and card.dead==0 and card.status=="Leader active")
+labels=labelsFor(card)
+assert(labels["8 defenders left"] and labels["0 wounded"] and labels["1 unconscious"] and labels["0 guards dead"])
 rt.actors[3].killed=true rt.actors[3].down=true
 card=read()
-assert(card.remaining==7 and card.wounded==1 and card.dead==1 and card.status=="Leader active")
+assert(card.remaining==7 and card.wounded==0 and card.unconscious==1 and card.dead==1 and card.status=="Leader active")
 labels=labelsFor(card)
-assert(labels["7 defenders left"] and labels["1 wounded"] and labels["1 guard dead"])
-head.killed=true head.down=true
+assert(labels["7 defenders left"] and labels["0 wounded"] and labels["1 unconscious"] and labels["1 guard dead"])
+head.unconscious=true
 card=read()
-assert(card.remaining==6 and card.wounded==1 and card.dead==1 and card.status=="Leader dead")
-rt.actors[2].wound=nil
+assert(card.remaining==6 and card.wounded==0 and card.unconscious==2 and card.dead==1 and card.status=="Leader unconscious")
+head.killed=true head.down=true head.unconscious=nil
 card=read()
-assert(card.remaining==7 and card.wounded==0 and card.dead==1 and card.status=="Leader dead")
-print("PASS defender breakdown: standing, wounded, guard dead and leader dead")
+assert(card.remaining==6 and card.wounded==0 and card.unconscious==1 and card.dead==1 and card.status=="Leader dead")
+rt.actors[2].unconscious=nil
+card=read()
+assert(card.remaining==7 and card.wounded==0 and card.unconscious==0 and card.dead==1 and card.status=="Leader dead")
+print("PASS defender breakdown: standing, wounded, unconscious, guard dead and leader states")
 return true

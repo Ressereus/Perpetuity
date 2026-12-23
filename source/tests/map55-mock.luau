@@ -3052,7 +3052,7 @@ rtView.actors={
 }
 local card=readCard()
 assert(card.title==zone.center.label and card.owner==World.groups[zone.owner].label and card.remaining==2)
-assert(card.wounded==1 and card.dead==1 and card.breakdown and card.status=="Leader active")
+assert(card.wounded==1 and card.unconscious==0 and card.dead==1 and card.breakdown and card.status=="Leader active")
 assert(readCard(cfg.radius+2) and not readCard(cfg.radius+20))
 for _,size in ipairs({{1280,720},{2560,1440},{3440,1440},{1024,768}}) do
     sw,sh=size[1],size[2]
@@ -3060,6 +3060,7 @@ for _,size in ipairs({{1280,720},{2560,1440},{3440,1440},{1024,768}}) do
     draw(fake.ui,{siteCard=card})
     sees("2 defenders left")
     sees("1 wounded")
+    sees("0 unconscious")
     sees("1 guard dead")
 end
 card.lift=104

@@ -467,12 +467,15 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
     end
     function P.site(s,p,killed,mine)
         if p.owner==s.owner and p.role~="raider" then
-            if killed then p.wound=nil
+            if killed then p.wound=nil p.unconscious=nil
             else
-                p.wound=p.prone
+                local knocked=call("PED::WAS_PED_KNOCKED_OUT","h->b",p.h)==true
+                local downed=p.prone
                     or call("PED::IS_PED_INCAPACITATED","h->b",p.h)==true
                     or call("TASK::IS_PED_IN_WRITHE","h->b",p.h)==true
                     or call("PED::_IN_DOWNED_MOTION_STATE","h->b",p.h)==true
+                p.unconscious=knocked and downed and true or nil
+                p.wound=not p.unconscious and downed and true or nil
             end
         end
         local seen=transient[p.h]
