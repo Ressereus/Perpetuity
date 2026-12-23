@@ -836,7 +836,9 @@ local function localSpawns(C,loaded,call,exists,dead,pos,closest,norm,log)
                 return
             end
             if Species[model] or not room() then return end
-            if original and not workers[model] then return end
+            -- Original-owner guards are normally caught by spawn observations.
+            -- Reconcile those already present at their authored posts too.
+            if original and not workers[model] and not (roles[model] and roles[model].owner==center.owner) then return end
             -- A guard swapped on the last visit may still be running the
             -- original compound script after the observation token expires.
             -- Match an actual original post, its floor, uniform AND old team.
@@ -922,7 +924,7 @@ local function localSpawns(C,loaded,call,exists,dead,pos,closest,norm,log)
             -- GTA also marks its freeroam compound guards as scripted.
             -- Require the matching post, original uniform AND actual group.
             if scripted==false then
-                if not dist or pendingWave() or (dist>2.5^2 and not previous(h,true)) then return end
+                if original or not dist or pendingWave() or (dist>2.5^2 and not previous(h,true)) then return end
             end
             if scripted~=false then
                 -- A returning attack by the original owner may use the

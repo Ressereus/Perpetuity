@@ -2262,4 +2262,4 @@ test("A fallen foreman cannot come back when the invading family loses its last 
     assert(not s.crew.find(w,person.uid) and s.valid(w))
 end)
 print("All campaign tests passed",passed)
-
+require("./original-guard-count")
