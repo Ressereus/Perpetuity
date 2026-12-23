@@ -937,7 +937,9 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     f.owned[idOf("Drip Drops")]=true
     f.estate[shoe]="M7"
     f.attacks[shop]={gang="M7",deadline=99999,stolen=0}
-    local added,removed,labels,styles={},0,{},{}
+    f.homes[1]=true
+    f.homes[2]=true f.rented[2]=true
+    local added,removed,labels,styles,scaled,shortRange={},0,{},{} ,0,0
     local nextId=1
     local vise={
         native={call=function(name,sig,...)
@@ -952,24 +954,33 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
                 labels[id]=hash
             elseif name=="MAP::REMOVE_BLIP" then
                 removed+=1
+            elseif name=="MAP::SET_BLIP_SCALE" then
+                scaled+=1
+            elseif name=="MAP::SET_BLIP_AS_SHORT_RANGE" then
+                shortRange+=1
             end
         end},
         gameui={map={
             style_add=function(name,opts)
-                table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent})
-                return 500+#styles
+                local handle=501+#styles
+                table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent,h=handle})
+                return handle
             end,
             text_key=function(text) return #text end,
         }},
     }
     F.syncPins(w,C,vise)
-    assert(#added==3,"only the two owned fronts and the rival front should get a pin")
-    assert(#styles==3,"owned, attacked and rival styles should be created")
+    local totalPins=3+#F.homes
+    assert(#added==totalPins,"three tracked fronts plus one tiny pin for each of the 128 homes")
+    assert(#styles==6,"front styles plus for-sale, owned and rented home styles")
     local byStyle={}
     for _,s in ipairs(styles) do byStyle[s.name]=s end
     assert(byStyle.fronts_owned.color==0x5EF5C4 and byStyle.fronts_attacked.color==0xD52D41)
     assert(byStyle.fronts_rival.color==0xFF75BA)
     assert(byStyle.fronts_owned.parent==0xFA79D23F)
+    assert(byStyle.fronts_home_for_sale.color==0x4ADE80)
+    assert(byStyle.fronts_home_owned.color==0x45C4FF)
+    assert(byStyle.fronts_home_rented.color==0xFFB347)
     -- The attacked shop and rival shoe use their dedicated style; others use available.
     local function pin(id)
         for i=#added,1,-1 do
@@ -978,7 +989,18 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
         end
     end
     assert(pin(shop).style==502 and pin(shoe).style==503 and pin(idOf("Drip Drops")).style==501)
-    assert(#labels==3,"every pin should get a text label")
+    local function homePin(id)
+        local h=F.homes[id]
+        for i=#added,1,-1 do
+            local a=added[i]
+            if a.x==h[4] and a.y==h[5] and a.z==h[6] then return a end
+        end
+    end
+    assert(homePin(1).style==byStyle.fronts_home_owned.h,"owned vacant home is marked as sold")
+    assert(homePin(2).style==byStyle.fronts_home_rented.h,"rented home has its own indicator")
+    assert(homePin(3).style==byStyle.fronts_home_for_sale.h,"unowned home is marked available")
+    assert(#labels==totalPins,"every pin should get a text label")
+    assert(scaled==#F.homes and shortRange==#F.homes,"every home pin is tiny and hidden from the far radar")
     -- No rebuild when nothing changed (one-second throttle also passes).
     w.t=2
     local count=#added
@@ -988,7 +1010,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     f.attacks[shop]=nil
     w.t=4
     F.syncPins(w,C,vise)
-    assert(removed==3 and #added==6)
+    assert(removed==totalPins and #added==totalPins*2)
     assert(pin(shop).style==501) -- now owned style
     -- Fallback when custom styles are unavailable: stock safehouse style still makes pins.
     local w2=quietWorld(717)
@@ -1002,8 +1024,8 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     end},
         gameui={map={style_add=function() error("no custom styles") end}}}
     F.syncPins(w2,C,vise2)
-    assert(fallbackAdded==1)
-    assert(fallbackRemoved==3,"switching campaign world must remove the previous campaign's pins")
+    assert(fallbackAdded==1+#F.homes)
+    assert(fallbackRemoved==totalPins,"switching campaign world must remove the previous campaign's pins")
 end)
 
 test("The existing HUD card widget renders the two rows of front statistics",function()

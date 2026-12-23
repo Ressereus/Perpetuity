@@ -103,6 +103,8 @@ Clean rent is paid every game day at **noon** into your pending BuckMe payout, a
 
 Standing within about 28 metres of a home shows a HUD card with its status: for sale with price and rent, owned and vacant, or rented out with its daily rent.
 
+Every home also has a **tiny house indicator on the pause-map**, colour-coded by status: **green** for a home available to buy, **blue** for a home you own and keep vacant, and **amber** for a home you own and rent out. Home indicators are kept off the radar at long range so they do not clutter it; they stay visible on the full map. The Homes page repeats this colour key.
+
 ## Garages
 
 The **Garages** page lists **140 garages** adapted from Vice Living v1.20: **125 standalone garages** bought outright from your bank, and **15 garages attached to a house or mansion** which are included automatically when you buy that home. Prices run from **$10,500 to $131,000**. Each garage shows its district, purchase price and number of vehicle spaces (1 to 4 spaces; most have two).

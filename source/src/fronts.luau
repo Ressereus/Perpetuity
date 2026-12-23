@@ -854,7 +854,9 @@ function F.card(w,C,rt)
 end
 -- Pause-map and radar pins for every front, colour-coded by ownership.
 local BLIP_STYLE=0xFA79D23F
-local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
+local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF,
+    home_for_sale=0x4ADE80,home_owned=0x45C4FF,home_rented=0xFFB347}
+local HOME_PIN_SCALE=0.55
 local pins={ids={},styles={},sig=nil,at=0,world=nil}
 local function removeBlip(vise,id)
     local b=buffer.create(4)
@@ -879,6 +881,9 @@ function F.syncPins(w,C,vise)
         elseif f.owned[id] then tag="O"
         elseif f.estate[id] then tag="R"..f.estate[id] end
         parts[id]=tag
+    end
+    for id=1,#Homes do
+        parts[#parts+1]=if f.homes[id] then (if f.rented[id] then "T" else "O") else "H"
     end
     local sig=table.concat(parts,",")
     if sig==pins.sig then return end
@@ -912,6 +917,28 @@ function F.syncPins(w,C,vise)
                 end
                 table.insert(pins.ids,blip)
             end
+        end
+    end
+    for id,h in ipairs(Homes) do
+        local key,label
+        if f.homes[id] then
+            if f.rented[id] then
+                key,label="home_rented",h[1].." - Rented out "..F.money(F.homeRent(id)).." per day"
+            else
+                key,label="home_owned",h[1].." - Owned, vacant"
+            end
+        else
+            key,label="home_for_sale",h[1].." - For sale "..F.money(h[7])
+        end
+        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),h[4],h[5],h[6])
+        if ok and type(blip)=="number" and blip>0 then
+            pcall(vise.native.call,"MAP::SET_BLIP_SCALE","i32,f32->",blip,HOME_PIN_SCALE)
+            pcall(vise.native.call,"MAP::SET_BLIP_AS_SHORT_RANGE","i32,b->",blip,true)
+            if gm and type(gm.text_key)=="function" then
+                local okh,hsh=pcall(gm.text_key,label)
+                if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end
+            end
+            table.insert(pins.ids,blip)
         end
     end
     if #pins.ids==0 then pins.sig=nil end
@@ -1644,7 +1671,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         label("Clean rent / day",1166,228,210,muted,sm)
         label(F.money(a.homesRent or 0),1165,255,215,mint,face(32,true))
         label("Buy a home, then rent it out in Rentals. Clean rent is paid at noon.",723,306,660,lilac,sm)
-        label("Rent: about 0.8% of price per game day. No dirty money, no attacks.",723,332,660,muted,sm)
+        label("Map: green = for sale, blue = owned vacant, amber = rented out.",723,332,660,muted,sm)
         label("Next noon BuckMe credit  "..a.wait..((a.homesRent or 0)>0 and "   /   "..F.money(a.homesRent).." rent due" or ""),723,358,660,if (a.homesRent or 0)>0 then amber else muted,sm)
     else
         title(if portfolio then "Your portfolio" elseif books then "Dirty money" else "Businesses for sale",721,165,670)
