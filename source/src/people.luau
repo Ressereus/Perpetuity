@@ -470,12 +470,19 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
             if killed then p.wound=nil p.unconscious=nil
             else
                 local knocked=call("PED::WAS_PED_KNOCKED_OUT","h->b",p.h)==true
-                local downed=p.prone
+                local fatal=call("PED::IS_PED_FATALLY_INJURED","h->b",p.h)==true
+                local downed=p.prone or fatal
                     or call("PED::IS_PED_INCAPACITATED","h->b",p.h)==true
-                    or call("TASK::IS_PED_IN_WRITHE","h->b",p.h)==true
+                    or call("PED::_IS_INCAPACITATED","h,b,b->b",p.h,false,false)==true
                     or call("PED::_IN_DOWNED_MOTION_STATE","h->b",p.h)==true
-                p.unconscious=knocked and downed and true or nil
-                p.wound=not p.unconscious and downed and true or nil
+                    or call("PED::IS_PED_DEAD_OR_DYING","h,b->b",p.h,true)==true
+                local rag=call("PED::IS_PED_RAGDOLL","h->b",p.h)==true
+                local lie=call("PED::_IS_PED_LYING_DOWN","h->b",p.h)==true
+                local up=call("TASK::IS_PED_GETTING_UP","h->b",p.h)==true
+                local hs=call("PED::_GET_PED_HEALTH_STATE","h->u32",p.h)
+                if knocked or hs==4 then p.unconscious=true end
+                if p.unconscious and not rag and not lie and not downed then p.unconscious=nil end
+                p.wound=not p.unconscious and (downed or (p.wound and lie and not up)) and true or nil
             end
         end
         local seen=transient[p.h]
