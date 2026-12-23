@@ -32,7 +32,7 @@ const section=(name,file)=>'\nlocal '+name+' = (function()\n'+source(file).repla
   // The VISE menu's first 50 entries are firearms, ending with the two MGs.
   .replace('-- PERPETUITY_FIREARMS',()=>captions.slice(0,50).map(row=>row.split('=')[0]+'=true').join(','))
   .replace('-- VISE_ITEM_CAPTIONS',()=>captions.join(',')+'\n')+'\nend)()\n';
-let s='-- Perpetuity 0.5.12 | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
+let s='-- Perpetuity 0.5.13 | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
 section('Settings','config')+'\nlocal cliModule=require\nlocal personnel=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./lib/inperpetuity_crew")\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./lib/inperpetuity_people")\nlocal content=if type(vise)=="table" then require("inperpetuity_content") else cliModule("./lib/inperpetuity_content")\nlocal World,Notices=personnel.world,personnel.notices\nlocal Controller,Mail,ControlPass=content.controller,content.mail,content.control\n'+'local Neighborhoods=components.neighborhoods\n'+section('Systems','sim')+'\nlocal MapMarkers=content.mapMarkers\nlocal Figure,People=components.figure,components.people\n'+'\nlocal Team=content.team\n'+section('Interface','display')+'\nlocal Journal,Ambient=personnel.journal,components.ambient\n' +section('Start','runtime')+
 '\nif type(vise)~="table" then return {Systems,World,Settings,Start,Interface,Mail} end -- Luau CLI tests\nStart(vise, World, Settings, Systems(World, Settings), Interface, require("world_nav"), require("npc_director"), require("ui_kit_input"), require("ui_kit_game"))\n';
 fs.mkdirSync(path.join(base,'scripts/lib'),{recursive:true});

@@ -1,4 +1,4 @@
-PERPETUITY   /   0.5.12 ALPHA
+PERPETUITY   /   0.5.13 ALPHA
 GTA VI Story Mode   /   Windows x64   /   Game build 1.0.2.1
 
 This alpha is for playtesting. Expect bugs. Back up your saves and any
@@ -9,7 +9,7 @@ QUICK INSTALL AND UPDATES
 1. Close the game and runner. Back up your Story Mode saves and the
    runner's scripts\.data folder together. Check other mods sharing VISE.
 
-2. If you have 0.5.10 or older, get the new installer once from
+2. For the VISE options, replace installers through 0.5.12 once from
    https://github.com/wShimp/Perpetuity/releases
    Keep Install-Perpetuity.exe somewhere convenient. You can pin it to
    Start. The copy named Install Perpetuity.exe in this ZIP is identical.
@@ -60,15 +60,22 @@ a runner's compatibility. Use one runner at a time.
 
 WHAT SETUP CHANGES
 
-Setup verifies the package before installation. It adds missing VISE files
-and leaves matching copies alone. It can upgrade the three original VISE
-0.9.1 binaries bundled with Perpetuity 0.5.9. Setup verifies each old
-file by path and SHA-256 before replacing it. Other mods in the same
-runner share this runtime. Check their compatibility first.
-If an unknown loader or runtime occupies a required path, setup stops.
-Use a clean compatible runner or resolve the conflict with your runner's
-VISE installer before trying again.
-Keep your existing loader if another mod needs it.
+VISE OPTIONS
+
+Latest (standalone default) downloads the official Windows runner bundle
+from letilav0/VISE on GitHub, checks its release digest and reads only the
+12 required files. Matching files do not guarantee in-game compatibility.
+Keep (offline ZIP default) preserves recognized recent builds including
+0.9.8. Fresh offline installs and recognized 0.9.1 or 0.9.5 upgrades use
+the bundled 0.9.7. Confirm shared changes only after checking other mods.
+
+If the newest build fails, close the runner, reopen Setup, select Roll
+back VISE to known good build (0.9.7), then Verify / repair or Repair
+installation. Re-select Keep on subsequent runs to stay on that version.
+If verification fails, leave xinput1_4.dll in place. Setup can compare
+the installed files with the latest release or an original matching VISE
+Windows runner ZIP verified against GitHub. Mixed or unknown loaders must
+be resolved with the loader provider or in a clean runner before rollback.
 
 Setup installs the scripts, fonts, seven sounds and InPerpetuity.asi.
 It retires recognized older InPerpetuityBank.asi and InPerpetuitySlots.asi
@@ -80,7 +87,7 @@ Before replacing existing files, setup saves the originals under
   %LOCALAPPDATA%\Perpetuity\Backups
 The dated folder contains restore.txt and the original files in their
 relative folders. A fresh install with no replacements needs no backup.
-Setup only contacts GitHub when you request an update check or download.
+Setup contacts GitHub for update checks, online downloads and VISE verification.
 It never launches the game or runs code from the downloaded ZIP.
 
 MANUAL INSTALL

@@ -659,7 +659,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         if not rt.warnedSpawn then
             rt.warnedSpawn=true
-            notify("VISE spawn bridge unavailable","Check the VISE 0.9.7 installation.",10)
+            notify("VISE spawn bridge unavailable","Check VISE Core and Luau in this runner.",10)
         end
     end
 
@@ -3779,7 +3779,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             stop()
         end
     end)
-    log("Loading 0.5.12. Waiting for free roam.")
+    log("Loading 0.5.13. Waiting for free roam.")
 end
 return launch
 

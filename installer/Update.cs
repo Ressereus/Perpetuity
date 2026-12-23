@@ -94,6 +94,61 @@ internal sealed class Update {
         // GitHub's /latest endpoint omits the public alpha releases.
         return Latest(Encoding.UTF8.GetString(Get("https://api.github.com/repos/"+Repo+"/releases?per_page=30",4194304)));
     }
+    // Fetch only official releases. No runner data is sent. Keep only the
+    // fixed set of runtime paths and never execute a downloaded installer.
+    internal sealed class RuntimeBundle {
+        internal string Version;
+        internal Dictionary<string,byte[]> Files=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
+    }
+    internal static RuntimeBundle OfficialVise(string selectedZip){
+        const string api="https://api.github.com/repos/letilav0/VISE/releases/";
+        string tag=null;
+        if(selectedZip!=null){
+            var m=Regex.Match(Path.GetFileName(selectedZip),@"\AVISE-Runner-Bundle-(\d{1,4}\.\d{1,4}\.\d{1,4})-windows-x64\.zip\z");
+            if(!m.Success)throw new IOException("Select the original Windows runner bundle ZIP with its original name.");
+            tag="v"+m.Groups[1].Value;
+        }
+        var row=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Release>(
+            Encoding.UTF8.GetString(Get(api+(tag==null?"latest":"tags/"+tag),4194304)));
+        if(row==null||row.draft||!Regex.IsMatch(row.tag_name??"",@"\Av\d{1,4}\.\d{1,4}\.\d{1,4}\z")||
+           (tag!=null&&row.tag_name!=tag)||new Version(row.tag_name.Substring(1))<new Version("0.9.8"))
+            throw new IOException("Could not identify a supported official VISE release.");
+        string version=row.tag_name.Substring(1);
+        string name="VISE-Runner-Bundle-"+version+"-windows-x64.zip";
+        var assets=(row.assets??new Asset[0]).Where(a=>a!=null&&a.name==name).ToArray();
+        if(assets.Length!=1||assets[0].state!="uploaded"||assets[0].size<1||assets[0].size>64*1024*1024||
+           !Regex.IsMatch(assets[0].digest??"",@"\Asha256:[a-f0-9]{64}\z"))
+            throw new IOException("The official Windows bundle or checksum is unavailable.");
+        var asset=assets[0];
+        byte[] zip;
+        if(selectedZip==null)zip=Get("https://github.com/letilav0/VISE/releases/download/"+row.tag_name+"/"+name,(int)asset.size);
+        else using(var file=File.OpenRead(selectedZip))zip=ReadLimited(file,(int)asset.size);
+        if(zip.Length!=asset.size||Setup.Hash(zip)!=asset.digest.Substring(7))
+            throw new IOException("The VISE ZIP does not match its GitHub release.");
+        return ViseFiles(zip,version);
+    }
+    internal static RuntimeBundle ViseFiles(byte[] zip,string version){
+        var bundle=new RuntimeBundle{Version=version};
+        string prefix="VISE-Runner-Bundle-"+version+"-windows-x64/";
+        using(var archive=new ZipArchive(new MemoryStream(zip,false),ZipArchiveMode.Read)){
+            long remaining=64*1024*1024;
+            for(int i=0;i<Payload.Files.GetLength(0);i++){
+                string name=Payload.Files[i,0];
+                if(!name.StartsWith(@"Files\VISE\"))continue;
+                string rel=name.Substring(@"Files\VISE\".Length);
+                string key=prefix+rel.Replace('\\','/');
+                var matches=archive.Entries.Where(e=>String.Equals(e.FullName,key,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if(matches.Length!=1||matches[0].Length<1||matches[0].Length>32000000||(remaining-=matches[0].Length)<0)
+                    throw new IOException("Cannot verify "+rel+" in VISE "+version+". Check game and runner compatibility.");
+                using(var stream=matches[0].Open()){
+                    byte[] bytes=ReadLimited(stream,(int)matches[0].Length);
+                    if(bytes.Length!=matches[0].Length)throw new IOException("Truncated VISE component.");
+                    bundle.Files.Add(rel,bytes);
+                }
+            }
+        }
+        return bundle;
+    }
     internal Dictionary<string,byte[]> Download(){
         string sums=Encoding.UTF8.GetString(Get("https://raw.githubusercontent.com/"+Repo+"/"+Tag+"/SHA256SUMS.txt",16384));
         if(!sums.TrimStart('\uFEFF').Split('\n').Any(line=>line.TrimEnd('\r')==Hash+"  "+Name))
@@ -118,6 +173,11 @@ internal sealed class Update {
                 if(!names.Add(key)||key.Contains("\\")||key.StartsWith("/")||key.Contains(":")||key.Split('/').Contains(".."))
                     throw new IOException("Ambiguous or invalid ZIP path.");
                 if(!allowed.TryGetValue(key,out local)){
+                    // This is metadata only. Never extract it into the runner.
+                    if(key==Setup.Catalog){
+                        using(var stream=entry.Open()) files.Add(key,ReadLimited(stream,16384));
+                        continue;
+                    }
                     if(key.StartsWith("Files/",StringComparison.OrdinalIgnoreCase))
                         throw new IOException("This release needs a newer installer. See the GitHub release notes.");
                     continue;
@@ -131,7 +191,7 @@ internal sealed class Update {
                 }
             }
         }
-        if(files.Count!=allowed.Count||Setup.ScriptVersion(files[@"Files\Perpetuity\scripts\InPerpetuity.luau"])!=Number)
+        if(allowed.Values.Any(path=>!files.ContainsKey(path))||Setup.ScriptVersion(files[@"Files\Perpetuity\scripts\InPerpetuity.luau"])!=Number)
             throw new IOException("Wrong version or missing files. Get the full installer from GitHub.");
         return files;
     }
