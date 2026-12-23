@@ -2,6 +2,7 @@
 local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local CREW=C.player
     local services=content.services
+    local Fronts=components.fronts
     local Incident,Ownership=personnel.encounters,personnel.ownership
     S.storyApi=vise.story
     Display.useGroups(C.groups)
@@ -87,29 +88,6 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         rt.notices=list
         local event=if signal=="War" then w.war elseif signal=="Planned" then w.plan else nil
         table.insert(list,{title=title,body=body,shortcut=shortcut,pay=pay,offer=offer,signal=signal,event=event,remaining=(seconds or 6)+3})
-    end
-    local function advanceNotices(dt)
-        local list=rt.notices
-        if not list then return end
-        for i=#list,1,-1 do
-            local offer,event=list[i].offer,list[i].event
-            if (offer and (offer~=w.job or offer.active)) or (event and event~=w.war and event~=w.plan) then table.remove(list,i) end
-        end
-        if not list[1] or ui.open or ui.talk then return end
-        -- Only visible cards age. Stagger simultaneous expirations so each one
-        -- gets a turn at the bottom. Keep the outgoing space for the slide.
-        for i=1,math.min(#list,Display.noticeCount) do
-            list[i].remaining-=dt
-            list[i].arrival=math.min(1,(list[i].arrival or 0)+dt/.21)
-        end
-        local bottom=list[1]
-        if bottom.remaining<=0 then
-            bottom.slide=math.min(1,(bottom.slide or 0)+dt/.25)
-            if bottom.slide>=1 then
-                table.remove(list,1)
-                if list[1] then list[1].remaining=math.max(list[1].remaining,1.25) end
-            end
-        end
     end
     -- VISE rewrites the shared file per key. Only defer secondary writes
     -- on routine saves. Explicit commits and slot transitions drain them.
@@ -2216,7 +2194,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if delta~=0 then
             ui.previous=ui.tab ui.slide=0
         else ui.slide=1 end
-        ui.ops=1 ui.timeline=nil ui.returnStory=nil ui.sorted=nil ui.routeWarning=nil ui.money=nil ui.reviewing=nil ui.pane=nil ui.scroll=nil
+        ui.ops=1 ui.timeline=nil ui.returnStory=nil ui.sorted=nil ui.routeWarning=nil ui.money=nil ui.reviewing=nil ui.pane=nil ui.scroll=nil ui.fronts=nil
         local ix=table.find(Display.order,ui.tab) or 1
         ui.tab=Display.order[(ix-1+delta)%#Display.order+1]
         ui.confirm=nil ui.cancel=nil ui.branch=nil ui.fam=nil ui.owner=CREW ui.treeFocus=nil ui.familySite=nil
@@ -2429,6 +2407,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if not ui.selectHit and frames and #frames>1 then ui.selectHit=true ui.zoom=1
                 else ui.inspect=nil ui.selectHit=nil end
             elseif ui.pick then ui.pick=nil
+            elseif ui.tab==8 and Fronts.back(ui) then
             elseif ui.filterCursor then
                 ui.filterFrom=ui.filterCursor ui.filterCursor=nil ui.filterSlide=0
             elseif ui.findCol then ui.findCol=nil
@@ -2570,6 +2549,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif ui.timeline then
                 if enter then rt.gpsSite=operations[ui.ops] end
             elseif enter or dx>0 then ui.siteAction=1 ui.routeWarning=nil padInput.gate() end
+        elseif ui.tab==8 then
+            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
         elseif ui.tab==7 then
             if dy~=0 then ui.restartConfirm=nil ui.restartError=nil end
             if ui.setting then
@@ -2671,23 +2652,6 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
     end
 
-    local menuKeys={cfg.key,cfg.intelKey,"ENTER","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","A","Q","E"}
-    local menuButtons={"A","B","X","Y","LB","RB","RS","DPAD_DOWN","DPAD_UP","DPAD_LEFT","DPAD_RIGHT"}
-    -- Only the buttons held on the closing frame can keep the release guard
-    -- alive. Starting a different gameplay action must not extend capture.
-    local function closingKeys(previous)
-        local keys=if type(previous)=="table" then previous else {}
-        if previous~=keys then
-            menuKeys[1]=padInput.key
-            for _,k in ipairs(menuKeys) do if vise.input.is_down(k) then keys[k]=1 end end
-            for _,b in ipairs(menuButtons) do if padInput.down(b) then keys[b]=2 end end
-        else
-            for k,kind in pairs(keys) do
-                if not (if kind==1 then vise.input.is_down(k) else padInput.down(k)) then keys[k]=nil end
-            end
-        end
-        return if next(keys) then keys else false
-    end
     local function handleInput(dt)
         local previousTalk=ui.talk
         local wasOpen=ui.open or ui.talk~=nil
@@ -2708,7 +2672,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         else rt.blind=nil end
         ui.changed=false
         padInput.sample(wasOpen or ui.releasing==true or type(ui.releasing)=="table",rt.car,dt,rt.ask)
-        if ui.releasing then ui.releasing=closingKeys(ui.releasing) end
+        if ui.releasing then ui.releasing=Fronts.closingKeys(vise,padInput,ui.releasing) end
         if not ui.releasing then controls(math.clamp(dt,0,.5)) end
         if previousTalk~=ui.talk then people.talking(ui.talk) end
         if not wasOpen and (ui.open or ui.talk) then
@@ -2719,7 +2683,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         guardKeys(capturing,dt)
         if capturing then
             blockGame()
-            if wasOpen and not ui.open and not ui.talk then ui.releasing=closingKeys() end
+            if wasOpen and not ui.open and not ui.talk then ui.releasing=Fronts.closingKeys(vise,padInput) end
         end
         return ui.changed
     end
@@ -3030,6 +2994,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             v.primary=if ui.option==#v.settings then (if ui.restartConfirm then "Confirm" else "Restart") elseif ui.option==14 then "Open" elseif ui.option>=2 and ui.option<=7 or ui.option==15 then "Choose" else "Toggle"
             if ui.setting then v.nav="Value" v.primary="Apply" v.back="Cancel" end
             if ui.restartConfirm then v.back="Cancel" end
+        elseif v.tab==8 then
+            Fronts.view(v,ui,w,S,C,rt,cfg)
+            return v
         elseif ui.raidOrder then
             components.orders.view(v,ui.raidOrder,w,S,C,rt,dist)
         elseif v.tab==4 and not ui.fam then
@@ -3533,7 +3500,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if prev and tick==prev then updateLabels(false) return end
             if prev then dt=math.clamp((tick-prev)/1000,0,0.5) end
         end
-        if w and rt.ready then advanceNotices(math.clamp(dt,0,.25)) end
+        if w and rt.ready then Fronts.advanceNotices(rt,w,ui,Display,math.clamp(dt,0,.25)) end
         rt.elapsed+=math.clamp(dt,0,0.5)
         local me=call("PLAYER::PLAYER_PED_ID","->h")
         if not exists(me) then
@@ -3732,6 +3699,13 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         Notices.tick(vise,w,rt,ui,notify)
         transfer()
+        local watching=ui.open and ui.tab==8
+        if not rt.noSave and (w.fronts.clean>0 or watching) and w.t>=(rt.frontRead or 0) then
+            rt.frontRead=w.t+1
+            local credited,bank=Fronts.flush(w,call,log,true)
+            if bank then rt.frontBank=bank end
+            if credited>0 then save() end
+        end
         if w.t>=rt.dirtyAt or (not rt.noSave and w.seq~=rt.savedSeq) then save(true) end
         rt.view=buildView()
         updateLabels(true)

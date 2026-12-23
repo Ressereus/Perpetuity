@@ -33,6 +33,25 @@ Once you have an operating site, open a rival family under **Map**, highlight on
 
 Deployment costs **$240–$690** depending on your reserves. Better-funded crews can send reinforcements sooner. You pay once, even if the attack fails. Join the fight within **six minutes** or let your crew handle it. Wait for any planned or active turf war to finish before ordering another.
 
+## Buy businesses and launder cash
+
+The **Fronts** tab sits between News and Options. It has two pages: **Portfolio** shows what you own and **Market** lists the 29 businesses for sale. Use **Left / Right** to change page and **Up / Down** to choose a business. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
+
+Businesses are real Leonida locations, from clothing stores, shoe stores, hair salons, tattoo parlors and pawn shops to car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. Selling pays half the purchase price into the bank. If the bank is full or unavailable, clean proceeds wait in the Fronts tab and are credited when there is room.
+
+Every owned business settles once per 10-minute play cycle, alongside crew pay:
+
+| Item | What it does |
+|---|---|
+| Clean profit | Added to your clean payout. A business earns back its price in about 120 cycles. |
+| Dirty skim | Cash kept off the books. It accumulates as dirty cash instead of going to the bank. |
+| Racket skim | Each illicit site you own in Perpetuity also adds dirty cash worth half its per-cycle rate. |
+| Laundering | Your fronts wash dirty cash up to their combined capacity each cycle and keep a fee. The net amount becomes clean and is paid into your bank with the rest. |
+
+The cheapest capacity is always used first. A **car wash** takes 15%, a **strip club** 16%, clothing and shoe stores 17–20%, salons up to 22%, and the **private bank** only 6% with a very large capacity. The bank costs $1,200,000 and is the late-game front. Dirty cash is capped at $1,000,000. Each business's fee, clean profit, dirty skim and wash capacity are shown before you buy it.
+
+Purchases and clean payouts pause when the campaign cannot be saved. Owned fronts and dirty cash are stored in the campaign save.
+
 ## Who runs a site
 
 At a site you own, each confirmed guard recognizes you as a friendly when they arrive. They keep their posts. When a rival attacks, they switch to defending the operation. Returning to the site applies the same check to anyone who has just arrived.

@@ -43,10 +43,10 @@ local function mentions(s)
     if hits and #hits>1 then table.sort(hits,function(a,b) return a[1]<b[1] end) end
     return hits
 end
-local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options"}
+local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts"}
 local categories={"All","Gang members","Civilians","Animals","Dead","Rivals"}
 local categoryWidths={65,161,109,107,81,122}
-Display.order={1,3,4,5,6,7}
+Display.order={1,3,4,5,6,8,7}
 Display.tabCount=#Display.order
 Display.noticeCount=4
 local portrait={}
@@ -629,6 +629,7 @@ function Display.draw(ui,v,angle)
     if v.legend then return content.mapKey(v.legend,rect,dot,line,label,face,colors,night,white,body,muted,rule,badge) end
     if v.atlas or v.ops then return content.atlas(v,rect,dot,line,label,face,heading,colors,landBands,coastline,shore,landColor,night,rule,white,muted,pink,badge,paragraph,width,rail,listRow,signalColor,mint,gold,body,locator) end
     if v.naming then return personnel.crewName.draw(v.naming,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac) end
+    if v.business then return components.fronts.draw(v.business,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac,rail,listRow,width,v.tabs) end
     if v.team then return content.crewPanel(v.team,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac,rail,listRow,width,v.tabs,locator,components.funds) end
     if v.inbox then
         local function drawContact()

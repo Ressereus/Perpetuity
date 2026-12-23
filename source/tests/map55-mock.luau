@@ -2958,7 +2958,7 @@ local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
 local function tap(k) advance(1,k) advance(1) end
 tap("F3")
-for _,tab in ipairs({1,3,4,5,6,7}) do
+for _,tab in ipairs({1,3,4,5,6,8,7}) do
     assert(view.tab==tab and view.tabs)
     assert(not table.find(drawn,"Families"))
     tap("E")

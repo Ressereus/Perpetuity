@@ -27,6 +27,10 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
         elseif i==6 then
             box(-13,-11,26,23,3) rect(x-9,y-7,9,8,c,1)
             stroke(3,-6,9,-6) stroke(3,-1,9,-1) stroke(-9,6,9,6)
+        elseif i==8 then
+            rect(x-14,y-11,28,23,c,3)
+            rect(x-14,y-11,28,5,c,2)
+            for k=-1,1 do rect(x+k*7-2,y+1,4,10,bg,1) end
         else
             for k=-1,1 do
                 local a=k*6
@@ -36,7 +40,7 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
         end
     end
     local x=266
-    local widths={[1]=150,[3]=124,[4]=122,[5]=128,[6]=116,[7]=137}
+    local widths={[1]=150,[3]=124,[4]=122,[5]=128,[6]=116,[7]=137,[8]=112}
     local function center(index)
         local at=266
         for _,i in ipairs(order) do

@@ -6,6 +6,8 @@ local function campaign(C, cfg)
     S.memorial=E.memorial
     local bank=(if personnel then personnel.economy else require("./economy"))(C,cfg)
     S.bank=bank
+    local Fronts=if components then components.fronts else require("./fronts")
+    S.fronts=Fronts
     local city=(if content then content.chronicle else require("./chronicle"))(C,S)
     local jobs=(if content then content.contracts else require("./contracts"))(C,cfg,S)
     S.hunts=if content then content.hunts else require("./hunts")
@@ -422,6 +424,7 @@ local function campaign(C, cfg)
         end
         for i, site in ipairs(C.sites) do post(w,i,site.owner,true) end
         S.retireSites(w)
+        Fronts.ensure(w)
         return w
     end
 
@@ -486,6 +489,17 @@ local function campaign(C, cfg)
                 credits+=c.amount
             end
             if credits>w.pending then return false end
+        end
+        if w.fronts~=nil then
+            local f=w.fronts
+            if type(f)~="table" or type(f.owned)~="table" then return false end
+            for _,k in ipairs({"cash","clean","at","banked","fees","laundered","earned"}) do
+                local v=f[k]
+                if v~=nil and (type(v)~="number" or v~=v or v<0 or v%1~=0 or v>1e12) then return false end
+            end
+            for id,v in pairs(f.owned) do
+                if type(id)~="number" or id%1~=0 or id<1 or id>#Fronts.catalog or v~=true then return false end
+            end
         end
         return true
     end
@@ -1929,6 +1943,7 @@ local function campaign(C, cfg)
             end
         end
         if receipts then w.pending+=crew.settle(w,receipts) end
+        Fronts.accrue(w,C,cfg)
         local now=w.lastCalendar or w.world
         if w.payAt and now>=w.payAt and w.pending==0 then w.payAt=nextPay(now) end
         if w.event then
@@ -1999,4 +2014,3 @@ local function campaign(C, cfg)
     return S
 end
 return campaign
-
