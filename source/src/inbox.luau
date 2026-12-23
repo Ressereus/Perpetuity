@@ -103,7 +103,7 @@ return function(v,portrait,rect,dot,line,label,paragraph,face,width,rail,listRow
             if j.memory then paragraph(j.memory,50,716,404,body,face(18),21,3) end
             if j.tier then
                 label("Target intel",535,655,137,gold,face(20,true))
-                label((j.tier+1).."x health, improved aim, protection and stamina",677,655,699,body,face(20))
+                label(({"Light","Medium","Heavy"})[j.tier].." vest, improved aim and stamina",677,655,699,body,face(20))
             end
             label(if v.primary then "Available" else "Earned",526,725,124,muted,em)
             label(j.total,655,718,221,mint,face(32,true))

@@ -15,8 +15,8 @@ local function name(S,p)
 end
 local perks={
     Bold="Maximum accuracy",
-    Cautious="Takes half damage",
-    Loyal="Starts at 3x health, up to 4x at full Trust",
+    Cautious="Wears a heavier vest",
+    Loyal="Heavy vest, extra plates at full Trust",
     Hotheaded="Deals double damage",
     Resourceful="Unlimited ammo, no reloads",
 }
@@ -382,7 +382,7 @@ function Team.view(v,t,w,S,C,journal)
         a.trait,a.income,a.defense=M.role(p)
         a.defense+=M.personal(w,p,true)
         a.trust=p.trust a.perk=perks[p.trait] a.managing=i>0 and not t.posting
-        a.health=M.guardHealth(p)
+        a.armor=M.guardArmor(p)
         a.cycles=math.ceil((4-(p.trustProgress or 0))/(if i>0 and i==w.hq then 2 else 1))
         a.owner=if t.tab==1 and not t.posting then p.originCrew else C.player
         a.source=if a.owner=="Civilian" then "Local" else C.groups[a.owner].label

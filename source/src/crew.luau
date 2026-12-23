@@ -1,4 +1,5 @@
 -- One record per hire. Reserves live in w.crew, managers occupy the actual head post.
+local Armor=Armor or require("./armor")
 return function(C,S)
     local M={limit=12}
     -- Payroll is for named hires only. A posted recruit still earns a wage.
@@ -264,10 +265,12 @@ return function(C,S)
         end
     end
 
-    -- Shared by the Crew preview and the one-time bodyguard spawn.
-    function M.guardHealth(p)
-        local base=if p.trait=="Loyal" then 3 else 2
-        return base+(math.clamp(p.trust or 1,1,5)-1)*.25
+    -- Shared by the Crew preview and the one-time bodyguard spawn. Returns
+    -- the armour points granted, not a health multiplier.
+    function M.guardArmor(p)
+        local kit=Armor.GUARD
+        local base=kit[p.trait] or kit.base
+        return base+(math.clamp(p.trust or 1,1,5)-1)*kit.trust
     end
     function M.guardAim(p)
         return if p.trait=="Bold" then 100 else 60+7*(math.clamp(p.trust or 1,1,5)-1)

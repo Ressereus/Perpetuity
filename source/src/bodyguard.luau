@@ -1,4 +1,5 @@
 -- One reserve travels with the current protagonist. All handles are session-local.
+local Armor=Armor or require("./armor")
 return function(C,S,w,rt,call,exists,dead,pos,NPC,people,notify,log,closest,Ambient)
     local g={}
     local who,me,dir,model,backup,reply,created,delay,rejoin
@@ -47,17 +48,10 @@ return function(C,S,w,rt,call,exists,dead,pos,NPC,people,notify,log,closest,Ambi
         if preset and NPC.give_loadout then pcall(NPC.give_loadout,h,preset) end
         ped("SET_PED_COMBAT_ABILITY","h,i32->",h,2)
         ped("SET_PED_ACCURACY","h,i32->",h,S.crew.guardAim(who))
-        local max=ped("GET_PED_MAX_HEALTH","h->i32",h)
-        if max and max>0 and call("ENTITY::GET_ENTITY_HEALTH","h->i32",h)==max then
-            local goal=math.round(max*S.crew.guardHealth(who))
-            ped("SET_PED_MAX_HEALTH","h,i32->",h,goal)
-            local hp=ped("GET_PED_MAX_HEALTH","h->i32",h)
-            if hp and hp>max and hp<=goal then setHP(h,hp) end
-        end
-        if t=="Cautious" then
-            ped("_SET_TOTAL_PED_DAMAGE_MODIFIER","h,f32->",h,.5)
-        elseif t=="Hotheaded" then
-            -- Outgoing is per damage type. The total modifier above is incoming.
+        -- Loyal, Cautious and Trust buy finite armour plates, not extra health.
+        Armor.apply(call,h,S.crew.guardArmor(who))
+        if t=="Hotheaded" then
+            -- Outgoing is per damage type. No incoming damage modifier is used.
             for i=0,18 do ped("_SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE","h,i32,f32->",h,i,2) end
         elseif t=="Resourceful" then
             call("WEAPON::_SET_PED_INFINITE_AMMO_ALL","h,b->",h,true)

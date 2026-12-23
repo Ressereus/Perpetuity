@@ -3036,7 +3036,18 @@ fake.native.call=function(name,sig,...)
     elseif name=="PED::GET_PED_MAX_HEALTH" then return entities[a].cap or 100
     elseif name=="PED::SET_PED_MAX_HEALTH" then entities[a].cap=b return
     elseif name=="ENTITY::GET_ENTITY_HEALTH" then return entities[a].hp or 100
-    elseif name=="ENTITY::SET_ENTITY_HEALTH" then entities[a].hp=b return end
+    elseif name=="ENTITY::SET_ENTITY_HEALTH" then entities[a].hp=b return
+    elseif name=="PED::_GET_PED_TOTAL_ARMOUR" then
+        local sum=0
+        for _,v in pairs(entities[a].armour or {}) do sum+=v end
+        return sum
+    elseif name=="PED::_GET_PED_MAX_ARMOUR_ON_BODY_PART" then return 25
+    elseif name=="PED::_GET_PED_ARMOUR_ON_BODY_PART" then return (entities[a].armour or {})[b] or 0
+    elseif name=="PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART" then
+        entities[a].armour=entities[a].armour or {}
+        entities[a].armour[c]=b
+        return
+    elseif name=="PED::_SET_TOTAL_PED_DAMAGE_MODIFIER" then entities[a].resist=b return end
     return native(name,sig,...)
 end
 local old=w.bases[3].head.uid
@@ -3243,7 +3254,13 @@ for id,e in pairs(entities) do
     if e.model:upper()==j.model:upper() then lead=id else table.insert(guards,id) end
 end
 assert(lead and #guards==2,"search party failed "..ids.." "..tostring(logs))
-assert(entities[lead].hp==200,"target wasn't hardened")
+local function armourTotal(row)
+    local sum=0
+    for _,v in pairs(row.armour or {}) do sum+=v end
+    return sum
+end
+assert((entities[lead].hp or 100)==100 and not entities[lead].cap and not entities[lead].resist,"target health was raised")
+assert(math.abs(armourTotal(entities[lead])-30)<.001,"target didn't receive the light vest")
 assert(not h.found and not next(tasks))
 local row=entities[lead]
 if not lethal then

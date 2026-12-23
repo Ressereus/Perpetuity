@@ -3000,6 +3000,19 @@ fake.native.call=function(name,sig,...)
     if name=="ENTITY::GET_ENTITY_HEALTH" then return actor.hp or 100 end
     if name=="PED::SET_PED_MAX_HEALTH" then actor.max=b boosts+=1 return end
     if name=="ENTITY::SET_ENTITY_HEALTH" then actor.hp=b return end
+    if name=="PED::_GET_PED_TOTAL_ARMOUR" then
+        local sum=0
+        for _,value in pairs(actor.armour or {}) do sum+=value end
+        return sum
+    end
+    if name=="PED::_GET_PED_MAX_ARMOUR_ON_BODY_PART" then return 25 end
+    if name=="PED::_GET_PED_ARMOUR_ON_BODY_PART" then return (actor.armour or {})[b] or 0 end
+    if name=="PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART" then
+        actor.armour=actor.armour or {}
+        actor.armour[c]=b
+        actor.armourWrites=(actor.armourWrites or 0)+1
+        return
+    end
     if name=="WEAPON::_GIVE_WEAPON_COLLECTION_TO_PED" then
         if (a~=member and a~=direct) or sig~="h,u32,u32->" or b~=npc.LOADOUTS.POLICE_OFFICER then changedGroup=true end
         actor.loadouts=(actor.loadouts or 0)+1 return
@@ -3018,6 +3031,11 @@ fake.native.call=function(name,sig,...)
     end
     if name:find("STAMINA") then changedGroup=true return end
     return native(name,sig,...)
+end
+local function armourTotal(actor)
+    local sum=0
+    for _,value in pairs(actor.armour or {}) do sum+=value end
+    return sum
 end
 local function hire()
     local q=S.identity(w,"Civilian")
@@ -3043,8 +3061,8 @@ tap("A")
 assert(view.team.at==2 and view.team.compare and view.primary=="Assign" and ids==initial)
 tap("DPAD_UP")
 assert(view.team.at==1 and view.team.guardChoice and view.primary=="Bring as bodyguard")
-assert(view.team.health==2.5 and view.team.aim==100 and not view.team.active and ids==initial)
-sees("Health") sees("Accuracy") sees("Maximum accuracy")
+assert(view.team.armor==65 and view.team.aim==100 and not view.team.active and ids==initial)
+sees("Armor") sees("65 points") sees("Accuracy") sees("Maximum accuracy")
 advance(1,"A")
 assert(S.guard.pending() and view.team.rows[1].note=="On the way" and view.primary=="Cancel call")
 advance(5)
@@ -3057,16 +3075,16 @@ assert(view.team.tab==2 and not view.team.posting and view.primary=="Dismiss bod
 assert(view.team.rows[1].tag=="BODYGUARD" and view.team.rows[1].note=="On duty")
 assert(not view.team.msg and not S.guard.pending())
 assert(view.team.rows[1].flow==-view.team.budget.wage)
-assert(ids==initial+1 and entities[h].team==777 and boosts==1)
+assert(ids==initial+1 and entities[h].team==777 and boosts==0)
 assert(math.abs(entities[h].z-player.z+.86)<.001,"spawn did not use the loaded floor")
-assert(view.team.health==2.5 and view.team.perk=="Maximum accuracy")
-assert(entities[h].max==250 and entities[h].hp==250 and not player.max and not player.hp)
+assert(view.team.armor==65 and view.team.perk=="Maximum accuracy")
+assert(not entities[h].max and not entities[h].hp and math.abs(armourTotal(entities[h])-65)<.001 and not player.max and not player.hp and not player.armour)
 assert(entities[h].accuracy==100 and entities[h].loadouts==1 and not player.accuracy)
 entities[h].hp=61
 tap("DPAD_DOWN") tap("ENTER") tap("UP")
 assert(view.team.guardChoice and not view.primary)
 tap("ENTER") advance(4)
-assert(S.guard.active()==first.uid and member==h and ids==initial+1 and boosts==1 and entities[h].hp==61)
+assert(S.guard.active()==first.uid and member==h and ids==initial+1 and boosts==0 and entities[h].hp==61 and math.abs(armourTotal(entities[h])-65)<.001)
 assert(blips[shieldID]==shield,"bodyguard marker replaced while on duty")
 assert(not S.crew.assign(w,first.uid,1) and not S.crew.release(w,first.uid))
 tap("B")
@@ -3081,7 +3099,7 @@ assert(not member and not entities[h] and not S.guard.active() and S.crew.find(w
 assert(not blips[shieldID] and not findMarker("Bodyguard - "),"dismissal left the marker behind")
 tap("F3")
 assert(S.crew.assign(w,second.uid,1) and not S.guard.request(second))
-print("PASS roster duty action, trust and trait health, one companion, reserve checks and safe dismissal")
+print("PASS roster duty action, trust and trait armour, one companion, reserve checks and safe dismissal")
 
 -- Cancel after VISE accepts the spawn but before the director finds the ped.
 assert(S.guard.request(first))
@@ -3169,7 +3187,7 @@ do
     advance(32)
     local escort=entities[actor]
     assert(not member and not S.guard.pending() and S.guard.active()==first.uid and asks<=3 and buddies==1)
-    assert(escort.team==777 and escort.hp==250 and escort.loadouts==1 and escort.accuracy==100)
+    assert(escort.team==777 and not escort.hp and math.abs(armourTotal(escort)-65)<.001 and escort.loadouts==1 and escort.accuracy==100)
     player.x+=14 advance(15)
     assert(math.abs(escort.x-player.x)<3 and asks<=3 and escort.loadouts==1,"direct follow failed")
     dismiss() direct=nil
@@ -3225,29 +3243,29 @@ end
 first.trait,first.trust="Resourceful",1
 h=callGuard()
 local a=entities[h]
-assert(a.hp==200 and a.ammo and a.clip and not player.ammo and not player.clip)
+assert(not a.hp and not a.max and boosts==0 and math.abs(armourTotal(a)-45)<.001 and a.ammo and a.clip and not player.ammo and not player.clip)
 a.hp=45 advance(10) assert(a.hp==45 and a.loadouts==1)
 assert(S.guard.request(first))
 first.trait,first.trust="Hotheaded",5
 h=callGuard()
 a=entities[h]
-assert(a.hp==300 and not a.damage and not a.ammo and not player.outgoing)
+assert(not a.hp and not a.max and boosts==0 and math.abs(armourTotal(a)-85)<.001 and not a.damage and not a.ammo and not player.outgoing)
 for i=0,18 do assert(a.outgoing[i]==2) end
 a.hp=1 advance(10) assert(a.calls==19 and a.hp==1)
 assert(S.guard.request(first))
 first.trait,first.trust="Cautious",2
 h=callGuard()
-assert(entities[h].damage==.5 and entities[h].hp==225 and not entities[h].outgoing and not player.damage)
+assert(not entities[h].damage and not entities[h].hp and not entities[h].max and boosts==0 and math.abs(armourTotal(entities[h])-75)<.001 and not entities[h].outgoing and not player.damage)
 assert(S.guard.request(first))
 first.trait,first.trust="Loyal",1
 h=callGuard()
-assert(not entities[h].damage and entities[h].hp==300)
+assert(not entities[h].damage and not entities[h].hp and not entities[h].max and boosts==0 and math.abs(armourTotal(entities[h])-75)<.001)
 assert(S.guard.request(first))
 first.trust=5
 h=callGuard()
-assert(entities[h].hp==400 and entities[h].max==400 and not changedGroup)
+assert(not entities[h].hp and not entities[h].max and boosts==0 and math.abs(armourTotal(entities[h])-115)<.001 and not changedGroup)
 assert(S.guard.request(first))
-print("PASS all five flat perks, normal and Loyal health ranges, no restacking and no player buffs")
+print("PASS all five flat perks, standard, Cautious and Loyal armour ranges, no health boosts, no restacking and no player buffs")
 
 do
     local prior,serial=fake.native.call,ids

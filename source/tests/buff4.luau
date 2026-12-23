@@ -13,16 +13,21 @@ function journal:detail(uid,write)
     return notes[uid]
 end
 local function spawn(id,owner)
-    local row={hp=100,max=100,kits=0,writes=0}
+    local row={hp=100,max=100,kits=0,writes=0,boosts=0,armour={}}
     rows[id]=row
     return {h=id,role="head",owner=owner},row
+end
+local function armourTotal(row)
+    local sum=0
+    for _,value in pairs(row.armour or {}) do sum+=value end
+    return sum
 end
 local npc={LOADOUTS={POLICE_OFFICER=123}}
 function npc.give_loadout(h,key)
     assert(key==123)
     rows[h].kits+=1
 end
-local function native(k,_,h,a)
+local function native(k,_,h,a,b)
     local row=rows[h]
     if k=="PED::IS_PED_HUMAN" then return not row.animal end
     if k=="PED::IS_PED_A_PLAYER" then return if row.unknown then nil else h==rt.me or row.otherPlayer==true end
@@ -32,10 +37,14 @@ local function native(k,_,h,a)
     if k=="PED::GET_PED_ACCURACY" then return row.aim end
     if k=="PED::SET_PED_ACCURACY" then row.aim=a end
     if k=="PED::SET_PED_COMBAT_ABILITY" then row.ability=a end
-    if k=="PED::SET_PED_MAX_HEALTH" then row.max=a end
+    if k=="PED::SET_PED_MAX_HEALTH" then row.max=a row.boosts+=1 end
     if k=="ENTITY::SET_ENTITY_HEALTH" then row.hp=a row.writes+=1 end
     if k=="PED::_SET_TOTAL_PED_DAMAGE_MODIFIER" then row.resist=a end
     if k=="PED::_SET_STAMINA_DEPLETION_MULTIPLIER" then row.stamina=a end
+    if k=="PED::_GET_PED_TOTAL_ARMOUR" then return armourTotal(row) end
+    if k=="PED::_GET_PED_MAX_ARMOUR_ON_BODY_PART" then return 25 end
+    if k=="PED::_GET_PED_ARMOUR_ON_BODY_PART" then return row.armour[a] or 0 end
+    if k=="PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART" then row.armour[b]=a return end
     assert(k~="PED::SET_PED_RELATIONSHIP_GROUP_HASH")
 end
 local function none() return false end
@@ -51,7 +60,7 @@ end
 local a,row=spawn("officer","S4S")
 local function site() P.site(scene,a,false,false) end
 local function untouched(q)
-    assert(not q.ability and not q.stamina and not q.resist and q.kits==0 and q.writes==0 and q.max==100)
+    assert(not q.ability and not q.stamina and not q.resist and q.kits==0 and q.writes==0 and q.boosts==0 and q.max==100 and armourTotal(q)==0)
 end
 -- Same handle and person throughout the offer and acceptance. Seeing the
 -- officer in the open world or previewing bonuses must not spend the pass.
@@ -65,8 +74,8 @@ end
 w.job=job("Boss")
 assert(S.accept(w))
 site()
-assert(row.hp==400 and row.max==400 and row.ability==2 and row.aim>=70 and row.kits==1 and row.writes==1)
-assert(math.abs(row.stamina-.7)<.001 and math.abs(row.resist-.83)<.001)
+assert(row.hp==100 and row.max==100 and row.boosts==0 and row.writes==0 and row.ability==2 and row.aim>=70 and row.kits==1)
+assert(math.abs(row.stamina-.7)<.001 and not row.resist and math.abs(armourTotal(row)-85)<.001)
 assert(not head.tier and not head.nickname and not S.rivalRead(uid) and head.name==name and head.uid==uid)
 assert(w.rng==seed and a.identity==head)
 row.hp=17
@@ -74,7 +83,7 @@ site()
 -- Another observer for the same handle must not refresh anything.
 a={h=a.h,owner="S4S",role="head"}
 site()
-assert(row.hp==17 and row.writes==1 and row.kits==1)
+assert(row.hp==17 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-85)<.001 and row.kits==1)
 -- Matching owner alone, matching site alone and a stale UID all fail.
 for _,key in ipairs({"owner","site","uid"}) do
     a,row=spawn(key,"S4S")
@@ -99,28 +108,28 @@ end
 head.tier=1
 a,row=spawn("promoted","S4S")
 site()
-assert(row.hp==400 and row.writes==1 and head.tier==1)
+assert(row.hp==100 and row.max==100 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-85)<.001 and head.tier==1)
 head.tier=3
 w.job=job("Enforcer")
 assert(S.targetTier(w.job,head)==3 and S.accept(w))
 a,row=spawn("public","S4S")
 local street={person=uid,site=i,owner="S4S"}
 P.street(street,a,true)
-assert(row.hp==400 and row.kits==1 and head.tier==3)
+assert(row.hp==100 and row.max==100 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-85)<.001 and row.kits==1 and head.tier==3)
 P.street(street,a,true)
-assert(row.writes==1 and row.kits==1)
+assert(row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-85)<.001 and row.kits==1)
 w.job=job("Boss")
 head.tier=1
 a,row=spawn("already rival","S4S")
 site()
-assert(row.hp==200 and S.accept(w))
+assert(row.hp==100 and row.max==100 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-30)<.001 and S.accept(w))
 site()
-assert(row.hp==200 and row.kits==1 and row.writes==1)
+assert(row.hp==100 and row.max==100 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-30)<.001 and row.kits==1)
 head.tier=nil
 a,row=spawn("public target","S4S")
 P.street(street,a,true)
-assert(row.hp==400 and row.kits==1 and not head.tier)
-print("PASS contract offers and acceptance, existing and public targets, tier floor, player and injury exclusions, no stacking")
+assert(row.hp==100 and row.max==100 and row.writes==0 and row.boosts==0 and math.abs(armourTotal(row)-85)<.001 and row.kits==1 and not head.tier)
+print("PASS contract offers and acceptance, existing and public targets, tiered vests without health boosts, player and injury exclusions, no stacking")
 
 -- A revealed raid names its site and points to the right menu on either input.
 w.job=nil

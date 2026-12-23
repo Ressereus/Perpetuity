@@ -217,9 +217,9 @@ return function(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         ruleAt(y+49)
         field(y+62,"Guard perk",a.perk,white,true)
         if a.guardChoice then
-            field(y+101,"Health",a.health.."x normal",mint,true)
+            field(y+101,"Armor",a.armor.." points",mint,true)
             field(y+139,"Accuracy",(a.aim or 60).." / 100",pink,true)
-            paragraph("Each Trust level adds 25% base health on the next call.",724,y+199,664,muted,sm,26,2)
+            paragraph("Each Trust level adds 10 armor points on the next call.",724,y+199,664,muted,sm,26,2)
         elseif a.budget then
             local b=a.budget
             local value=(if a.managing then a.income else 0)-b.wage

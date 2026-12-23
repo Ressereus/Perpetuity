@@ -12,7 +12,7 @@ local catalog=require("../src/catalog")
 local C={player="Gang",groups={Gang={models={hash}}},isWoman=catalog.isWoman,womanModel=catalog.womanModel}
 local w={t=0,jobs=0}
 local rt={me=me,x=30,y=50,z=1}
-local S={crew={find=function() return recruit,0 end,guardAim=function() return 51 end,guardHealth=function() return 1 end}}
+local S={crew={find=function() return recruit,0 end,guardAim=function() return 51 end,guardArmor=function() return 45 end}}
 local function ignore() end
 local actor,queued,serial,member=nil,nil,0,nil
 local seated,aboard,mounting,blocked,injured,dead,invalid=false,nil,false,false,false,false,false
