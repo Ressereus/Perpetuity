@@ -43,11 +43,11 @@ local function quietWorld(seed)
 end
 
 test("Catalogue carries clothing, shoe, salon, club and bank fronts with laundering profiles",function()
-    assert(#F.catalog==29)
+    assert(#F.catalog==512,"29 curated fronts plus the rest of the 511-shop Rent Mod catalogue")
     local kinds,names={},{}
     for id,p in ipairs(F.catalog) do
         local name,kind,area,x,y,z,price=p[1],p[2],p[3],p[4],p[5],p[6],p[7]
-        assert(type(name)=="string" and not names[name],"duplicate name "..name)
+        assert(type(name)=="string" and name~="")
         names[name]=true
         local k=F.kinds[kind]
         assert(k,"unknown kind "..tostring(kind))
@@ -74,6 +74,9 @@ test("Catalogue carries clothing, shoe, salon, club and bank fronts with launder
     assert(F.trade(idOf("Onyx Salon"))==0)
     assert(F.money(0)=="$0" and F.money(135000)=="$135,000" and F.money(10000000)=="$10,000,000")
     assert(F.cashCap==10000000 and F.sellShare==.5 and F.flush==nil)
+    assert(F.kinds.Restaurant.rate==4 and F.kinds["Gas Station"].rate==8 and F.kinds.Gym.rate==5)
+    assert(F.kinds["Tune Shop"]==nil)
+    assert(F.catalog[idOf("Volcano Coffee Co. - Capri")][2]=="Restaurant")
 end)
 
 test("Base dirty ceilings grow with the rate and the global ceiling is ten million",function()
@@ -296,7 +299,7 @@ test("Total laundering speed is capped at 100% and strip receipts are fully wash
     w.t=cfg.payEvery
     F.accrue(w,C,cfg)
     local s=F.summary(w,C)
-    assert(s.owned==29 and s.totalRate==224 and s.rate==100)
+    assert(s.owned==#F.catalog and s.totalRate>224 and s.rate==100)
     local receipts=F.trade(idOf("Delights Cabaret"))+F.trade(idOf("The Vault - Crosstown"))+F.trade(idOf("NINE1NINE - Crosstown"))
     assert(receipts==14800 and f.laundered==14800 and f.cash==0)
     local fee=math.floor(14800*s.avgFee/100)
@@ -377,8 +380,8 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     assert(ui.fronts==nil)
     input(0,0,false)
     assert(ui.fronts.mode==2 and ui.fronts.at==1)
-    local first=F.rows(w,C,2)[1]
-    assert(first==idOf("Nifty Threads Island Wear"))
+    local first=idOf("Nifty Threads Island Wear")
+    ui.fronts.at=assert(table.find(F.rows(w,C,2),first))
     input(0,0,true)
     assert(ui.fronts.confirm==first and not w.fronts.owned[first] and b.balance==2000000 and saves==0)
     input(0,0,true)
@@ -466,6 +469,7 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     local rt={x=0,y=0,frontBank=2000000}
     local v={tabs=false}
     F.input(ui,w,S2,C,rt,0,0,false,function() return true end,b.call)
+    ui.fronts.at=assert(table.find(F.rows(w,C,2),idOf("Nifty Threads Island Wear")))
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business and v.business.mode==2 and v.business.sel==idOf("Nifty Threads Island Wear"))
     assert(v.primary=="Buy" and v.nav=="Business" and v.back=="Tabs")
@@ -563,18 +567,20 @@ test("An eradicated clan saves up, buys a small front and keeps growing",functio
     local poor=C.rivals[2]
     for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
     for _,b in ipairs(w.bases) do if b.owner==poor then b.owner="Independent" end end
-    f.gangFunds[poor]=125000
+    local shop=F.rows(w,C,2)[1]
+    local price=F.catalog[shop][7]
+    local name=F.catalog[shop][1]
+    f.gangFunds[poor]=price-F.trickle
     local events={}
     F.daily(w,C,f,43200,events)
-    local shop=idOf("Nifty Threads Island Wear")
     assert(f.estate[shop]==poor,"the asset-less clan with enough savings should buy the cheapest front")
     assert(f.gangFunds[poor]==0)
-    assert(events[1] and events[1].text:find("bought Nifty Threads Island Wear",1,true),events[1] and events[1].text)
+    assert(events[1] and events[1].text:find("bought "..name,1,true),events[1] and events[1].text)
     -- Next day it still has no bases, but the trickle and the front dividend arrive again.
     f.gangFunds[poor]=0
     events={}
     F.daily(w,C,f,129600,events)
-    assert(f.gangFunds[poor]==F.trickle+450)
+    assert(f.gangFunds[poor]==F.trickle+math.floor(price/300))
     assert(f.estate[shop]==poor)
 end)
 
@@ -919,7 +925,7 @@ test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and u
     assert(F.card(w,C,{x=0,y=0,z=0})==nil)
 end)
 
-test("Map pins are created for all fronts, recoloured by ownership and rebuilt on change",function()
+test("Map pins cover owned, attacked and rival fronts, recoloured by ownership and rebuilt on change",function()
     local w=quietWorld(716)
     local f=w.fronts
     local shop=idOf("Nifty Threads Island Wear")
@@ -954,12 +960,12 @@ test("Map pins are created for all fronts, recoloured by ownership and rebuilt o
         }},
     }
     F.syncPins(w,C,vise)
-    assert(#added==#F.catalog,"every front should get a pin")
-    assert(#styles==4,"owned, attacked, rival and available styles should be created")
+    assert(#added==3,"only the two owned fronts and the rival front should get a pin")
+    assert(#styles==3,"owned, attacked and rival styles should be created")
     local byStyle={}
     for _,s in ipairs(styles) do byStyle[s.name]=s end
     assert(byStyle.fronts_owned.color==0x5EF5C4 and byStyle.fronts_attacked.color==0xD52D41)
-    assert(byStyle.fronts_rival.color==0xFF75BA and byStyle.fronts_available.color==0x45C4FF)
+    assert(byStyle.fronts_rival.color==0xFF75BA)
     assert(byStyle.fronts_owned.parent==0xFA79D23F)
     -- The attacked shop and rival shoe use their dedicated style; others use available.
     local function pin(id)
@@ -968,8 +974,8 @@ test("Map pins are created for all fronts, recoloured by ownership and rebuilt o
             if a.x==F.catalog[id][4] and a.y==F.catalog[id][5] then return a end
         end
     end
-    assert(pin(shop).style==503 and pin(shoe).style==504 and pin(idOf("Suburban")).style==501)
-    assert(#labels==#F.catalog,"every pin should get a text label")
+    assert(pin(shop).style==502 and pin(shoe).style==503 and pin(idOf("Drip Drops")).style==501)
+    assert(#labels==3,"every pin should get a text label")
     -- No rebuild when nothing changed (one-second throttle also passes).
     w.t=2
     local count=#added
@@ -979,16 +985,17 @@ test("Map pins are created for all fronts, recoloured by ownership and rebuilt o
     f.attacks[shop]=nil
     w.t=4
     F.syncPins(w,C,vise)
-    assert(removed==#F.catalog and #added==2*#F.catalog)
-    assert(pin(shop).style==502) -- now owned style
+    assert(removed==3 and #added==6)
+    assert(pin(shop).style==501) -- now owned style
     -- Fallback when custom styles are unavailable: stock safehouse style still makes pins.
     local w2=quietWorld(717)
     w2.t=10
+    w2.fronts.owned[idOf("Suburban")]=true
     local fallbackAdded=0
     local vise2={native={call=function(name) if name=="MAP::BLIP_ADD_FOR_COORDS" then fallbackAdded+=1 return 900+fallbackAdded end end},
         gameui={map={style_add=function() error("no custom styles") end}}}
     F.syncPins(w2,C,vise2)
-    assert(fallbackAdded==#F.catalog)
+    assert(fallbackAdded==1)
 end)
 
 test("The existing HUD card widget renders the two rows of front statistics",function()

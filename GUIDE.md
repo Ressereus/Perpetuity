@@ -57,9 +57,9 @@ If there are not enough recruits in reserve, the message says how many are requi
 
 ## Buy businesses and launder cash
 
-The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists the 29 businesses for sale, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
+The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists all **512 businesses for sale**, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
 
-Businesses are real Leonida locations: clothing stores, shoe stores, hair salons, tattoo parlors, pawn shops, jewelry stores, car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. In **Portfolio**, press **Enter** on an owned front to open its action menu. Selling always pays half the purchase price directly into your bank, even while the front is under attack. Purchases and paid actions pause when the campaign cannot be saved.
+The catalogue contains every real shop from the Rent Mod v1.0 list: **511 Leonida businesses** (restaurants, bars, convenience stores, gas stations, gun stores, mod shops, gyms, car rentals and all the style, care and nightlife shops) plus the private **Gibson Brothers Bank**, for **512 fronts** in total. The original 29 curated fronts keep their individual profiles. The other shop kinds launder too, with rates from 3% to 10% per cycle and fees from 15% to 22%. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. In **Portfolio**, press **Enter** on an owned front to open its action menu. Selling always pays half the purchase price directly into your bank, even while the front is under attack. Purchases and paid actions pause when the campaign cannot be saved.
 
 **Base income is dirty.** An owned illicit site no longer pays clean money into BuckMe. At each pay cycle its income after crew wages and signing fees goes into that base's own dirty reservoir instead:
 
@@ -90,16 +90,15 @@ The clean net from washing is held as **Clean due at noon**. Every game day at *
 
 ## Fronts on the map
 
-All 29 fronts have their own pins on the pause map and radar. The colour follows the situation:
+Owned, attacked and rival-owned fronts have their own pins on the pause map and radar. Unowned shops are not pinned, to avoid covering Leonida with hundreds of icons; they remain listed in Market and still show their HUD card when you stand near them. The pin colour follows the situation:
 
 | Pin colour | Meaning |
 |---|---|
 | Mint | Owned by you |
 | Red | Owned by you and currently **ATTACKED** |
 | Pink | Owned by a rival gang |
-| Blue | Still for sale |
 
-The pin label gives the business name and its status, such as `Suburban - Yours`, `Delights Cabaret - ATTACKED`, `Callus - Decor District - M7` or `Drip Drops - For sale`. Pins are rebuilt automatically when ownership or an attack changes.
+The pin label gives the business name and its status, such as `Suburban - Yours`, `Delights Cabaret - ATTACKED` or `Callus - Decor District - M7`. Pins are rebuilt automatically when ownership or an attack changes.
 
 When you come within about **28 metres** of a front, a HUD card appears in the lower-right corner. It shows the business name, owner or attacker, and two rows of statistics:
 
@@ -114,7 +113,7 @@ While the game's native **Focus** prompts are shown on the right, the lower-righ
 
 ## Rival clans and attacks
 
-Rival gangs also buy fronts from the same 29-business pool. Each clan receives a slow daily investment trickle, even when it owns no bases or fronts, plus a small daily dividend from its fronts. At most one gang purchase happens per day. A clan reduced to zero bases can save up, buy a small front and rebuild. In **Market**, a rival-owned front is labelled **Rival-owned** and cannot be bought normally.
+Rival gangs also buy fronts from the same 512-business pool. Each clan receives a slow daily investment trickle, even when it owns no bases or fronts, plus a small daily dividend from its fronts. At most one gang purchase happens per day. A clan reduced to zero bases can save up, buy a small front and rebuild. In **Market**, a rival-owned front is labelled **Rival-owned** and cannot be bought normally.
 
 **One rival action per game day at noon.** The roll is usually quiet. It can attack one of your fronts, or one gang can attack another gang's front. AI attacks never erase another clan's last base or front: only you can eliminate a clan.
 

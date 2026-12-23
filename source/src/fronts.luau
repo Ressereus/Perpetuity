@@ -40,6 +40,42 @@ local KINDS={
     Jewelry={label="Jewelry store",rate=8,fee=16},
     CarWash={label="Car wash",rate=10,fee=15},
     Club={label="Strip club",rate=20,fee=16,trade=150},
+    ["Bar"]={label="Bar",rate=6,fee=18},
+    ["Barbershop"]={label="Barbershop",rate=4,fee=22},
+    ["Car Rental"]={label="Car rental",rate=7,fee=17},
+    ["Car Wash"]={label="Car wash",rate=10,fee=15},
+    ["Clothes Store"]={label="Clothing store",rate=5,fee=18},
+    ["Convenience Store"]={label="Convenience store",rate=4,fee=20},
+    ["Dessert Shop"]={label="Dessert shop",rate=3,fee=22},
+    ["Dirt Bike Mod Shop"]={label="Dirt bike mod shop",rate=10,fee=15},
+    ["Electronics Store"]={label="Electronics store",rate=6,fee=18},
+    ["Formal Clothes Store"]={label="Formal wear",rate=5,fee=17},
+    ["Gas Station"]={label="Gas station",rate=8,fee=16},
+    ["Gun Range"]={label="Gun range",rate=8,fee=16},
+    ["Gun Store"]={label="Gun store",rate=8,fee=16},
+    ["Gym"]={label="Gym",rate=5,fee=19},
+    ["Hot Rod Mod Shop"]={label="Hot rod mod shop",rate=10,fee=15},
+    ["Jewelry Store"]={label="Jewelry store",rate=8,fee=16},
+    ["Liquor Store"]={label="Liquor store",rate=5,fee=19},
+    ["Lowrider Mod Shop"]={label="Lowrider mod shop",rate=10,fee=15},
+    ["Luxury Mod Shop"]={label="Luxury mod shop",rate=10,fee=15},
+    ["Mini Golf"]={label="Mini golf",rate=6,fee=18},
+    ["Muscle Mod Shop"]={label="Muscle car mod shop",rate=10,fee=15},
+    ["Off-Road Mod Shop"]={label="Off-road mod shop",rate=10,fee=15},
+    ["Pawn Shop"]={label="Pawn shop",rate=7,fee=18},
+    ["Pay 'n' Spray"]={label="Pay 'n' Spray",rate=9,fee=15},
+    ["Payday Loans Store"]={label="Payday loans store",rate=8,fee=17},
+    ["Restaurant"]={label="Restaurant",rate=4,fee=20},
+    ["Shoe Store"]={label="Shoe store",rate=4,fee=19},
+    ["Souvenir Clothes Store"]={label="Souvenir clothing store",rate=4,fee=20},
+    ["Sports Bike Mod Shop"]={label="Sports bike mod shop",rate=10,fee=15},
+    ["Sports Clothes Store"]={label="Sportswear store",rate=5,fee=18},
+    ["Takeout"]={label="Takeout",rate=3,fee=22},
+    ["Tattoo Parlor"]={label="Tattoo parlor",rate=4,fee=20},
+    ["Thrift Clothes Store"]={label="Thrift store",rate=3,fee=20},
+    ["Tuner Mod Shop"]={label="Tuner mod shop",rate=10,fee=15},
+    ["Vintage Mod Shop"]={label="Vintage mod shop",rate=10,fee=15},
+    ["Vinyl Mod Shop"]={label="Vinyl mod shop",rate=10,fee=15},
 }
 -- {name, kind, area, x, y, z, price}. IDs are the row numbers and must stay
 -- stable once saved. Gibson Brothers Bank is the late-game private bank.
@@ -74,6 +110,10 @@ local PROPS={
     {"The Vault - Crosstown","Club","Crosstown",-785.2,487.6,3.4,840000},
     {"NINE1NINE - Crosstown","Club","Crosstown",-671.1,472.6,4.5,840000},
 }
+-- The rest of Leonida's real shops are appended after the 29 curated fronts
+-- so existing campaign IDs never move.
+local Extra=FrontsData or require("./frontscatalog")
+for _,row in ipairs(Extra) do table.insert(PROPS,row) end
 F.catalog=PROPS
 F.kinds=KINDS
 local function nextNoon(now)
@@ -636,14 +676,16 @@ function F.syncPins(w,C,vise)
         if f.attacks[id] and f.owned[id] then key,label="attacked",p[1].." - ATTACKED"
         elseif f.owned[id] then key,label="owned",p[1].." - Yours"
         elseif f.estate[id] then key,label="rival",p[1].." - "..(C.groups[f.estate[id]] and C.groups[f.estate[id]].label or f.estate[id])
-        else key,label="available",p[1].." - For sale" end
-        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
-        if ok and type(blip)=="number" and blip>0 then
-            if gm and type(gm.text_key)=="function" then
-                local okh,h=pcall(gm.text_key,label)
-                if okh and h then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,h) end
+        end
+        if key then
+            local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
+            if ok and type(blip)=="number" and blip>0 then
+                if gm and type(gm.text_key)=="function" then
+                    local okh,h=pcall(gm.text_key,label)
+                    if okh and h then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,h) end
+                end
+                table.insert(pins.ids,blip)
             end
-            table.insert(pins.ids,blip)
         end
     end
     if #pins.ids==0 then pins.sig=nil end
