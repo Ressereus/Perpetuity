@@ -1198,6 +1198,54 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         paragraph(hint,724,688,665,lilac,sm,26,3)
     end
 end
+-- Options rows live here with the other menu code to keep the main runtime
+-- under VISE's per-module size limit. The runtime keeps selection and actions.
+function F.options(ui,o,cfg,seen,total)
+    return {
+        {"Operation icons",if o.sites then "All locations" else "Tracked only","Tracked sites and disputes always stay on the game map."},
+        {"Floating names",({"Off","During Focus","Constant"})[o.names],"Hold binoculars steady to record a person in People. Their name stays visible within your normal range. Off hides labels and stops new sightings."},
+        {"Show names for",({"Everyone nearby","Gang members","Nearby leaders","Contract targets"})[o.who],"Choose whose names you see. Gang members includes your crew. Everyone nearby also includes civilians and animals you interact with."},
+        {"Label opacity",o.opacity.."%","Adjust names, roles and disposition together. Lower values make the text more transparent."},
+        {"Name distance",o.nameRange.." m","Applies after lowering binoculars. Binocular range starts at 150 m and increases with zoom up to 300 m. Both require a clear view."},
+        {"Label size",o.nameSize.."%","Resize floating names and details, including through binoculars. The default is 90%. Choose 100% for the original size."},
+        {"Label height",if o.nameHeight==0 then "0" else string.format("%+d",o.nameHeight),"Raise or lower the whole label above each head. Positive values move it up. Zero restores the usual position."},
+        {"Brief alerts",if o.alerts then "On" else "Off","Show jobs, disputes and takeovers. At hostile sites, see the owner and remaining defenders."},
+        {"Last credit",if o.receipts then "On" else "Off","Show the latest confirmed BuckMe deposit in the corner of Contracts."},
+        if cfg.hunts then {"Search reminders",if o.searchTips==false then "Off" else "On","Show a reminder when you enter a contract area."} else {"Contract sites",if o.discovered then "Discovered only" else "All "..total,seen.." of "..total.." discovered. Visit a site in free roam and let its local gang appear. Existing offers and jobs stay open."},
+        {"Easy contract mode",if o.easy then "On" else "Off","Show the crosshair as soon as you accept a contract. It points to the search area from a distance and follows the target once they appear."},
+        {"Site diagnostics",if o.diagnostics then "On" else "Off","Show nearby ownership, GTA objectives, regrouping and guard counts in the lower right."},
+        {"Menu and event sounds",if o.sounds~=false then "On" else "Off","Play a short sound when you open the menu, receive a contract or hear major news."},
+        {"Map Key","Open","See which gang owns each crest and how to recognize raids, encounters and contract markers."},
+        {"Menu hotkey",o.menuKey,"Choose the key that opens and closes Perpetuity in this save slot. The controller shortcut stays the same."},
+        {"Restart mod",if ui.restartConfirm then "Confirm restart" else "Perpetuity",
+            ui.restartError or (if ui.restartConfirm then "Restart now? Your campaign will be saved. Nearby characters may return in new positions. Go back to cancel."
+                else "Save and restart Perpetuity without leaving GTA. Contracts, territory and earnings carry over. Nearby encounters can restart."),true},
+        {"Reset campaign",if ui.resetConfirm then "Confirm reset" else "Erase campaign",
+            ui.resetError or (if ui.resetConfirm then "Erase everything now? Territory, crew, fronts, cash, journal, reports and news for this save slot will be permanently deleted. This cannot be undone. Go back to cancel."
+                else "Erase this save slot's Perpetuity campaign and start a brand-new one. GTA saves, money already paid into your bank and other Story Mode slots are untouched."),true},
+    }
+end
+-- Permanently erase every Perpetuity key belonging to one Story Mode slot.
+function F.wipe(vise,prefix)
+    local storage=type(vise)=="table" and vise.storage
+    if type(prefix)~="string" or #prefix==0 or type(storage)~="table" or type(storage.keys)~="function" or type(storage.remove)~="function" then
+        return false,"Storage unavailable."
+    end
+    local ok,keys=pcall(storage.keys)
+    if not ok or type(keys)~="table" then return false,"Could not list campaign data." end
+    for _,key in ipairs(keys) do
+        if type(key)=="string" and key:sub(1,#prefix)==prefix then
+            local done,result=pcall(storage.remove,key)
+            if not done or result==false then return false,"Could not erase campaign data." end
+        end
+    end
+    local verified,left=pcall(storage.keys)
+    if not verified or type(left)~="table" then return false,"Could not verify the reset." end
+    for _,key in ipairs(left) do
+        if type(key)=="string" and key:sub(1,#prefix)==prefix then return false,"Campaign data is still present." end
+    end
+    return true
+end
 -- Menu notice ageing, shared with the main runtime to keep its source under
 -- VISE's per-module limit. Keeps the original staggering rules unchanged.
 function F.advanceNotices(rt,w,ui,Display,dt,vise,C)

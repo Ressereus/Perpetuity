@@ -2186,7 +2186,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     end
     -- Navigation follows the visible rows. Horizontal input only changes tabs on the tab bar.
     local function selectTab(delta)
-        ui.restartConfirm=nil ui.restartError=nil
+        ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil
         ui.raidOrder=nil ui.team=nil ui.naming=nil ui.atlas=nil ui.legend=nil ui.siteAction=nil ui.filterCursor=nil ui.setting=nil
         ui.inspect=nil ui.angle=.38
         ui.findCol=nil ui.pick=nil
@@ -2385,7 +2385,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if pressed("BACKSPACE","B") then
             padInput.gate()
             if ui.setting then ui.setting=nil
-            elseif ui.restartConfirm then ui.restartConfirm=nil
+            elseif ui.restartConfirm or ui.resetConfirm then ui.restartConfirm=nil ui.resetConfirm=nil
             elseif ui.returnStory then
                 ui.feed=table.find(rt.stories,ui.returnStory) or ui.feed
                 ui.returnStory=nil
@@ -2552,7 +2552,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         elseif ui.tab==8 then
             Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
         elseif ui.tab==7 then
-            if dy~=0 then ui.restartConfirm=nil ui.restartError=nil end
+            if dy~=0 then ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil end
             if ui.setting then
                 local temp=ui.setting
                 if enter then action(true)
@@ -2570,7 +2570,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     end
                 end
             elseif dy<0 and ui.option==1 then ui.tabs=true
-            elseif dy~=0 then ui.option=math.clamp(ui.option+dy,1,16)
+            elseif dy~=0 then ui.option=math.clamp(ui.option+dy,1,17)
             elseif ui.option==14 then
                 if enter then ui.legend=true padInput.gate() end
             elseif ui.option==16 then
@@ -2578,6 +2578,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     ui.restartError=nil
                     if ui.restartConfirm then ui.restartConfirm=nil ui.restart=true
                     else ui.restartConfirm=true end
+                end
+            elseif ui.option==17 then
+                if enter then
+                    ui.resetError=nil
+                    if ui.resetConfirm then ui.resetConfirm=nil ui.reset=true
+                    else ui.resetConfirm=true end
                 end
             elseif enter then action(true) end
         elseif ui.tab==5 then
@@ -2969,31 +2975,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             v.hotkeys,v.activeKey=padInput.hotkeys,padInput.keyName
             local seen=0
             for _,i in ipairs(operations) do if S.discovered(w,i) then seen+=1 end end
-            v.settings={
-                {"Operation icons",if o.sites then "All locations" else "Tracked only","Tracked sites and disputes always stay on the game map."},
-                {"Floating names",({"Off","During Focus","Constant"})[o.names],"Hold binoculars steady to record a person in People. Their name stays visible within your normal range. Off hides labels and stops new sightings."},
-                {"Show names for",({"Everyone nearby","Gang members","Nearby leaders","Contract targets"})[o.who],"Choose whose names you see. Gang members includes your crew. Everyone nearby also includes civilians and animals you interact with."},
-                {"Label opacity",o.opacity.."%","Adjust names, roles and disposition together. Lower values make the text more transparent."},
-                {"Name distance",o.nameRange.." m","Applies after lowering binoculars. Binocular range starts at 150 m and increases with zoom up to 300 m. Both require a clear view."},
-                {"Label size",o.nameSize.."%","Resize floating names and details, including through binoculars. The default is 90%. Choose 100% for the original size."},
-                {"Label height",if o.nameHeight==0 then "0" else string.format("%+d",o.nameHeight),"Raise or lower the whole label above each head. Positive values move it up. Zero restores the usual position."},
-                {"Brief alerts",if o.alerts then "On" else "Off","Show jobs, disputes and takeovers. At hostile sites, see the owner and remaining defenders."},
-                {"Last credit",if o.receipts then "On" else "Off","Show the latest confirmed BuckMe deposit in the corner of Contracts."},
-                if cfg.hunts then {"Search reminders",if o.searchTips==false then "Off" else "On","Show a reminder when you enter a contract area."} else {"Contract sites",if o.discovered then "Discovered only" else "All "..#operations,seen.." of "..#operations.." discovered. Visit a site in free roam and let its local gang appear. Existing offers and jobs stay open."},
-                {"Easy contract mode",if o.easy then "On" else "Off","Show the crosshair as soon as you accept a contract. It points to the search area from a distance and follows the target once they appear."},
-                {"Site diagnostics",if o.diagnostics then "On" else "Off","Show nearby ownership, GTA objectives, regrouping and guard counts in the lower right."},
-                {"Menu and event sounds",if o.sounds~=false then "On" else "Off","Play a short sound when you open the menu, receive a contract or hear major news."},
-                {"Map Key","Open","See which gang owns each crest and how to recognize raids, encounters and contract markers."},
-                {"Menu hotkey",o.menuKey,"Choose the key that opens and closes Perpetuity in this save slot. The controller shortcut stays the same."},
-                {"Restart mod",if ui.restartConfirm then "Confirm restart" else "Perpetuity",
-                    ui.restartError or (if ui.restartConfirm then "Restart now? Your campaign will be saved. Nearby characters may return in new positions. Go back to cancel."
-                        else "Save and restart Perpetuity without leaving GTA. Contracts, territory and earnings carry over. Nearby encounters can restart."),true},
-            }
+            v.settings=Fronts.options(ui,o,cfg,seen,#operations)
             v.selected=ui.option
             v.nav="Setting"
-            v.primary=if ui.option==#v.settings then (if ui.restartConfirm then "Confirm" else "Restart") elseif ui.option==14 then "Open" elseif ui.option>=2 and ui.option<=7 or ui.option==15 then "Choose" else "Toggle"
+            v.primary=if ui.option==#v.settings-1 then (if ui.restartConfirm then "Confirm" else "Restart") elseif ui.option==#v.settings then (if ui.resetConfirm then "Confirm" else "Reset") elseif ui.option==14 then "Open" elseif ui.option>=2 and ui.option<=7 or ui.option==15 then "Choose" else "Toggle"
             if ui.setting then v.nav="Value" v.primary="Apply" v.back="Cancel" end
-            if ui.restartConfirm then v.back="Cancel" end
+            if ui.restartConfirm or ui.resetConfirm then v.back="Cancel" end
         elseif v.tab==8 then
             Fronts.view(v,ui,w,S,C,rt,cfg)
             return v
@@ -3416,19 +3403,28 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     end
     -- Keep the slot binding and event subscriptions. Recreate the directors
     -- and discard their old references before reading the last committed state.
-    local function restart()
+    local function restart(reset)
         if not rt.blocked then
             if rt.awaiting then
-                ui.restartError="Waiting for a bank reply. Try again when the payment settles."
+                local message="Waiting for a bank reply. Try again when the payment settles."
+                if reset then ui.resetError=message else ui.restartError=message end
                 return false
             end
-            if not save() or journal.dirty or journal.reportsDirty or (w.news[1] and rt.newsWritten~=w.news[1]) then
+            if reset then
+                local ok,why=Fronts.wipe(vise,slot..".")
+                if not ok then
+                    ui.resetError=why or "Could not erase the campaign. Nothing was reset."
+                    return false
+                end
+                log(slot.." / campaign reset")
+                highWater=0
+            elseif not save() or journal.dirty or journal.reportsDirty or (w.news[1] and rt.newsWritten~=w.news[1]) then
                 ui.restartError="Could not finish saving. The mod is still running."
                 return false
             end
             stop()
         end
-        recovering=slot
+        recovering=if reset then nil else slot
         clearSession()
         ui.releasing=true
         return true
@@ -3486,9 +3482,10 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return
         end
         if w and rt.ready and (handleInput(dt) or (ui.open and ui.tab==5 and journal and journal.search and not journal.search.done)) then
-            if ui.restart then
-                ui.restart=nil
-                if restart() then return end
+            if ui.restart or ui.reset then
+                local reset=ui.reset==true
+                ui.restart=nil ui.reset=nil
+                if restart(reset) then return end
             end
             rt.view=buildView()
             if w.seq~=rt.savedSeq and not rt.noSave then save() end

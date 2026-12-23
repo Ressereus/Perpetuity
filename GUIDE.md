@@ -15,6 +15,8 @@ See INSTALL.txt for setup. The game keeps running with the menu open.
 
 In **Options → Menu hotkey**, press Enter, choose F3, F1, F2, Page Up or Page Down with Left and Right, then press Enter to apply. Backspace cancels the change. Each campaign slot remembers its own key. The controller shortcut always works.
 
+**Options → Reset campaign** starts a brand-new Perpetuity campaign in the current Story Mode save slot. Press Enter once to review the warning, then Enter again to confirm, or Backspace to cancel. Territory, crew, fronts, cash, journal, reports and news for this slot are permanently erased. GTA saves, money already paid into your bank and other Story Mode slots are left untouched. **Restart mod** above it only reloads Perpetuity and keeps the campaign.
+
 ## Read the map
 
 From the **Map** tab, press **Down** to select an owner. From the owner list, choose either route.

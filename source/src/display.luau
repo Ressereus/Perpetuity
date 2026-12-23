@@ -983,6 +983,9 @@ function Display.draw(ui,v,angle)
         local groups={[1]="Map and names",[8]="Alerts and contracts",[12]="System"}
         local switches=Display.switches or {}
         Display.switches=switches
+        -- Seventeen rows include the destructive campaign reset: tighten spacing to keep the footer clear.
+        local compact=#s>16
+        local step,head,rowHeight=(if compact then 34 else 36),(if compact then 28 else 30),(if compact then 33 else 35)
         local y=114
         for i,opt in ipairs(s) do
             if groups[i] then
@@ -992,9 +995,9 @@ function Display.draw(ui,v,angle)
                     label(v.slot,461,y+8,194,muted,face(19),1)
                     label("v0.5.12",662,y+8,98,muted,face(19),1)
                 end
-                y+=30
+                y+=head
             end
-            if i==k then listRow(i,k,y,738,35)
+            if i==k then listRow(i,k,y,738,rowHeight)
             elseif not groups[i] and i~=k+1 then line(58,y-2,760,y-2,rule) end
             label(opt[1],58,y+5,363,if i==#s then red else white,face(24,i==k))
             local value=opt[2]
@@ -1013,7 +1016,7 @@ function Display.draw(ui,v,angle)
                 label(if editing then "<   "..value.."   >" else value,420,y+6,340,if i==#s then red else body,small,1)
             end
             onBlue=false
-            y+=36
+            y+=step
         end
         local opt=s[k]
         label(groups[if k>=12 then 12 elseif k>=8 then 8 else 1],853,140,530,pink,face(20,true))
@@ -1025,7 +1028,7 @@ function Display.draw(ui,v,angle)
             label(v.slot,1089,nextY+33,297,white,small,1)
             return
         end
-        if k==14 then return end
+        if k==14 or k==16 then return end
         if k==15 then
             local x=853
             for _,key in ipairs(v.hotkeys) do

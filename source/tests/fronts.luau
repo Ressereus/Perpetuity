@@ -1028,4 +1028,60 @@ test("Fractional cycle timestamps from earlier saves still load",function()
     assert(not F.valid(w,C))
 end)
 
+test("Options offer a two-step campaign reset",function()
+    local o={sites=true,names=2,who=1,opacity=100,nameRange=45,nameSize=90,nameHeight=0,alerts=true,
+        receipts=true,searchTips=true,easy=false,diagnostics=false,sounds=true,menuKey="F3"}
+    local ui={restartConfirm=false,resetConfirm=false}
+    local options=table.clone(cfg)
+    options.hunts=true
+    local rows=F.options(ui,o,options,10,38)
+    assert(#rows==17)
+    assert(rows[15][1]=="Menu hotkey" and rows[16][1]=="Restart mod" and rows[16][2]=="Perpetuity")
+    assert(rows[17][1]=="Reset campaign" and rows[17][2]=="Erase campaign")
+    assert(rows[17][3]:find("untouched",1,true))
+    ui.resetConfirm=true
+    rows=F.options(ui,o,options,10,38)
+    assert(rows[17][2]=="Confirm reset" and rows[17][3]:find("cannot be undone",1,true))
+    ui.resetError="Storage unavailable."
+    assert(F.options(ui,o,options,10,38)[17][3]=="Storage unavailable.")
+    options.hunts=false
+    rows=F.options(ui,o,options,10,38)
+    assert(rows[10][1]=="Contract sites" and rows[10][3]:find("10 of 38",1,true))
+end)
+
+test("Campaign reset erases every key of the active slot only",function()
+    local store={
+        ["SARC0015.campaign"]={version=1},
+        ["SARC0015.worldNews"]={},
+        ["SARC0015.encounterReports"]={},
+        ["SARC0015.inPerpetuityJournalV1"]={"~1|G|S|1|1|Guardia|A|Member"},
+        ["SARC0014.campaign"]={version=1},
+        ["SARC0014.worldNews"]={},
+    }
+    local vise={storage={
+        keys=function()
+            local keys={}
+            for key in pairs(store) do table.insert(keys,key) end
+            table.sort(keys)
+            return keys
+        end,
+        remove=function(key)
+            if store[key]==nil then return false end
+            store[key]=nil
+            return true
+        end,
+    }}
+    local ok,why=F.wipe(vise,"SARC0015.")
+    assert(ok and why==nil)
+    for key in pairs(store) do assert(key:sub(1,9)=="SARC0014.") end
+    assert(store["SARC0014.campaign"] and store["SARC0014.worldNews"])
+    -- A refused removal is reported and verification catches a key left behind.
+    assert(not F.wipe({storage={keys=function() return {"SARC0015.campaign"} end,remove=function() return false end}},"SARC0015."))
+    local reads=0
+    assert(not F.wipe({storage={keys=function() reads+=1 return {"SARC0015.campaign"} end,remove=function() return true end}},"SARC0015."))
+    assert(reads==2)
+    assert(not F.wipe({storage={}},"SARC0015."))
+    assert(not F.wipe(vise,""))
+end)
+
 print(string.format("All %d business-front tests passed",passed))
