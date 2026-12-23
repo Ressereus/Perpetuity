@@ -1,4 +1,4 @@
-PERPETUITY   /   0.5.13 ALPHA
+PERPETUITY   /   0.5.14 ALPHA
 GTA VI Story Mode   /   Windows x64   /   Game build 1.0.2.1
 
 This alpha is for playtesting. Expect bugs. Back up your saves and any
@@ -9,7 +9,7 @@ QUICK INSTALL AND UPDATES
 1. Close the game and runner. Back up your Story Mode saves and the
    runner's scripts\.data folder together. Check other mods sharing VISE.
 
-2. For the VISE options, replace installers through 0.5.12 once from
+2. To enable Setup updates, replace installers through 0.5.13 once from
    https://github.com/wShimp/Perpetuity/releases
    Keep Install-Perpetuity.exe somewhere convenient. You can pin it to
    Start. The copy named Install Perpetuity.exe in this ZIP is identical.
@@ -29,10 +29,16 @@ QUICK INSTALL AND UPDATES
    If you changed the hotkey, use your chosen key. Check Options for the
    installed version.
 
-For future updates, reopen the same EXE with the game closed. No service
-runs in the background. If a future release needs new file paths, setup
-will stop and direct you to the full installer. If a check fails, retry
-later or use the latest offline ZIP. Keep your antivirus enabled.
+For future updates, reopen the same EXE and click Check for updates.
+If prompted, Yes downloads the standalone EXE, checks the GitHub asset
+digest, tagged SHA-256 and assembly version, then restarts Setup. No keeps
+your current installer. A new package layout may require the new EXE.
+The mod update is a separate step. No background service is installed.
+
+Standalone Setup updates itself in place. From an extracted offline ZIP,
+the new EXE goes into Online Setup beside the original Files folder.
+Use that EXE for future online updates. If verification or restart fails,
+get a fresh standalone copy from the release page. Keep antivirus enabled.
 
 The ZIP includes the Perpetuity mod and the VISE 0.9.7 components it uses.
 It works offline. You supply the game and a compatible runner. You don't

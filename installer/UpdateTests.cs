@@ -41,6 +41,25 @@ internal static class UpdateTests {
         Reject(()=>release.Verify(zip),"Accepted an invalid ZIP");
     }
     static void Main(){
+        string exe=Update.InstallerName;
+        byte[] image=Encoding.UTF8.GetBytes("test setup");
+        string digest=Setup.Hash(image);
+        string manifest=digest+"  "+exe+"\n";
+        string releaseJson="["+Release("1.2.3",image).Replace("\"assets\":[","\"assets\":[{\"name\":\""+exe+
+            "\",\"size\":10,\"digest\":\"sha256:"+digest+"\",\"state\":\"uploaded\"},")+"]";
+        var future=Update.Latest(releaseJson);
+        Func<string,int,byte[]> fetch=(url,size)=>{
+            Assert(url=="https://github.com/wShimp/Perpetuity/releases/download/v1.2.3-alpha/"+exe&&size==image.Length,"fixed setup URL and length");
+            return image;
+        };
+        Assert(future.DownloadSetup(manifest,fetch)==image,"verified Setup download");
+        Reject(()=>future.DownloadSetup(manifest+manifest,fetch),"ambiguous checksum");
+        Reject(()=>future.DownloadSetup(manifest.Replace(digest,new string('f',64)),fetch),"wrong checksum");
+        Reject(()=>future.DownloadSetup(manifest,(url,len)=>new byte[len]),"changed installer");
+        Reject(()=>future.DownloadSetup(manifest,(url,len)=>new byte[1]),"truncated installer");
+        Reject(()=>Update.Latest("["+Release("1.2.3",image)+"]").DownloadSetup(manifest,fetch),"missing setup");
+        Reject(()=>Update.Latest(releaseJson.Replace("1.2.3",Setup.Bundled.ToString())).DownloadSetup(manifest,fetch),"same version loop");
+        Reject(()=>Update.Latest(releaseJson.Replace("1.2.3","0.1.0")).DownloadSetup(manifest,fetch),"downgrade");
         string a=new string('a',64),b=new string('b',64),c=new string('c',64);
         string catalog="0.10.1 "+a+" "+b+" "+c;
         Assert(Setup.MatchRuntime(new[]{a,b,c},catalog)=="0.10.1","preserve later verified set");

@@ -16,6 +16,8 @@ internal sealed class Update {
     internal readonly Version Number;
     internal readonly string Tag,Name,Hash;
     internal readonly int Size;
+    internal const string InstallerName="Install-Perpetuity.exe";
+    Asset installer;
     internal string Notes { get { return "https://github.com/"+Repo+"/releases/tag/"+Tag; } }
     Update(Version number,string tag,string name,string hash,int size){
         Number=number; Tag=tag; Name=name; Hash=hash; Size=size;
@@ -52,7 +54,10 @@ internal sealed class Update {
         if(files.Length!=1||files[0].state!="uploaded"||files[0].size<1||files[0].size>MaxZip||
                 !Regex.IsMatch(files[0].digest??"",@"\Asha256:[a-f0-9]{64}\z"))
             throw new IOException("The latest Windows package or its checksum is unavailable. Try again later.");
-        return new Update(number,best.tag_name,name,files[0].digest.Substring(7),(int)files[0].size);
+        var release=new Update(number,best.tag_name,name,files[0].digest.Substring(7),(int)files[0].size);
+        var installers=best.assets.Where(a=>a!=null&&a.name==InstallerName).ToArray();
+        if(installers.Length==1)release.installer=installers[0];
+        return release;
     }
 
     static byte[] ReadLimited(Stream input,int max){
@@ -149,11 +154,103 @@ internal sealed class Update {
         }
         return bundle;
     }
-    internal Dictionary<string,byte[]> Download(){
-        string sums=Encoding.UTF8.GetString(Get("https://raw.githubusercontent.com/"+Repo+"/"+Tag+"/SHA256SUMS.txt",16384));
-        if(!sums.TrimStart('\uFEFF').Split('\n').Any(line=>line.TrimEnd('\r')==Hash+"  "+Name))
+    string Checksums(){
+        return Encoding.UTF8.GetString(Get("https://raw.githubusercontent.com/"+Repo+"/"+Tag+"/SHA256SUMS.txt",16384));
+    }
+    static void CheckSum(string sums,string name,string hash){
+        var rows=sums.TrimStart('\uFEFF').Split('\n').Select(line=>line.TrimEnd('\r'))
+            .Where(line=>line.EndsWith("  "+name,StringComparison.Ordinal)).ToArray();
+        if(rows.Length!=1||rows[0]!=hash+"  "+name)
             throw new IOException("The release and tagged checksums disagree. No files were installed.");
+    }
+    internal Dictionary<string,byte[]> Download(){
+        CheckSum(Checksums(),Name,Hash);
         return Verify(Get("https://github.com/"+Repo+"/releases/download/"+Tag+"/"+Name,Size));
+    }
+    internal byte[] DownloadSetup(){
+        return DownloadSetup(Checksums(),Get);
+    }
+    internal byte[] DownloadSetup(string sums,Func<string,int,byte[]> fetch){
+        if(Number<=Setup.Bundled||installer==null||installer.state!="uploaded"||
+           installer.size<1||installer.size>16*1024*1024||
+           !Regex.IsMatch(installer.digest??"",@"\Asha256:[a-f0-9]{64}\z"))
+            throw new IOException("A verified newer installer is unavailable. Check the release notes.");
+        string hash=installer.digest.Substring(7);
+        CheckSum(sums,InstallerName,hash);
+        byte[] bytes=fetch("https://github.com/"+Repo+"/releases/download/"+Tag+"/"+InstallerName,(int)installer.size);
+        if(bytes.Length!=installer.size||Setup.Hash(bytes)!=hash)
+            throw new IOException("Installer verification failed. Your current installer is unchanged.");
+        return bytes;
+    }
+    // Only the running standalone Setup may be replaced. Never update the
+    // EXE beside an offline payload because its embedded manifest must match.
+    internal void Restart(byte[] bytes,bool offline,string runner,int choice){
+        string current=System.Reflection.Assembly.GetExecutingAssembly().Location;
+        string folder=Path.GetDirectoryName(current);
+        if(current.StartsWith(@"\\")||Runners.Link(folder)||Runners.Link(current))
+            throw new IOException("Run Setup from a local folder without links.");
+        if(offline){
+            folder=Path.Combine(folder,"Online Setup");
+            Directory.CreateDirectory(folder);
+            if(Runners.Link(folder))throw new IOException("Choose a local folder without links.");
+        }
+        string destination=offline?Path.Combine(folder,InstallerName):current;
+        string id=Guid.NewGuid().ToString("N");
+        string args="--resume "+choice+" "+(runner.Length==0?"-":Convert.ToBase64String(Encoding.UTF8.GetBytes(runner)))+
+            (offline?"":" "+id);
+        ReplaceSetup(bytes,destination,!offline,delegate(string path){
+            var start=new System.Diagnostics.ProcessStartInfo(path,args){UseShellExecute=true,WorkingDirectory=folder};
+            using(var process=System.Diagnostics.Process.Start(start)){
+                if(process==null)throw new IOException("Could not restart Setup.");
+            }
+        },id);
+    }
+    // Windows holds the previous image open until the parent exits. Only
+    // accept a generated suffix beside this EXE, never a caller-supplied path.
+    internal static void CleanPrevious(string id){
+        if(!Regex.IsMatch(id,@"\A[0-9a-f]{32}\z"))return;
+        string previous=System.Reflection.Assembly.GetExecutingAssembly().Location+"."+id+".tmp.previous";
+        System.Threading.Tasks.Task.Run(delegate{
+            for(int i=0;i<30&&File.Exists(previous);i++){
+                System.Threading.Thread.Sleep(200);
+                TryDelete(previous);
+            }
+        });
+    }
+    internal void ReplaceSetup(byte[] bytes,string destination,bool replace,Action<string> launch,string id=null){
+        if(Number<=Setup.Bundled||installer==null||installer.digest!="sha256:"+Setup.Hash(bytes))
+            throw new IOException("Invalid Setup update.");
+        if(!replace&&File.Exists(destination))throw new IOException("Online Setup already exists. Run it directly to update it.\r\n"+destination);
+        string staged=destination+"."+(id??Guid.NewGuid().ToString("N"))+".tmp";
+        string backup=staged+".previous";
+        try{
+            using(var output=new FileStream(staged,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                output.Write(bytes,0,bytes.Length);
+                output.Flush(true);
+            }
+            var identity=System.Reflection.AssemblyName.GetAssemblyName(staged);
+            if(identity.Name!="Install Perpetuity"||identity.Version!=new Version(Number.Major,Number.Minor,Number.Build,0))
+                throw new IOException("The Setup version does not match the release.");
+            if(replace)File.Replace(staged,destination,backup);
+            else File.Move(staged,destination);
+            try{
+                using(var file=File.Open(destination,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                    if(file.Length!=bytes.Length||installer.digest!="sha256:"+Setup.Hash(ReadLimited(file,bytes.Length)))
+                        throw new IOException("The installed Setup failed verification.");
+                    launch(destination);
+                }
+            }catch{
+                if(replace){
+                    if(File.Exists(destination))File.Replace(backup,destination,null);
+                    else File.Move(backup,destination);
+                }else File.Delete(destination);
+                throw;
+            }
+            if(replace)TryDelete(backup);
+        }finally{TryDelete(staged);}
+    }
+    static void TryDelete(string path){
+        try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}
     }
     internal Dictionary<string,byte[]> Verify(byte[] zip){
         if(zip.Length!=Size||Setup.Hash(zip)!=Hash)throw new IOException("ZIP verification failed. No files were installed.");

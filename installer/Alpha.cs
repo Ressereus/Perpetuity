@@ -14,8 +14,8 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.13.0")]
-[assembly: AssemblyFileVersion("0.5.13.0")]
+[assembly: AssemblyVersion("0.5.14.0")]
+[assembly: AssemblyFileVersion("0.5.14.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -240,7 +240,7 @@ internal sealed class Setup {
         if(Hash(before)==Hash(after))return;
         Changes.Add(new Item{Rel=rel,Before=before,After=after});
     }
-    internal static readonly Version Bundled=new Version("0.5.13");
+    internal static readonly Version Bundled=new Version("0.5.14");
     internal readonly Version VersionNumber;
     internal static Version ScriptVersion(byte[] script){
         if(script==null)return null;
@@ -423,7 +423,7 @@ internal sealed class Window : Form {
         local=File.Exists(Path.Combine(source,@"Files\Perpetuity\scripts\InPerpetuity.luau"));
         AutoScaleMode=AutoScaleMode.None;BackColor=Ink;ForeColor=Text1;Font=Face(16,false);
         Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-        Text="Perpetuity   \u00b7   Alpha Setup";StartPosition=FormStartPosition.CenterScreen;
+        Text="Perpetuity   \u00b7   Alpha Setup "+Setup.Bundled;StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;ClientSize=new Size(736,634);
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Title.png"))
         using(var img=Image.FromStream(s)){
@@ -482,6 +482,20 @@ internal sealed class Window : Form {
         }
         Preview();
     }
+    internal void ResumeUpdate(string[] args){
+        int choice;
+        if((args.Length!=3&&args.Length!=4)||args[0]!="--resume"||!int.TryParse(args[1],out choice)||choice<0||choice>2)return;
+        if(args.Length==4)Perpetuity.Update.CleanPrevious(args[3]);
+        runtimeChoice.SelectedIndex=choice;
+        string dir;
+        try{dir=Encoding.UTF8.GetString(Convert.FromBase64String(args[2]));}
+        catch(FormatException){return;}
+        if(!Regex.IsMatch(dir,@"^[a-zA-Z]:\\")||Runners.Names(dir).Length==0)return;
+        if(!paths.Contains(dir,Runners.IC)){paths.Add(dir);options.Add(new Choice(dir));}
+        selected=paths.FindIndex(p=>Runners.IC.Equals(p,dir));
+        Preview();
+        Shown+=delegate{Check(this,EventArgs.Empty);};
+    }
     void Browse(object sender,EventArgs e){
         using(var pick=new OpenFileDialog{Title="Select your runner executable, such as larp.exe or vodka.exe",Filter="Runner executable (*.exe)|*.exe",CheckFileExists=true,RestoreDirectory=true}){
             if(pick.ShowDialog(this)!=DialogResult.OK)return;
@@ -512,6 +526,28 @@ internal sealed class Window : Form {
             status.Text="GitHub   /   "+latest.Tag+"     \u00b7     "+(latest.Size/1048576.0).ToString("0.0")+" MB";
             notes.Visible=true;
             check.Text="Check again";
+            if(latest.Number>Setup.Bundled){
+                string change=local?"Your offline kit stays intact. Keep using the new EXE in the Online Setup folder.":
+                    "Setup will replace this EXE in place and reopen.";
+                if(MessageBox.Show(this,"Update Perpetuity Setup from "+Setup.Bundled+" to "+latest.Number+"?\r\n\r\n"+
+                    "Download and run the unsigned installer from github.com/wShimp/Perpetuity after checksum verification.\r\n\r\n"+
+                    change+" Your game files will only change after a separate install step.\r\n\r\nChoose No to continue with this installer.",
+                    "Update Setup and restart?",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
+                    try{
+                        status.Text="Verifying Setup "+latest.Number+"…";
+                        byte[] bytes=await Task.Run(()=>latest.DownloadSetup());
+                        if(IsDisposed)return;
+                        latest.Restart(bytes,local,selected<0?"":paths[selected],runtimeChoice.SelectedIndex);
+                        Close();
+                    }catch(Exception error){
+                        if(IsDisposed)return;
+                        status.Text="Setup update failed. See release notes.";
+                        status.ForeColor=Color.Salmon;
+                        MessageBox.Show(this,error.Message+"\r\nNo game files were changed. Check the release page for the standalone installer.",
+                            "Setup update stopped",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    }
+                }
+            }
         }catch(Exception ex){
             if(IsDisposed)return;
             status.ForeColor=Color.Salmon;status.Text="GitHub check failed. Try again later.";
@@ -656,12 +692,14 @@ internal sealed class Window : Form {
     }
 }
 internal static class App {
-    [STAThread] static void Main(){
+    [STAThread] static void Main(string[] args){
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         try {
             string root=AppDomain.CurrentDomain.BaseDirectory;
             var list=Runners.Detect(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),root);
-            Application.Run(new Window(root,list));
+            var window=new Window(root,list);
+            window.ResumeUpdate(args);
+            Application.Run(window);
         } catch(Exception ex){MessageBox.Show(ex.Message,"Perpetuity Setup",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     }
 }
