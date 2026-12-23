@@ -247,10 +247,17 @@ return function(C,S)
         if S.onCrew then S.onCrew(p,i,"Manager") end
         return say(w,name(p).." now runs "..C.sites[i].label..".")
     end
-    -- A cleared site stays secured until a real recruit from the reserve is
-    -- paid to take it over. No foreman appears on a timer.
-    function M.deployCost(w,i)
+    -- A cleared site stays secured until a real team of recruits from the
+    -- reserve is paid to take it over. Larger operations need more people.
+    function M.staffNeed(i)
+        local rate=C.sites[i].rate
+        return if rate<=85 then 1 elseif rate<=105 then 2 else 3
+    end
+    function M.deployEach(i)
         return math.floor(C.sites[i].rate*deployRate/50)*50
+    end
+    function M.deployCost(w,i)
+        return M.deployEach(i)*M.staffNeed(i)
     end
     function M.reserves(w)
         local rows={}
@@ -265,45 +272,78 @@ return function(C,S)
         if not b or not site or site.retired or b.owner~="Vacant" or not b.vacantUntil then
             return "This site is not waiting for staff."
         end
+        if b.staffDue then return "Staff are already on their way." end
         if w.claim and w.claim.site==i then return "Finish your current takeover first." end
         if w.war and w.war.site==i then return "Wait until the fighting here ends." end
-        local p,n
-        for k,q in ipairs(w.crew or {}) do if q.uid==id then p,n=q,k break end end
-        if not p then return "No staff in reserve. Recruit someone in Crew > Recruit first." end
-        if p.fallen then return "This recruit is no longer available." end
-        if S.guard and S.guard.active and S.guard.active()==p.uid then return "Dismiss this bodyguard first." end
-        if present(p.uid) then return "Let this recruit leave the scene first." end
+        if S.guard and S.guard.active and S.guard.active()==id then return "Dismiss this bodyguard first." end
+        local rows=M.reserves(w)
+        local need=M.staffNeed(i)
+        if #rows==0 then return "No staff in reserve. Recruit someone in Crew > Recruit first." end
+        if #rows<need then return "Need "..need.." staff in reserve ("..#rows.." available). Recruit more in Crew > Recruit." end
+        local at
+        for n,q in ipairs(rows) do if q.uid==id then at=n break end end
+        if not at then return "Select an available recruit." end
+        local team={}
+        for k=0,need-1 do
+            local p=rows[(at-1+k)%#rows+1]
+            if present(p.uid) then return "Let "..name(p).." leave the scene first." end
+            table.insert(team,p)
+        end
         local cost=M.deployCost(w,i)
         local f=w.families[crew]
         if f.funds<cost then return "Short by "..cash(cost-f.funds)..". Add money in Crew > Funds." end
-        return nil,cost,p,n
+        return nil,cost,team
     end
     function M.deploy(w,id,i,save)
-        local why,cost,p,n=M.deployBlock(w,id,i)
+        local why,cost,team=M.deployBlock(w,id,i)
         if why then return false,why end
         local f=w.families[crew]
         local funds,change,reason=f.funds,f.change,f.reason
-        local takes,wins=w.takes,f.wins
         local base=w.bases[i]
-        table.remove(w.crew,n)
+        local before=w.crew
+        local removing={}
+        for _,p in ipairs(team) do removing[p.uid]=true end
+        local remaining={}
+        for _,p in ipairs(before or {}) do if not removing[p.uid] then table.insert(remaining,p) end end
+        w.crew=remaining
         f.funds=f.funds-cost
         f.change,f.reason=-cost,"Staff deployment"
-        w.takes=(takes or 0)+1
-        f.wins=(wins or 0)+1
-        w.bases[i]={owner=crew,head=p,paidAt=w.t,since=w.t}
+        local dispatched=table.clone(base)
+        dispatched.staff=team
+        dispatched.staffDue=w.world+(S.staffDelay or 3600)
+        w.bases[i]=dispatched
         if save and not save() then
             w.bases[i]=base
-            table.insert(w.crew,n,p)
+            w.crew=before
             f.funds,f.change,f.reason=funds,change,reason
-            w.takes,f.wins=takes,wins
             return false,"Could not save this deployment. Your balance is unchanged."
         end
-        if S.city and S.city.track then S.city.track(w,i) end
-        if S.onCrew then S.onCrew(p,i,"Manager") end
-        S.news(w,"Crew arrival","",i)
-        local text=name(p).." deployed to "..C.sites[i].label..". "..cash(cost).." paid from crew reserves."
+        local lead=name(team[1])
+        local who=if #team==1 then lead else lead.." and "..(#team-1).." more"
+        local text=who.." dispatched to "..C.sites[i].label..". "..cash(cost).." paid from crew reserves. Arrival in 1 game hour."
         S.say(w,"Crew",text)
-        return true,text,cost,p
+        return true,text,cost,team
+    end
+    -- Called by the campaign clock once the paid team's travel time is over.
+    function M.arrive(w,i)
+        local b=w.bases[i]
+        local team=b and b.staff
+        if not team or #team==0 then return false end
+        local extras={}
+        for k=2,#team do table.insert(extras,team[k]) end
+        b.owner=crew
+        b.vacantUntil=nil
+        b.staffDue=nil
+        b.head=team[1]
+        b.staff=if #extras>0 then extras else nil
+        b.paidAt,b.since=w.t,w.t
+        if S.city and S.city.track then S.city.track(w,i) end
+        w.takes=(w.takes or 0)+1
+        w.families[crew].wins=(w.families[crew].wins or 0)+1
+        if S.onCrew then for _,p in ipairs(team) do S.onCrew(p,i,"Manager") end end
+        S.news(w,"Crew arrival","",i)
+        S.say(w,"Crew",C.sites[i].label.." is yours. $"..C.sites[i].rate.." per cycle.")
+        return true
     end
     function M.recall(w,i)
         local why=locked(w,i)
@@ -319,6 +359,7 @@ return function(C,S)
         if w.hq==i then w.hq=nil w.homeMoveAt=nil end
         local p=manager(w.bases[i])
         if p then reserve(w,p,"Reserve") end
+        for _,q in ipairs(w.bases[i].staff or {}) do reserve(w,q,"Reserve") end
     end
     function M.dead(w,id)
         local p,_,n=M.find(w,id)
@@ -376,6 +417,7 @@ return function(C,S)
         for i,b in ipairs(w.bases) do
             if b.owner~=crew or C.sites[i].retired then continue end
             if manager(b) then count+=1 end
+            count+=#(b.staff or {})
             if not b.vacantUntil and not b.tasks then gross+=M.rate(w,i) end
         end
         local wages=count*wage

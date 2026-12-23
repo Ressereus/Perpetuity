@@ -340,7 +340,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if kind=="Takeover" then
             local at=w.bases[i].vacantUntil
             if not at then return "on exit" end
-            return "needed"
+            return if w.bases[i].staffDue then "en route" else "needed"
         elseif kind=="Planned" then
             return S.raidWait(w,true):lower()
         elseif kind=="War" then
@@ -365,7 +365,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if kind=="Planned" then return "Raid at "..S.raidTime(w) end
         local at=w.bases[i].vacantUntil
         if not at then return "Claim resolves on exit" end
-        return "Staff needed"
+        return if w.bases[i].staffDue then "Staff en route" else "Staff needed"
     end
     local arrivals={}
     local focusX,focusY

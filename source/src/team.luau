@@ -28,6 +28,7 @@ Team.management=outlook
 local function refresh(t,w,S,C,journal,selectId)
     local M=S.crew
     local rows={}
+    local extra=0
     local roster=M.list(w)
     local function append(p,site)
         table.insert(rows,{id=p.uid,p=p,site=site})
@@ -61,6 +62,10 @@ local function refresh(t,w,S,C,journal,selectId)
                 local p=w.bases[i].head
                 if not p.originCrew and not p.due and not p.fallen then
                     table.insert(rows,{id=p.uid,p=p,site=i,localStaff=true})
+                end
+                for _,p in ipairs(w.bases[i].staff or {}) do
+                    extra+=1
+                    table.insert(rows,{id=p.uid,p=p,site=i,localStaff=true,crewStaff=true})
                 end
             end
         elseif t.tab==3 then
@@ -101,7 +106,7 @@ local function refresh(t,w,S,C,journal,selectId)
         end
     end
     if t.tab==5 then rows={{id=1},{id=2}} end
-    t.rows=rows t.total=#roster t.limit=M.limit t.seq=w.seq
+    t.rows=rows t.total=#roster+extra t.limit=M.limit t.seq=w.seq
     t.raid=w.war and w.war.site t.plan=w.plan and w.plan.site
     t.at=math.clamp(t.at,1,math.max(1,#rows))
     for n,r in ipairs(rows) do if r.id==selectId then t.at=n break end end
@@ -189,7 +194,7 @@ function Team.input(t,w,S,C,journal,dx,dy,enter)
             if ok then t.tab=2 selectId=r.id end
         elseif t.tab==2 and r.localStaff then
             local b=w.bases[r.site]
-            if b and b.owner==C.player and b.head.uid==r.id and not b.head.originCrew and not b.head.due and not b.head.fallen then
+            if b and b.owner==C.player and (r.crewStaff or b.head.uid==r.id and not b.head.originCrew and not b.head.due and not b.head.fallen) then
                 t.tab=3 t.at=1 t.msg=nil
                 refresh(t,w,S,C,journal,r.site)
                 return
@@ -336,7 +341,7 @@ function Team.view(v,t,w,S,C,journal)
                 row.note=if u.from>0 then "Leave this post" else "Free a place on the roster"
             end
         elseif u.localStaff then
-            row.label=name(S,p) row.tag="Foreman" row.note=C.sites[i].label row.owner=C.player
+            row.label=name(S,p) row.tag=if u.crewStaff then "Staff" else "Foreman" row.note=C.sites[i].label row.owner=C.player
         else
             row.label=name(S,p) row.tag=if p.uid==active then "BODYGUARD" else p.trait
             if t.tab==2 then
@@ -372,6 +377,7 @@ function Team.view(v,t,w,S,C,journal)
     local i,p=r.site,r.p
     if r.localStaff then
         a.title=name(S,p) a.localSite=C.sites[i].label
+        a.crewStaff=r.crewStaff
         a.trait=p.trait a.income=M.rate(w,i)
         a.defense=M.defense(w,i)+M.personal(w,p,true)
         v.primary="View site"

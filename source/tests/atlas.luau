@@ -31,10 +31,16 @@ do
     assert(waiting.counts.Vacant==1 and waiting.transfers==0 and waiting.moves[3]==0)
     r.world=r.bases[3].vacantUntil
     S.update(r,0,0,0)
-    local p=S.identity(r,"Civilian")
-    assert(S.crew.hire(r,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+    local team={}
+    for n=1,3 do
+        local p=S.identity(r,"Civilian")
+        assert(S.crew.hire(r,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+        team[n]=p
+    end
     r.families[C.player].funds=S.crew.deployCost(r,3)
-    assert(S.crew.deploy(r,p.uid,3))
+    assert(S.crew.deploy(r,team[1].uid,3))
+    r.world=r.bases[3].staffDue
+    S.update(r,0,0,0)
     local before=r.rng
     local settled=S.city.overview(r)
     assert(settled.owners[3]=="Crew" and settled.counts.Vacant==0 and settled.transfers==1)

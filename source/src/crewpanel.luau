@@ -26,7 +26,7 @@ return function(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         if s=="Under raid" or s=="Raid due" then return red end
         if s=="Home" or s=="MANAGER" or s=="Manager" then return mint end
         if s=="Vacant" or s=="BUSY" then return amber end
-        if s=="Foreman" then return lilac end
+        if s=="Foreman" or s=="Staff" then return lilac end
         if s=="BODYGUARD" or s=="RESERVE" then return pink end
         return muted
     end
@@ -118,17 +118,23 @@ return function(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             label(signed(c.money,true).." per cycle    "..(if c.points then signed(c.points).." defense" else "Protected"),724,650,668,muted,sm)
         else paragraph("Each level of Trust adds $1 per cycle and one defense point.",724,618,660,muted,sm,25,2) end
     elseif a.localSite then
-        label("Foreman",724,220,310,lilac,bold)
-        label("No wages or crew slot",1038,220,352,mint,sm,1)
+        label(if a.crewStaff then "Site staff" else "Foreman",724,220,310,lilac,bold)
+        label(if a.crewStaff then "Paid recruit" else "No wages or crew slot",1038,220,352,mint,sm,1)
         group(268,151)
         field(283,"Operation",a.localSite,white,true)
         ruleAt(318)
         field(331,"Trait",a.trait or "Unknown")
-        field(376,"Defense",signed(a.defense).." points")
-        label("Included with the site",724,452,668,white,face(26,true))
-        paragraph("This foreman stays at the operation. Assign a hired manager to take over and earn Trust.",724,493,658,lilac,base,29,3)
-        label("Bodyguard duty",724,604,661,pink,bold)
-        paragraph("Choose a hired member in reserve to travel with you.",724,640,666,lilac,sm,25,2)
+        if a.crewStaff then
+            field(376,"Role","Posted with the manager")
+            label("Part of the site team",724,452,668,white,face(26,true))
+            paragraph("This recruit left the reserve with the manager, earns wages and returns to reserve if the site is lost.",724,493,658,lilac,base,29,3)
+        else
+            field(376,"Defense",signed(a.defense).." points")
+            label("Included with the site",724,452,668,white,face(26,true))
+            paragraph("This foreman stays at the operation. Assign a hired manager to take over and earn Trust.",724,493,658,lilac,base,29,3)
+            label("Bodyguard duty",724,604,661,pink,bold)
+            paragraph("Choose a hired member in reserve to travel with you.",724,640,666,lilac,sm,25,2)
+        end
     elseif a.foreman then
         -- Every owned site belongs on the locator, even below the scroll fold.
         -- Draw the selected site last so nearby operations cannot obscure it.

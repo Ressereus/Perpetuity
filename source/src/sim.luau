@@ -15,6 +15,7 @@ local function campaign(C, cfg)
     S.city=city
     local crew=(if personnel then personnel.crew else require("./crew"))(C,S)
     S.crew=crew
+    S.staffDelay=cfg.staffDelay
     local CREW = C.player
     local teams=table.clone(C.rivals)
     table.insert(teams,CREW)
@@ -451,6 +452,8 @@ local function campaign(C, cfg)
         for i,b in ipairs(w.bases) do
             if type(b)~="table" or not C.groups[b.owner] or type(b.paidAt)~="number" then return false end
             if b.tasks and (type(b.tasks)~="string" or not b.tasks:match("^%d+/%d+$") or b.vacantUntil or b.owner==CREW) then return false end
+            if b.staff and (type(b.staff)~="table" or #b.staff>3) then return false end
+            if b.staffDue~=nil and (type(b.staffDue)~="number" or b.staffDue<0 or type(b.staff)~="table") then return false end
             for _,k in ipairs({"head","next"}) do
                 local p=b[k]
                 if k=="next" and p==nil then continue end -- old save format only
@@ -1909,7 +1912,10 @@ local function campaign(C, cfg)
         local receipts,dirtyGross,dirtyTotal
         for i,b in ipairs(w.bases) do
             if C.sites[i].retired or b.tasks then continue end
-            if b.vacantUntil then continue end
+            if b.vacantUntil then
+                if b.staffDue and w.world>=b.staffDue then crew.arrive(w,i) end
+                continue
+            end
             if b.head.due or b.head.rankAt then staff(w,i,b) end
             local elapsed=math.floor((w.t-b.paidAt)/cfg.payEvery)
             if elapsed>=1 then

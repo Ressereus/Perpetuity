@@ -196,18 +196,35 @@ test("Cleared sites stay empty until a paid recruit from the reserve takes over"
         assert(w.bases[siteIndex].owner=="Vacant" and #s.land(w,crew)==0 and w.pending==fee and w.takes==0)
         local ok,why=s.crew.deploy(w,nil,siteIndex)
         assert(not ok and why:find("No staff in reserve",1,true))
-        local p=s.identity(w,"Civilian")
-        assert(s.crew.hire(w,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+        local team={}
+        for n=1,3 do
+            local p=s.identity(w,"Civilian")
+            assert(s.crew.hire(w,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+            team[n]=p
+            if n==1 then
+                ok,why=s.crew.deploy(w,p.uid,siteIndex)
+                assert(not ok and why:find("Need 3 staff in reserve",1,true))
+            end
+        end
+        assert(s.crew.staffNeed(siteIndex)==3 and s.crew.deployEach(siteIndex)==1650)
         w.families[crew].funds=0
-        ok,why=s.crew.deploy(w,p.uid,siteIndex)
+        ok,why=s.crew.deploy(w,team[1].uid,siteIndex)
         assert(not ok and why:find("Short by",1,true))
         local cost=s.crew.deployCost(w,siteIndex)
-        assert(cost==math.floor(pos.rate*15/50)*50)
+        assert(cost==1650*3)
         w.families[crew].funds=cost
-        ok=s.crew.deploy(w,p.uid,siteIndex)
-        assert(ok and w.bases[siteIndex].owner==crew and w.bases[siteIndex].head.uid==p.uid and not w.bases[siteIndex].vacantUntil)
-        assert(w.families[crew].funds==0 and w.takes==1 and w.pending==fee)
-        for _,q in ipairs(w.crew or {}) do assert(q.uid~=p.uid) end
+        ok=s.crew.deploy(w,team[1].uid,siteIndex)
+        local pendingBase=w.bases[siteIndex]
+        assert(ok and pendingBase.owner=="Vacant" and pendingBase.staffDue==w.world+cfg.staffDelay)
+        assert(#pendingBase.staff==3 and w.families[crew].funds==0 and w.takes==0 and w.pending==fee)
+        for _,q in ipairs(w.crew or {}) do assert(q.uid~=team[1].uid and q.uid~=team[2].uid and q.uid~=team[3].uid) end
+        assert(s.valid(w))
+        step(s,w,cfg.staffDelay-1)
+        assert(pendingBase.owner=="Vacant" and w.takes==0)
+        step(s,w,1)
+        local arrived=w.bases[siteIndex]
+        assert(arrived.owner==crew and arrived.head.uid==team[1].uid and arrived.staff and #arrived.staff==2)
+        assert(not arrived.vacantUntil and not arrived.staffDue and w.takes==1 and w.pending==fee)
         local sites, rate = s.land(w,crew)
         assert(#sites==1 and sites[1]==siteIndex and rate==s.crew.rate(w,siteIndex) and rate>=pos.rate)
         assert(s.valid(w))
@@ -215,6 +232,7 @@ test("Cleared sites stay empty until a paid recruit from the reserve takes over"
         step(s,w,cfg.payEvery*3)
         assert(w.pending>before and w.takes==1)
         assert(s.change(w,siteIndex,old,w.bases[siteIndex].head.uid))
+        assert(#w.crew==3)
         local afterLoss=w.pending
         step(s,w,cfg.payEvery)
         assert(w.pending==afterLoss and w.bases[siteIndex].owner==old)
@@ -1503,11 +1521,16 @@ test("A downed defender survives a takeover and returns with the original identi
     assert(s.takedown(w,siteIndex,b.head.uid,{{uid=person.uid,down=true,look="oldModel"},{uid=s.identity(w,group).uid,dead=true}}))
     assert(s.odds(w.claim)==100 and s.secure(w,siteIndex,0,200))
     assert(#w.displaced==1 and w.displaced[1].grudge==1 and w.bases[siteIndex].owner=="Vacant")
-    local recruit=s.identity(w,"Civilian")
-    assert(s.crew.hire(w,{uid=recruit.uid,name=recruit.name,owner="Civilian",role="Local",status="Met"}))
+    local team={}
+    for n=1,3 do
+        local r=s.identity(w,"Civilian")
+        assert(s.crew.hire(w,{uid=r.uid,name=r.name,owner="Civilian",role="Local",status="Met"}))
+        team[n]=r
+    end
     w.families[crew].funds=s.crew.deployCost(w,siteIndex)
-    assert(s.crew.deploy(w,recruit.uid,siteIndex))
-    assert(w.bases[siteIndex].owner==crew and w.bases[siteIndex].head.uid==recruit.uid)
+    assert(s.crew.deploy(w,team[1].uid,siteIndex))
+    step(s,w,cfg.staffDelay)
+    assert(w.bases[siteIndex].owner==crew and w.bases[siteIndex].head.uid==team[1].uid and #w.bases[siteIndex].staff==2)
     step(s,w,100)
     w=Mail.snapshot(w) Mail.init(w)
     w.event=nil
@@ -2121,10 +2144,15 @@ test("A post keeps its own command history and a dated report after succession a
     assert(not list[4].name and list[5].name==leader.name and list[5].at==900)
     assert(edition.copy:find(guard.name,1,true) and not edition.copy:find("M7",1,true))
     assert(s.change(saved,siteIndex,crew,saved.bases[siteIndex].head.uid,"Turf"))
-    local p=s.identity(saved,"Civilian")
-    assert(s.crew.hire(saved,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+    local team={}
+    for n=1,3 do
+        local p=s.identity(saved,"Civilian")
+        assert(s.crew.hire(saved,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+        team[n]=p
+    end
     saved.families[crew].funds=s.crew.deployCost(saved,siteIndex)
-    assert(s.crew.deploy(saved,p.uid,siteIndex))
+    assert(s.crew.deploy(saved,team[1].uid,siteIndex))
+    step(s,saved,s.staffDelay)
     list=s.city.timeline(saved,siteIndex)
     assert(#list==6 and list[1].owner==crew and list[2].owner=="Vacant" and not list[2].name)
     assert(#s.city.timeline(w,siteIndex)==5)

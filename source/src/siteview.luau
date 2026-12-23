@@ -68,7 +68,7 @@ function M.operation(w,C,S,map,rt,i,dist,timeLeft)
     return {id=i,owned=b.owner==C.player,site=p.label,store=p.storefront,owner=b.owner,
         label=if b.vacantUntil then "Secured" else C.groups[b.owner].label,kind=kind,timing=map.timing(w,i,kind),
         leader=if kind=="Objectives" then "Finish GTA objectives ("..(b.tasks or w.claim.tasks)..") to secure the site."
-            elseif b.vacantUntil then "Needs staff" elseif b.head.due then "Vacant   /   "..timeLeft(b.head.due)
+            elseif b.vacantUntil then (if b.staffDue then "Staff en route" else "Needs staff") elseif b.head.due then "Vacant   /   "..timeLeft(b.head.due)
             elseif S.located(w,i) then S.rank(w,i).."   /   "..S.displayName(b.head) else "Officer unidentified",
         rate=S.crew.rate(w,i),distance=dist(i),status=if w.hq==i and status=="" then "Home" else status}
 end

@@ -17,7 +17,7 @@ function M.staffQuote(w,S,C,i)
     local b=w.bases[i]
     if not b or not C.sites[i] or C.sites[i].retired or b.owner~="Vacant" or not b.vacantUntil then return end
     local rows=S.crew.reserves(w)
-    return {kind="staff",i=i,cost=S.crew.deployCost(w,i),uid=rows[1] and rows[1].uid or nil}
+    return {kind="staff",i=i,cost=S.crew.deployCost(w,i),need=S.crew.staffNeed(i),each=S.crew.deployEach(i),uid=rows[1] and rows[1].uid or nil}
 end
 local function blocked(q,w,S,C,rt)
     local site=C.sites[q.i]
@@ -66,10 +66,14 @@ function M.view(v,q,w,S,C,rt,dist)
             at=if #rows>0 then 1 else nil
             q.uid=rows[1] and rows[1].uid or nil
         end
-        local p=at and rows[at]
+        local need=S.crew.staffNeed(q.i)
+        local team={}
+        if at then
+            for k=0,math.min(need,#rows)-1 do table.insert(team,rows[(at-1+k)%#rows+1]) end
+        end
         local why=staffBlocked(q,w,S,C,rt)
         v.order={kind="staff",site=C.sites[q.i],distance=dist(q.i),funds=f.funds,price=S.crew.deployCost(w,q.i),
-            staff=p,count=#rows,index=at,message=why or q.error}
+            team=team,need=need,each=S.crew.deployEach(q.i),count=#rows,index=at,message=why or q.error}
         v.back="Cancel"
         if not why then v.primary="Send staff" end
         return
@@ -123,19 +127,24 @@ function M.draw(q,rect,line,dot,label,paragraph,face,fit,colors,locator,ink,whit
         label("Secured   /   waiting for staff",759,255,620,mint,face(24,true))
         line(730,316,1386,316,rule)
         row(353,"Crew reserves",dollars(q.funds),white)
-        row(412,"Deployment",dollars(-q.price),gold)
+        row(412,"Deployment ("..tostring(q.need).." staff)",dollars(-q.price),gold)
         line(730,472,1386,472,rule)
         row(505,"After deployment",dollars(q.funds-q.price),if q.funds<q.price then red else mint)
-        if q.staff then
-            label("RECRUIT",731,548,150,muted,face(19,true))
-            label(q.staff.name,870,542,510,white,face(28,true))
-            label((q.staff.trait or "").."   /   Trust "..tostring(q.staff.trust or 1).."   /   "..tostring(q.index).." of "..tostring(q.count).." in reserve",
-                731,590,660,body,face(21))
+        if #q.team>0 then
+            label("TEAM",731,542,120,muted,face(19,true))
+            for k,member in ipairs(q.team) do
+                local y=536+(k-1)*25
+                label(member.name,840,y,355,white,face(22,true))
+                label((member.trait or "").." / Trust "..tostring(member.trust or 1),1185,y,210,muted,face(18),1)
+            end
+            if #q.team>=q.need then
+                label(tostring(q.index).." of "..tostring(q.count).." reserve recruits starts this team",731,606,660,muted,face(18))
+            end
         end
         if q.message then
             paragraph(q.message,731,640,651,gold,face(24),30,3)
         else
-            paragraph("The recruit leaves your reserve and takes charge. Left / Right changes the recruit.",731,638,651,body,face(22),30,3)
+            paragraph("The team leaves your reserve and takes charge after 1 game hour. Left / Right changes the starting recruit.",731,636,651,body,face(21),28,3)
         end
         return
     end

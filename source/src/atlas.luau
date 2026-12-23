@@ -38,7 +38,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
                 elseif battle.wait and battle.wait~="" then "Raid at "..battle.time..", "..battle.wait else "Raid pending"
             label(when,768,197,624,signal,if width(when,face(24,true))<=624 then face(24,true) else small)
         else
-            local status=if kind=="Takeover" then (if row.owner=="Vacant" then "Needs staff" else "Claim on exit") else row.status
+            local status=if kind=="Takeover" then (if row.owner=="Vacant" then row.leader else "Claim on exit") else row.status
             local owner=face(24,true)
             local length=math.min(if status=="" then 624 else 392,math.ceil(width(row.label,owner))+1)
             label(row.label,768,197,length,tone,owner)
@@ -81,7 +81,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             else
                 local pending=row.owner=="Vacant"
                 local objective=kind=="Objectives"
-                label(if objective then "SITE OBJECTIVES" elseif pending then "STAFF NEEDED" else "SITE LEADER",
+                label(if objective then "SITE OBJECTIVES" elseif pending then "SITE STAFF" else "SITE LEADER",
                     718,276,331,if objective or pending then signal else muted,caption)
                 if objective then
                     paragraph(row.leader,718,312,331,white,sub,31,4)

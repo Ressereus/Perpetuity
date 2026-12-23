@@ -37,13 +37,23 @@ Deployment costs **$240–$690** depending on your reserves. Better-funded crews
 
 ## Staff a secured site
 
-Clearing a base or winning a raid does not hand it to your crew automatically. The site stays **Secured** and earns nothing until you send staff there. No foreman arrives on a timer, even after days of game time.
+Clearing a base or winning a raid does not hand it to your crew automatically. The site stays **Secured** and earns nothing until you pay a team to take it over. No foreman arrives on a timer, even after days of game time.
 
-1. **Recruit first.** In **Crew → Recruit**, sign at least one person to your reserve. Your crew can hold up to 12 recruits in total, including managers already posted at other sites.
+Larger bases need more people. The required team size follows the site's income rate:
+
+| Base rate | Size | Staff required | Fee per person | Total fee |
+|---|---|---:|---:|---:|
+| 75–85 | Small | 1 | $1,100–$1,250 | $1,100–$1,250 |
+| 90–105 | Medium | 2 | $1,350–$1,550 | $2,700–$3,100 |
+| 110–125 | Large | 3 | $1,650–$1,850 | $4,950–$5,550 |
+
+1. **Recruit first.** In **Crew → Recruit**, sign enough people to your reserve for the size of the base. Your crew can hold up to 12 recruits in total, including managers and site staff already posted elsewhere.
 2. **Fund the deployment.** In **Crew → Funds**, add pending BuckMe earnings to **Crew reserves**. Deployment is paid from these reserves, not directly from your bank account.
-3. **Send staff.** Open **Map → Operations**, select the secured site, choose **Send staff**, then press **Left / Right** to pick a recruit from your reserve. The review shows the deployment fee and your reserves after payment. Press **Enter** to confirm.
+3. **Send staff.** Open **Map → Operations**, select the secured site, choose **Send staff**, then press **Left / Right** to pick the starting recruit from your reserve. The panel lists the whole team, the total deployment fee and your reserves after payment. Press **Enter** to confirm.
 
-The deployment fee is **$1,100–$1,850**, based on the site's income rate. The chosen recruit leaves your reserve and becomes the site's manager, with the usual manager income bonus, defense contribution and wages. The base starts earning immediately. The fee is not refunded if the site is later lost. If no recruit is in reserve, the message points you to **Crew → Recruit**; if reserves are short, add money in **Crew → Funds**. A bodyguard on duty, or a recruit still involved in a street encounter, cannot be sent until they are free.
+The team leaves your reserve immediately and the fee is charged at once. The site shows **Staff en route** and still earns nothing during the trip. The staff arrive **1 game hour** later: the first recruit becomes the manager, with the usual manager income bonus, defense contribution and wages, and the others become posted site staff. Each posted staff member also earns the standard **$8 per cycle** wage and uses a crew slot. The base starts earning when the team arrives. The fee is not refunded if the site is later lost, but the manager and site staff return to your reserve.
+
+If there are not enough recruits in reserve, the message says how many are required and how many are available. If reserves are short, add money in **Crew → Funds**. A bodyguard on duty, or a recruit still involved in a street encounter, cannot be sent until they are free. Posted site staff appear in **Crew → Roster** with the **Staff** tag and can be viewed from their operation.
 
 ## Buy businesses and launder cash
 
@@ -137,7 +147,7 @@ At a site you own, each confirmed guard recognizes you as a friendly when they a
 
 **Crew → Roster** lists both kinds of site lead. A foreman is the local who runs an operation until you send someone. They draw no crew wage and use no roster slot. A manager is a recruit you put in charge. They earn Trust and can be transferred or recalled. In **Assignments**, read across each row to see the operation, the person in charge and the income. The blue pin follows your selection. Mint dots show your other operations, including those below the visible list.
 
-Newly secured sites have no foreman yet. Send a recruit from reserve as described in **Staff a secured site**; only then does the site become yours. Once a manager is installed, recalling them returns a local foreman to duty as before.
+Newly secured sites have no foreman yet. Send a team from reserve as described in **Staff a secured site**; only after their one-hour trip does the site become yours. Once a manager is installed, recalling them returns a local foreman to duty as before, while the extra site staff remain posted with the operation.
 
 ## Who you’ll meet
 

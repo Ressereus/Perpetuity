@@ -1213,7 +1213,7 @@ local function localSpawns(C,loaded,call,exists,dead,pos,closest,norm,log)
                 if a.transferred then posts+=1 end
             elseif a.role=="raider" then raiders+=1 end
         end
-        local state=if b.vacantUntil then "Staff needed"
+        local state=if b.vacantUntil then (if b.staffDue then "Staff en route" else "Staff needed")
             elseif b.tasks then "Claim pending"
             elseif w.claim and w.claim.site==i then "Claim on exit"
             elseif s.battle then "Turf war" else "Owner"
