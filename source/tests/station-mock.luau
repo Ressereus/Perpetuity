@@ -3009,6 +3009,11 @@ fake.native.call=function(name,sig,...)
     return prior(name,sig,...)
 end
 assert(S.change(w,i,"Crew",w.bases[i].head.uid,"Takeover"))
+local stationBase=w.bases[i]
+stationBase.owner,stationBase.vacantUntil=World.player,nil
+stationBase.head=S.newMember(w,World.player)
+stationBase.paidAt,stationBase.since=w.t,w.t
+S.city.track(w,i)
 game+=86400 advance(6)
 player.x,player.y,player.z=op.x+2,op.y,op.z
 advance(100)

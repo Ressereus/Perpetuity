@@ -11,6 +11,14 @@ function M.quote(w,S,C,i)
     if not b or not C.sites[i] or C.sites[i].retired or b.owner==C.player or b.owner=="Vacant" then return end
     return {i=i,owner=b.owner,uid=b.head.uid,price=S.bank.raidCost(w.families[C.player])}
 end
+-- A cleared site belongs to nobody until the player pays a real recruit to
+-- take it over. The quote only reads the roster and the reserves.
+function M.staffQuote(w,S,C,i)
+    local b=w.bases[i]
+    if not b or not C.sites[i] or C.sites[i].retired or b.owner~="Vacant" or not b.vacantUntil then return end
+    local rows=S.crew.reserves(w)
+    return {kind="staff",i=i,cost=S.crew.deployCost(w,i),uid=rows[1] and rows[1].uid or nil}
+end
 local function blocked(q,w,S,C,rt)
     local site=C.sites[q.i]
     local b=w.bases[q.i]
@@ -34,9 +42,40 @@ local function blocked(q,w,S,C,rt)
     if f.funds<q.price then return "Short by "..dollars(q.price-f.funds)..". Add money in Crew > Funds." end
     if q.price~=S.bank.raidCost(f) then return "The deployment cost changed. Reopen the order to review it." end
 end
+local function staffBlocked(q,w,S,C,rt)
+    if rt.noSave or rt.blocked then return "Crew funds are locked until your campaign can save." end
+    return S.crew.deployBlock(w,q.uid,q.i)
+end
+function M.cycle(q,w,S,C,dx)
+    if not q or q.kind~="staff" or not dx or dx==0 then return end
+    local rows=S.crew.reserves(w)
+    if #rows==0 then q.uid=nil return end
+    local at=1
+    for n,r in ipairs(rows) do if r.uid==q.uid then at=n break end end
+    at=(at-1+dx)%#rows+1
+    q.uid=rows[at].uid
+    q.error=nil
+end
 function M.view(v,q,w,S,C,rt,dist)
+    local f=w.families[C.player]
+    if q.kind=="staff" then
+        local rows=S.crew.reserves(w)
+        local at
+        for n,r in ipairs(rows) do if r.uid==q.uid then at=n break end end
+        if not at then
+            at=if #rows>0 then 1 else nil
+            q.uid=rows[1] and rows[1].uid or nil
+        end
+        local p=at and rows[at]
+        local why=staffBlocked(q,w,S,C,rt)
+        v.order={kind="staff",site=C.sites[q.i],distance=dist(q.i),funds=f.funds,price=S.crew.deployCost(w,q.i),
+            staff=p,count=#rows,index=at,message=why or q.error}
+        v.back="Cancel"
+        if not why then v.primary="Send staff" end
+        return
+    end
     local b=blocked(q,w,S,C,rt)
-    local funds=w.families[C.player].funds
+    local funds=f.funds
     v.order={site=C.sites[q.i],distance=dist(q.i),owner=q.owner,label=C.groups[q.owner].label,
         funds=funds,price=q.price,message=b or q.error}
     v.back="Cancel"
@@ -44,7 +83,15 @@ function M.view(v,q,w,S,C,rt,dist)
 end
 function M.commit(ui,w,S,C,rt,save)
     local q=ui.raidOrder
-    if not q or blocked(q,w,S,C,rt) then return false end
+    if not q then return false end
+    if q.kind=="staff" then
+        q.error=nil
+        local ok,msg=S.crew.deploy(w,q.uid,q.i,save)
+        if not ok then q.error=msg return false end
+        ui.raidOrder=nil ui.siteAction=nil ui.routeWarning=nil
+        return true
+    end
+    if blocked(q,w,S,C,rt) then return false end
     local f=w.families[C.player]
     local funds,change,reason=f.funds,f.change,f.reason
     w.war={site=q.i,uid=q.uid,attacker=C.player,ends=w.t+window,defeated=0,lost=0}
@@ -61,14 +108,39 @@ function M.commit(ui,w,S,C,rt,save)
     return true
 end
 function M.draw(q,rect,line,dot,label,paragraph,face,fit,colors,locator,ink,white,muted,body,rule,mint,gold,red)
-    local accent=colors[q.owner] or gold
     local project=locator(43,146,593,607,1.46)
     local x,y=project(q.site)
-    dot(x,y,20,ink) dot(x,y,18,white) dot(x,y,14,ink) dot(x,y,10,accent)
     local function row(y,title,value,color)
         label(title,731,y,307,muted,face(22))
         label(value,1040,y-3,346,color,face(26,true),1)
     end
+    if q.kind=="staff" then
+        dot(x,y,20,ink) dot(x,y,18,white) dot(x,y,14,ink) dot(x,y,10,mint)
+        label("Send staff",731,150,380,body,face(23,true))
+        label(q.distance,1170,150,216,muted,face(22),1)
+        fit(q.site.label,730,193,660,white,39)
+        dot(740,270,7,mint)
+        label("Secured   /   waiting for staff",759,255,620,mint,face(24,true))
+        line(730,316,1386,316,rule)
+        row(353,"Crew reserves",dollars(q.funds),white)
+        row(412,"Deployment",dollars(-q.price),gold)
+        line(730,472,1386,472,rule)
+        row(505,"After deployment",dollars(q.funds-q.price),if q.funds<q.price then red else mint)
+        if q.staff then
+            label("RECRUIT",731,548,150,muted,face(19,true))
+            label(q.staff.name,870,542,510,white,face(28,true))
+            label((q.staff.trait or "").."   /   Trust "..tostring(q.staff.trust or 1).."   /   "..tostring(q.index).." of "..tostring(q.count).." in reserve",
+                731,590,660,body,face(21))
+        end
+        if q.message then
+            paragraph(q.message,731,640,651,gold,face(24),30,3)
+        else
+            paragraph("The recruit leaves your reserve and takes charge. Left / Right changes the recruit.",731,638,651,body,face(22),30,3)
+        end
+        return
+    end
+    local accent=colors[q.owner] or gold
+    dot(x,y,20,ink) dot(x,y,18,white) dot(x,y,14,ink) dot(x,y,10,accent)
     label("Order raid",731,150,380,body,face(23,true))
     label(q.distance,1170,150,216,muted,face(22),1)
     fit(q.site.label,730,193,660,white,39)

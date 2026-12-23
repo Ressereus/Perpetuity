@@ -100,7 +100,7 @@ local function campaign(C, cfg)
             local place=C.sites[site].label
             e.place=place
             if from=="Vacant" then
-                e.text=place.." is changing hands. The new management is due tomorrow."
+                e.text=place.." is secured and waiting for staff."
             elseif from=="Crew arrival" then e.text="Your crew has taken charge of "..place.."."
             elseif from=="Dispute" and body:find(" took ",1,true) then e.headline=place.." changes hands"
             elseif from=="Raid" then e.headline="Raiders leave without "..place
@@ -892,11 +892,11 @@ local function campaign(C, cfg)
             f.revenge=i
             feud(w,old,winner,-13)
         end
-        local vacate=winner==CREW and cause~="Dispute"
+        local vacate=winner==CREW
         if vacate then
             b.tasks=nil
             b.owner="Vacant"
-            b.vacantUntil=w.world+cfg.vacancy
+            b.vacantUntil=w.world
         else
             if cause=="Dispute" and winner~=CREW then
                 local head=emptyPost(w,i)
@@ -937,7 +937,7 @@ local function campaign(C, cfg)
             end
         end
         if vacate then
-            S.say(w,"Vacant",C.sites[i].label.." secured. Crew arrives in "..math.ceil(cfg.vacancy/3600).." game hours.",i,C.groups[old].label.." lost the site. Income starts when your crew arrives.")
+            S.say(w,"Vacant",C.sites[i].label.." secured. Recruit staff and send them from the Map to take over.",i,C.groups[old].label.." lost the site. No income until staff arrives.")
         else
             S.say(w,cause or "Turf",C.groups[winner].label.." took "..C.sites[i].label.." from "..C.groups[old].label..".",i)
         end
@@ -1909,18 +1909,7 @@ local function campaign(C, cfg)
         local receipts,dirtyGross,dirtyTotal
         for i,b in ipairs(w.bases) do
             if C.sites[i].retired or b.tasks then continue end
-            if b.vacantUntil then
-                if w.world>=b.vacantUntil then
-                    city.track(w,i)
-                    post(w,i,CREW)
-                    city.track(w,i)
-                    w.takes+=1
-                    w.families[CREW].wins+=1
-                    S.news(w,"Crew arrival","",i)
-                    S.say(w,"Crew",C.sites[i].label.." is yours. $"..C.sites[i].rate.." per cycle.")
-                end
-                continue
-            end
+            if b.vacantUntil then continue end
             if b.head.due or b.head.rankAt then staff(w,i,b) end
             local elapsed=math.floor((w.t-b.paidAt)/cfg.payEvery)
             if elapsed>=1 then

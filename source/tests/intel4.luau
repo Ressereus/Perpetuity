@@ -115,6 +115,11 @@ w.rng=100
 assert(S.question(w,w.bases[source].head,family,"Officer","locate",100,{})==site)
 visible(w,site,"Intel",true)
 assert(S.change(w,site,C.player,uid(site),"Dispute"))
+local owned=w.bases[site]
+owned.owner,owned.vacantUntil=C.player,nil
+owned.head=S.newMember(w,C.player)
+owned.paidAt,owned.since=w.t,w.t
+S.city.track(w,site)
 assert(not S.informed(w,site) and not S.findLead(w,C.player))
 visible(w,site,"Operation",true)
 -- An accepted job reveals one specific UID only for the duration of the

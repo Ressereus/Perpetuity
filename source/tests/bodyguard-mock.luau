@@ -3048,6 +3048,11 @@ first.name="Inez Varela"
 first.guardModel=World.women.Guardia[1]:upper()
 first.trait,first.trust="Bold",3
 assert(S.change(w,1,World.player,w.bases[1].head.uid,"Dispute"))
+local bgBase=w.bases[1]
+bgBase.owner,bgBase.vacantUntil=World.player,nil
+bgBase.head=S.newMember(w,World.player)
+bgBase.paidAt,bgBase.since=w.t,w.t
+S.city.track(w,1)
 local initial=ids
 tap("F3") tap("RB")
 assert(view.team.tab==2 and view.team.n==3 and view.team.rows[3].tag=="Foreman" and view.team.budget.count==2)

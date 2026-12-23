@@ -38,7 +38,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
                 elseif battle.wait and battle.wait~="" then "Raid at "..battle.time..", "..battle.wait else "Raid pending"
             label(when,768,197,624,signal,if width(when,face(24,true))<=624 then face(24,true) else small)
         else
-            local status=if kind=="Takeover" then (if row.owner=="Vacant" then "Handoff pending" else "Claim on exit") else row.status
+            local status=if kind=="Takeover" then (if row.owner=="Vacant" then "Needs staff" else "Claim on exit") else row.status
             local owner=face(24,true)
             local length=math.min(if status=="" then 624 else 392,math.ceil(width(row.label,owner))+1)
             label(row.label,768,197,length,tone,owner)
@@ -81,7 +81,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             else
                 local pending=row.owner=="Vacant"
                 local objective=kind=="Objectives"
-                label(if objective then "SITE OBJECTIVES" elseif pending then "CREW ARRIVES" else "SITE LEADER",
+                label(if objective then "SITE OBJECTIVES" elseif pending then "STAFF NEEDED" else "SITE LEADER",
                     718,276,331,if objective or pending then signal else muted,caption)
                 if objective then
                     paragraph(row.leader,718,312,331,white,sub,31,4)
@@ -98,8 +98,8 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             end
             for index,name in ipairs(actions) do
                 if index==4 and not row.owned then
-                    if row.owner=="Vacant" then break end
-                    name="Order raid"
+                    if row.owner=="Vacant" and row.kind~="Takeover" then break end
+                    name=if row.owner=="Vacant" then "Send staff" else "Order raid"
                 end
                 local y=475+(index-1)*54
                 local active=v.siteAction==index
@@ -166,7 +166,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             label(p.distance,530,y+7,110,if focused then white else muted,small,1)
             local state=p.status
             if p.timing and p.timing~="" then
-                local event=if p.kind=="Takeover" then (if p.owner=="Vacant" then "Crew" else "Claim")
+                local event=if p.kind=="Takeover" then (if p.owner=="Vacant" then "Staff" else "Claim")
                     elseif p.kind=="Planned" then "Raid" else "Turf war"
                 state=event.." "..p.timing
             end

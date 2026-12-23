@@ -3056,7 +3056,7 @@ for i,site in ipairs(World.sites) do
     -- Revisit during the 24-hour handoff. GTA may already have put a
     -- scripted guard back at the gate before the foreman is due to arrive.
     assert(S.change(w,i,"Crew",b.head.uid,"Takeover"))
-    local untilTime=w.world+86400
+    local untilTime=w.world
     assert(b.owner=="Vacant" and b.vacantUntil==untilTime)
     local prior=if site.owner=="Independent" then criminal else groups[site.owner]
     r={x=site.x+xyz[1]/10,y=site.y+xyz[2]/10,z=site.z+xyz[3]/10,

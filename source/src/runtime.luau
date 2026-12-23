@@ -2353,6 +2353,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if ui.raidOrder then
             if pressed("BACKSPACE","B") then ui.raidOrder=nil padInput.gate()
             elseif pressed("ENTER","A") then components.orders.commit(ui,w,S,C,rt,save) padInput.gate() end
+            if ui.raidOrder and ui.raidOrder.kind=="staff" then
+                local move=0
+                if pressed("LEFT") then move=-1 elseif pressed("RIGHT") then move=1 end
+                if move==0 then move=padInput.move(dt,false,true) end
+                if move~=0 then components.orders.cycle(ui.raidOrder,w,S,C,move) end
+            end
             return
         end
         if ui.naming then
@@ -2539,11 +2545,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     elseif ui.siteAction==2 then ui.timeline=true
                     elseif ui.siteAction==4 then
                         if owned then ui.team=Team.forSite(w,S,C,journal,site)
+                        elseif w.bases[site].vacantUntil then ui.raidOrder=components.orders.staffQuote(w,S,C,site)
                         else ui.raidOrder=components.orders.quote(w,S,C,site) end
                     else ui.atlas="owners" ui.owner=w.bases[site].owner end
                     ui.siteAction=nil ui.routeWarning=nil
                 elseif dx<0 then ui.siteAction=nil
-                elseif dy~=0 then ui.siteAction=math.clamp(ui.siteAction+dy,1,if w.bases[site].owner=="Vacant" then 3 else 4) end
+                elseif dy~=0 then ui.siteAction=math.clamp(ui.siteAction+dy,1,if w.bases[site].owner=="Vacant" and not w.bases[site].vacantUntil then 3 else 4) end
             elseif dy<0 and ui.ops==1 and not ui.timeline then ui.atlas="sites" ui.owner=w.bases[site].owner ui.routeWarning=nil
             elseif dy~=0 then ui.ops=math.clamp(ui.ops+dy,1,#operations) ui.routeWarning=nil
             elseif ui.timeline then
@@ -2996,7 +3003,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 end
                 ui.team=nil ui.siteAction=nil
             end
-            if ui.siteAction==4 and w.bases[operations[ui.ops]].owner=="Vacant" then ui.siteAction=nil end
+            if ui.siteAction==4 and w.bases[operations[ui.ops]].owner=="Vacant" and not w.bases[operations[ui.ops]].vacantUntil then ui.siteAction=nil end
             if ui.tabs or ui.atlas then
                 v.atlas=S.city.overview(w)
                 v.back=if ui.tabs then "Close" elseif ui.atlas=="sites" then "Owners" else "Tabs"
@@ -3034,7 +3041,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     v.hint=if old then "Previous   /   "..(S.displayName(old) or old.label) else "No earlier leaders recorded."
                 elseif ui.siteAction==3 then
                     v.hint="Campaign totals and changes in ownership across Leonida."
-                elseif ui.siteAction==4 then v.hint=if w.bases[operations[ui.ops]].owner==CREW then "Choose a manager from your roster and compare income and defense." else "Review the deployment cost before sending your crew."
+                elseif ui.siteAction==4 then v.hint=if w.bases[operations[ui.ops]].owner==CREW then "Choose a manager from your roster and compare income and defense." elseif w.bases[operations[ui.ops]].vacantUntil then "Pay from crew reserves to send a recruit from your reserve to take charge." else "Review the deployment cost before sending your crew."
                 end
             end
             if ui.timeline then
@@ -3690,7 +3697,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 elseif e.signal=="Planned" and w.plan then
                     notify("Raid tip  /  "..e.who,C.groups[w.plan.attacker].label.." are moving on "..C.sites[w.plan.site].label,8,nil,nil,nil,"Planned")
                 else
-                    notify(if e.who=="Vacant" then "Handoff" else e.who,e.text,6)
+                    notify(if e.who=="Vacant" then "Secured" else e.who,e.text,6)
                 end
             end
         end

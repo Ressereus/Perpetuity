@@ -67,15 +67,15 @@ local function play(start)
     end
     refresh()
     assert(looks.operation_Pinned.sprite==0x944E8C34)
-    assert(refs[key]==0 and refs[words["Crew arrives within 24h 00m"]]==38)
+    assert(refs[key]==0 and refs[words["Staff needed"]]==38)
+    assert(not words["Crew arrives within 24h 00m"] and not words["Crew arrival pending"])
     w.world=-1 map.refreshTimers(w)
-    assert(words["Crew arrival pending"])
     for minute=0,1440 do
         w.world=60*minute
         map.refreshTimers(w)
     end
-    assert(words["Crew arrives within 24h 00m"] and words["Crew arrives within 1h 15m"])
-    assert(words["Crew arrives in 1h 00m"] and words["Crew arrives in 1m"] and words["Crew arrives now"])
+    assert(refs[words["Staff needed"]]==38)
+    for word in pairs(words) do assert(not word:find("Crew arrives",1,true)) end
     for _,b in ipairs(w.bases) do b.vacantUntil=nil end
     w.world=0
     refresh()
@@ -113,7 +113,7 @@ play(1)
 local first=total
 play(10001)
 assert(first==total and total<=726,"unexpected caption growth "..first.." -> "..total)
-print("PASS 38 sites, two complete takeover clocks, 20,000 people and gang names, distinct captions",first,total)
+print("PASS 38 sites, secured staff markers, 20,000 people and gang names, distinct captions",first,total)
 
 -- Without VISE custom plates the stock override takes a named color hash, not RGB.
 do

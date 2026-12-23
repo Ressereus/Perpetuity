@@ -1213,7 +1213,7 @@ local function localSpawns(C,loaded,call,exists,dead,pos,closest,norm,log)
                 if a.transferred then posts+=1 end
             elseif a.role=="raider" then raiders+=1 end
         end
-        local state=if b.vacantUntil then "Handoff "..map.timing(w,i,"Takeover")
+        local state=if b.vacantUntil then "Staff needed"
             elseif b.tasks then "Claim pending"
             elseif w.claim and w.claim.site==i then "Claim on exit"
             elseif s.battle then "Turf war" else "Owner"
@@ -1244,7 +1244,7 @@ local function localSpawns(C,loaded,call,exists,dead,pos,closest,norm,log)
                 local at
                 for _,r in ipairs(S.city.timeline(w,i)) do
                     if r.owner==C.player then at=r.at continue end
-                    if at and r.owner=="Vacant" and at-r.at>=86400 and at<=w.world then
+                    if at and r.owner=="Vacant" and at<=w.world then
                         rt.arrivals[i]={b=b,at=at}
                     end
                     break

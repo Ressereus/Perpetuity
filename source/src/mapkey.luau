@@ -43,7 +43,7 @@ local function drawKey(a,rect,dot,line,label,face,colors,night,white,body,muted,
     end
     row("War","Turf war","Two crews are fighting here.",0)
     row("Planned","Raid tip","An attack is scheduled.",1)
-    row("Takeover","Takeover","Your crew is moving in.",2)
+    row("Takeover","Takeover","Awaiting your staff.",2)
     row("Home","Home","Protected from raids.",3)
     row("Intel","Officer located","A pale rim marks a lead.",4)
     row("Objectives","Site objectives","Finish these to claim the site.",5)

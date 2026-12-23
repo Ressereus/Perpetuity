@@ -340,10 +340,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if kind=="Takeover" then
             local at=w.bases[i].vacantUntil
             if not at then return "on exit" end
-            local minutes=math.ceil((at-w.world)/60)
-            if minutes<=0 then return "now" end
-            if minutes<60 then return "in "..minutes.."m" end
-            return string.format("in %dh %02dm",math.floor(minutes/60),minutes%60)
+            return "needed"
         elseif kind=="Planned" then
             return S.raidWait(w,true):lower()
         elseif kind=="War" then
@@ -368,10 +365,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if kind=="Planned" then return "Raid at "..S.raidTime(w) end
         local at=w.bases[i].vacantUntil
         if not at then return "Claim resolves on exit" end
-        if at-w.world<=3600 then return "Crew arrives "..m.timing(w,i,kind) end
-        local m15=math.ceil((at-w.world)/900)*15
-        if m15>1440 then return "Crew arrival pending" end
-        return string.format("Crew arrives within %dh %02dm",math.floor(m15/60),m15%60)
+        return "Staff needed"
     end
     local arrivals={}
     local focusX,focusY
@@ -427,7 +421,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
             elseif war then
                 detail="Turf war - "..m.timing(w,i,kind).." / "..p.label.." / "..C.groups[b.owner].label
             else
-                detail=(if b.vacantUntil then "Crew arrives "..m.timing(w,i,kind) else title).." / "..p.label
+                detail=title.." / "..p.label
             end
         elseif show and fixed then
             detail=title.." / "..C.groups[b.owner].label

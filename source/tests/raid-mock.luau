@@ -3181,6 +3181,11 @@ local ix
 for i,c in ipairs(World.sites) do if c.label=="Chatfield Storage & Logistics" then ix=i end end
 site=World.sites[ix]
 assert(site.owner=="Independent" and S.change(w,ix,"Crew",w.bases[ix].head.uid,"Takeover"))
+local captured=w.bases[ix]
+captured.owner,captured.vacantUntil=World.player,nil
+captured.head=S.newMember(w,World.player)
+captured.paidAt,captured.since=w.t,w.t
+S.city.track(w,ix)
 game+=86400 advance(8)
 assert(w.bases[ix].owner=="Crew" and not w.claim and not S.guard.active())
 local before=ids

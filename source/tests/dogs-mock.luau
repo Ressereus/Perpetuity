@@ -3029,6 +3029,11 @@ mission=false advance(12)
 assert(dog.team==777 and dog.base==777)
 player.x+=310 advance(4)
 assert(dog.team==s4s and dog.base==s4s and not posted,"departure cleanup")
+local dogBase=w.bases[i]
+dogBase.owner,dogBase.vacantUntil=World.player,nil
+dogBase.head=S.newMember(w,World.player)
+dogBase.paidAt,dogBase.since=w.t,w.t
+S.city.track(w,i)
 game+=86400 advance(5)
 assert(w.bases[i].owner=="Crew")
 assert(S.change(w,i,"Kingfishers",w.bases[i].head.uid,"Dispute"))

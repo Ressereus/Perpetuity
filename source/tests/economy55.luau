@@ -4,6 +4,7 @@ local cfg=table.clone(require("../src/config"))
 cfg.wars=false
 cfg.encounters=false
 cfg.firstText=1e9
+cfg.fronts=false -- Clean-payout accounting suite; dirty base income is covered by fronts.luau.
 local S=require("../src/sim")(C,cfg)
 local bank=S.bank
 local scene=require("../src/sceneplay")
@@ -16,6 +17,16 @@ local function world()
     w.news={}
     w.options={alerts=false}
     return w
+end
+-- Fixture: arrange an operation already staffed by a local foreman.
+local function own(w,i)
+    assert(S.change(w,i,C.player,w.bases[i].head.uid,"Dispute"))
+    local b=w.bases[i]
+    b.owner,b.vacantUntil=C.player,nil
+    b.head=S.newMember(w,C.player)
+    b.paidAt,b.since=w.t,w.t
+    S.city.track(w,i)
+    return b
 end
 local function quiet(w)
     assert(S.valid(w))
@@ -266,7 +277,7 @@ end
 do
     local w=world()
     local M=S.crew
-    assert(S.change(w,1,C.player,w.bases[1].head.uid,"Dispute"))
+    own(w,1)
     local person=S.identity(w,"Civilian")
     assert(M.hire(w,{uid=person.uid,name=person.name,owner="Civilian",status="Met",role="Local"}))
     local budget=M.budget(w)
@@ -370,7 +381,7 @@ do
         assert(f.funds==before and calls==0 and not w.war)
     end
     declined() -- no operating site
-    assert(S.change(w,1,C.player,w.bases[1].head.uid,"Dispute"))
+    own(w,1)
     assert(not orders.quote(w,S,C,1))
     local owner,uid=b.owner,b.head.uid
     b.owner=C.player declined() b.owner=owner

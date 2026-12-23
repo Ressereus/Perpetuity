@@ -4,6 +4,7 @@ local cfg=table.clone(require("../src/config"))
 cfg.wars=false
 cfg.encounters=false
 cfg.firstText=1e9
+cfg.fronts=false -- Clean-payout payroll suite; dirty base income is covered by fronts.luau.
 local S=require("../src/sim")(C,cfg)
 local M=S.crew
 local Mail=require("../src/mail")
@@ -16,6 +17,11 @@ local function step(w,seconds,calendar)
 end
 local function own(w,i)
     assert(S.change(w,i,C.player,w.bases[i].head.uid,"Dispute"))
+    local b=w.bases[i]
+    b.owner,b.vacantUntil=C.player,nil
+    b.head=S.newMember(w,C.player)
+    b.paidAt,b.since=w.t,w.t
+    S.city.track(w,i)
 end
 local function person(w)
     local p=S.identity(w,"Civilian")

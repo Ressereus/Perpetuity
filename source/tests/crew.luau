@@ -1,6 +1,7 @@
 local C=require("../src/catalog")
 local cfg=table.clone(require("../src/config"))
 cfg.wars=false
+cfg.fronts=false -- Clean-payout crew payroll suite; dirty base income is covered by fronts.luau.
 local S=require("../src/sim")(C,cfg)
 local M=assert(S.crew)
 local Mail=require("../src/mail")
@@ -23,10 +24,17 @@ local function person(name)
     local p=S.identity(w,"Civilian")
     return {uid=p.uid,name=name or p.name,owner="Civilian",role="Local",status="Met",site=0,t=0}
 end
-local function owns(i)
-    assert(S.change(w,i,C.player,w.bases[i].head.uid,"Dispute"))
-    return w.bases[i]
+local function take(s,world,i)
+    local uid=world.bases[i].head.uid
+    assert(s.change(world,i,C.player,uid,"Dispute"))
+    local b=world.bases[i]
+    b.owner,b.vacantUntil=C.player,nil
+    b.head=s.newMember(world,C.player)
+    b.paidAt,b.since=world.t,world.t
+    s.city.track(world,i)
+    return b
 end
+local function owns(i) return take(S,w,i) end
 local function dupes()
     local seen={}
     local function check(p)
@@ -219,7 +227,7 @@ print("PASS crew recruitment, transfers, income, trust, history, compact saves, 
 -- seeds but can never overturn an explicit win or loss in a live raid.
 local sim=require("../src/sim")(C,cfg)
 local world=sim.new(1234)
-assert(sim.change(world,1,C.player,world.bases[1].head.uid,"Dispute"))
+take(sim,world,1)
 local defender=world.bases[1].head
 defender.trait="Bold"
 local function raid(seed,managed,result)

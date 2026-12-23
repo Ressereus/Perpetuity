@@ -35,6 +35,16 @@ Once you have an operating site, open a rival family under **Map**, highlight on
 
 Deployment costs **$240–$690** depending on your reserves. Better-funded crews can send reinforcements sooner. You pay once, even if the attack fails. Join the fight within **six minutes** or let your crew handle it. Wait for any planned or active turf war to finish before ordering another.
 
+## Staff a secured site
+
+Clearing a base or winning a raid does not hand it to your crew automatically. The site stays **Secured** and earns nothing until you send staff there. No foreman arrives on a timer, even after days of game time.
+
+1. **Recruit first.** In **Crew → Recruit**, sign at least one person to your reserve. Your crew can hold up to 12 recruits in total, including managers already posted at other sites.
+2. **Fund the deployment.** In **Crew → Funds**, add pending BuckMe earnings to **Crew reserves**. Deployment is paid from these reserves, not directly from your bank account.
+3. **Send staff.** Open **Map → Operations**, select the secured site, choose **Send staff**, then press **Left / Right** to pick a recruit from your reserve. The review shows the deployment fee and your reserves after payment. Press **Enter** to confirm.
+
+The deployment fee is **$1,100–$1,850**, based on the site's income rate. The chosen recruit leaves your reserve and becomes the site's manager, with the usual manager income bonus, defense contribution and wages. The base starts earning immediately. The fee is not refunded if the site is later lost. If no recruit is in reserve, the message points you to **Crew → Recruit**; if reserves are short, add money in **Crew → Funds**. A bodyguard on duty, or a recruit still involved in a street encounter, cannot be sent until they are free.
+
 ## Buy businesses and launder cash
 
 The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists the 29 businesses for sale, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
@@ -126,6 +136,8 @@ Base defense is 4 for the bank, 3 for a strip club, 2 for a car wash, pawn shop 
 At a site you own, each confirmed guard recognizes you as a friendly when they arrive. They keep their posts. When a rival attacks, they switch to defending the operation. Returning to the site applies the same check to anyone who has just arrived.
 
 **Crew → Roster** lists both kinds of site lead. A foreman is the local who runs an operation until you send someone. They draw no crew wage and use no roster slot. A manager is a recruit you put in charge. They earn Trust and can be transferred or recalled. In **Assignments**, read across each row to see the operation, the person in charge and the income. The blue pin follows your selection. Mint dots show your other operations, including those below the visible list.
+
+Newly secured sites have no foreman yet. Send a recruit from reserve as described in **Staff a secured site**; only then does the site become yours. Once a manager is installed, recalling them returns a local foreman to duty as before.
 
 ## Who you’ll meet
 

@@ -5,7 +5,12 @@ return function(C,S)
     -- Payroll is for named hires only. A posted recruit still earns a wage.
     -- Local scripted guards and the automatic relief manager are not hires.
     local wage,signing=8,50
+    local deployRate=15
     local crew=C.player
+    local function cash(n)
+        local m=tostring(math.abs(n)):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
+        return "$"..m
+    end
     local function name(p)
         return if S.displayName then S.displayName(p) else p.name
     end
@@ -241,6 +246,64 @@ return function(C,S)
         end
         if S.onCrew then S.onCrew(p,i,"Manager") end
         return say(w,name(p).." now runs "..C.sites[i].label..".")
+    end
+    -- A cleared site stays secured until a real recruit from the reserve is
+    -- paid to take it over. No foreman appears on a timer.
+    function M.deployCost(w,i)
+        return math.floor(C.sites[i].rate*deployRate/50)*50
+    end
+    function M.reserves(w)
+        local rows={}
+        local active=S.guard and S.guard.active and S.guard.active()
+        for _,p in ipairs(w.crew or {}) do
+            if not p.fallen and p.uid~=active then table.insert(rows,p) end
+        end
+        return rows
+    end
+    function M.deployBlock(w,id,i)
+        local site,b=C.sites[i],w.bases[i]
+        if not b or not site or site.retired or b.owner~="Vacant" or not b.vacantUntil then
+            return "This site is not waiting for staff."
+        end
+        if w.claim and w.claim.site==i then return "Finish your current takeover first." end
+        if w.war and w.war.site==i then return "Wait until the fighting here ends." end
+        local p,n
+        for k,q in ipairs(w.crew or {}) do if q.uid==id then p,n=q,k break end end
+        if not p then return "No staff in reserve. Recruit someone in Crew > Recruit first." end
+        if p.fallen then return "This recruit is no longer available." end
+        if S.guard and S.guard.active and S.guard.active()==p.uid then return "Dismiss this bodyguard first." end
+        if present(p.uid) then return "Let this recruit leave the scene first." end
+        local cost=M.deployCost(w,i)
+        local f=w.families[crew]
+        if f.funds<cost then return "Short by "..cash(cost-f.funds)..". Add money in Crew > Funds." end
+        return nil,cost,p,n
+    end
+    function M.deploy(w,id,i,save)
+        local why,cost,p,n=M.deployBlock(w,id,i)
+        if why then return false,why end
+        local f=w.families[crew]
+        local funds,change,reason=f.funds,f.change,f.reason
+        local takes,wins=w.takes,f.wins
+        local base=w.bases[i]
+        table.remove(w.crew,n)
+        f.funds=f.funds-cost
+        f.change,f.reason=-cost,"Staff deployment"
+        w.takes=(takes or 0)+1
+        f.wins=(wins or 0)+1
+        w.bases[i]={owner=crew,head=p,paidAt=w.t,since=w.t}
+        if save and not save() then
+            w.bases[i]=base
+            table.insert(w.crew,n,p)
+            f.funds,f.change,f.reason=funds,change,reason
+            w.takes,f.wins=takes,wins
+            return false,"Could not save this deployment. Your balance is unchanged."
+        end
+        if S.city and S.city.track then S.city.track(w,i) end
+        if S.onCrew then S.onCrew(p,i,"Manager") end
+        S.news(w,"Crew arrival","",i)
+        local text=name(p).." deployed to "..C.sites[i].label..". "..cash(cost).." paid from crew reserves."
+        S.say(w,"Crew",text)
+        return true,text,cost,p
     end
     function M.recall(w,i)
         local why=locked(w,i)

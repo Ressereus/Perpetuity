@@ -2967,6 +2967,11 @@ local function tab(n)
 end
 local function claim(i)
     assert(S.change(w,i,World.player,w.bases[i].head.uid,"Dispute"))
+local b=w.bases[i]
+b.owner,b.vacantUntil=World.player,nil
+b.head=S.newMember(w,World.player)
+b.paidAt,b.since=w.t,w.t
+S.city.track(w,i)
 end
 local function hire(name)
     local p=S.identity(w,"Civilian")

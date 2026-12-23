@@ -3025,6 +3025,12 @@ local function verify(team,owner)
 end
 
 assert(S.change(w,i,"Crew",w.bases[i].head.uid,"Takeover"))
+local warehouseBase=w.bases[i]
+warehouseBase.owner,warehouseBase.vacantUntil=World.player,nil
+warehouseBase.head=S.newMember(w,World.player)
+warehouseBase.paidAt,warehouseBase.since=w.t,w.t
+w.takes=(w.takes or 0)+1
+S.city.track(w,i)
 game+=86400 advance(5)
 local base=w.bases[i]
 assert(base.owner=="Crew" and not base.vacantUntil)
@@ -3122,6 +3128,12 @@ local stock=ids
 advance(60)
 assert(ids==stock and entities[first].team==777 and entities[second].team==777 and removals==1)
 assert(entities[passer].team==criminal and entities[floor].team==criminal)
+local oceanBase=w.bases[ocean]
+oceanBase.owner,oceanBase.vacantUntil=World.player,nil
+oceanBase.head=S.newMember(w,World.player)
+oceanBase.paidAt,oceanBase.since=w.t,w.t
+w.takes=(w.takes or 0)+1
+S.city.track(w,ocean)
 entities[first].x+=40
 game+=86400 advance(2)
 assert(w.bases[ocean].owner=="Crew" and entities[first].team==777,"lost guard on handoff")

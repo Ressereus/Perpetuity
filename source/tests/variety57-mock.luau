@@ -3028,6 +3028,11 @@ assert(w.rng==rng)
 local i=4
 local op=World.sites[i]
 assert(S.change(w,i,"Crew",w.bases[i].head.uid,"Dispute"))
+local varietyBase=w.bases[i]
+varietyBase.owner,varietyBase.vacantUntil=World.player,nil
+varietyBase.head=S.newMember(w,World.player)
+varietyBase.paidAt,varietyBase.since=w.t,w.t
+S.city.track(w,i)
 local name,uid,look=chosen.name,chosen.uid,chosen.look
 chosen.originCrew="M7" chosen.trust=2 chosen.guardModel=look chosen.look=nil
 w.crew={chosen}

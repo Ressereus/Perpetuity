@@ -5,7 +5,7 @@ local Config = {
     hunts = true,
     broker = "John Dog", intelKey = "U", raidHours = 3, firstText = 8, betweenJobs = 2*3600,
     promotionMin = 48, promotionMax = 72, -- game hours
-    exitRange = 185, vacancy = 86400, autoAccept = false,
+    exitRange = 185, autoAccept = false,
     takeoverFloor = 50, countIncapacitated = true,
     payEvery = 600, firstWar = 20*60, warGap = 20*60, warWindow = 180, safeTime = 900,
     firstEvent = 120, eventGap = 200, eventJitter = 70, eventTime = 105, visitRetry = 6,

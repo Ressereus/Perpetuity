@@ -249,10 +249,10 @@ local function run(mode)
     w.world=60
     map.refreshTimers(w,7)
     if mode~="full" then
-        assert(textAt(3)=="Crew arrives in 4h 38m / Site 3")
+        assert(textAt(3)=="Staff needed / Site 3")
         assert(marker.key==hash and legacy==0 and count(hashes)==9)
     else
-        assert(textAt(3)=="Crew arrives within 4h 45m")
+        assert(textAt(3)=="Staff needed")
     end
     assert(findSite(3)==handle)
     -- D-pad Down expands the HUD. The native route may have been set on

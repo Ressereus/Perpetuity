@@ -3,6 +3,15 @@ local Systems,C,settings=table.unpack(require("../release/Perpetuity/scripts/InP
 local Team=require("../src/team")
 local S=Systems(C,settings)
 local w=S.new(518)
+-- Fixture: these sites are already staffed before the assignment tests start.
+local function own(w,i)
+    assert(S.change(w,i,C.player,w.bases[i].head.uid,"Dispute"))
+    local b=w.bases[i]
+    b.owner,b.vacantUntil=C.player,nil
+    b.head=S.newMember(w,C.player)
+    b.paidAt,b.since=w.t,w.t
+    S.city.track(w,i)
+end
 local journal={introductions=function() return {} end}
 local t=Team.open(w,S,C,journal)
 local function press(dx,dy,enter)
@@ -56,7 +65,7 @@ press(1,0) press(1,0) press(0,0,true)
 assert(t.tab==3 and #t.rows==0 and not view().primary)
 assert(not press(0,0,true) and not w.hq)
 for _,i in ipairs({2,3,4,5,7,8,10,11,16}) do
-    assert(S.change(w,i,C.player,w.bases[i].head.uid,"Dispute"))
+    own(w,i)
 end
 view()
 assert(manage(4).primary and t.rows[t.at].kind=="Home")

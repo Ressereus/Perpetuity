@@ -349,7 +349,7 @@ return function(C,S)
             if #rows>0 then return end
             local who=group(facts.out)
             local old=past()
-            local holder=if b.vacantUntil then "Your crew is due to move in within "..elapsed(b.vacantUntil-w.world).."."
+            local holder=if b.vacantUntil then "The site is secured. Send staff to take over."
                 else gang.." now controls the site."
             story(who.." loses its last address",place.." was the last foothold "..who.." had in Leonida. "..
                 (if old and old.name then "The last name on the door was "..old.name.."." else "That foothold is gone."),holder)
@@ -360,7 +360,7 @@ return function(C,S)
         elseif kind=="Vacant" then
             local old=past()
             if old then
-                story("An empty post at "..place,old.label.." no longer controls "..place.."."..(if old.name then " The last person to run it was "..old.name.."." else "").." Your crew is due to move in within "..elapsed(b.vacantUntil-w.world)..".",
+                story("An empty post at "..place,old.label.." no longer controls "..place.."."..(if old.name then " The last person to run it was "..old.name.."." else "").." The site is secured. Send staff to take over.",
                     holdings(w,old.owner))
             end
         elseif kind=="Crew arrival" then

@@ -3018,6 +3018,11 @@ visit(17)
 game+=86399
 advance(40)
 assert(w.bases[i].vacantUntil and reads==0 and writes==0 and ids==2)
+local recruit=S.identity(w,"Civilian")
+recruit.originCrew="Civilian" recruit.trust=1 recruit.trait="Bold"
+w.crew={recruit}
+w.families.Crew.funds=S.crew.deployCost(w,i)
+assert(S.crew.deploy(w,recruit.uid,i))
 game+=1 advance(4)
 local base=w.bases[i]
 assert(base.owner=="Crew" and not base.vacantUntil and writes==0 and reads==0)

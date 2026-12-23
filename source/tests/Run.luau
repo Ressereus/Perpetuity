@@ -54,7 +54,18 @@ local function leave(s,w,cfg,site)
     assert(w.claim and w.claim.site==site)
     s.secure(w,site,1,cfg.exitRange)
     assert(not w.claim and w.bases[site].owner=="Vacant")
-    assert(w.bases[site].vacantUntil==w.world+cfg.vacancy)
+    assert(w.bases[site].vacantUntil==w.world)
+end
+-- Arrange a site already run by a local foreman for tests unrelated to staffing.
+local function own(s,w,i)
+    local uid=w.bases[i].head.uid
+    assert(s.change(w,i,crew,uid,"Dispute"))
+    local b=w.bases[i]
+    b.owner,b.vacantUntil=crew,nil
+    b.head=s.newMember(w,crew)
+    b.paidAt,b.since=w.t,w.t
+    s.city.track(w,i)
+    return true
 end
 
 test("Procedural targets, repeatable seeds and rotating bonus pairs", function()
@@ -163,9 +174,9 @@ test("The on-site clock starts on arrival, separate from transit or wanted statu
     assert(not j.flags.fast and not j.flags.cold and j.flags.clean and j.flags.quiet)
 end)
 
-test("Direct and contracted exits leave empty turf, then grant equal ownership and income", function()
+test("Cleared sites stay empty until a paid recruit from the reserve takes over", function()
     -- Shorter pay interval tests that empty sites cannot accrue back pay.
-    local s, cfg = setup({payEvery=20, vacancy=60})
+    local s, cfg = setup({payEvery=20})
     for _, paid in ipairs({false, true}) do
         local w = if paid then draw(s, sampleSeed) else s.new(sampleSeed)
         local old, uid = w.bases[siteIndex].owner, w.bases[siteIndex].head.uid
@@ -180,20 +191,33 @@ test("Direct and contracted exits leave empty turf, then grant equal ownership a
         assert(not table.find(s.land(w,old),siteIndex) and #s.land(w,crew)==0)
         assert(w.pending==fee and w.takes==0 and s.valid(w))
         assert(not s.takedown(w,siteIndex,uid))
-        step(s,w,cfg.vacancy-1)
-        assert(#s.land(w,crew)==0 and w.pending==fee)
-        step(s,w,1)
+        -- Far beyond the old one-day handoff: no crew appears on its own.
+        step(s,w,cfg.payEvery*100)
+        assert(w.bases[siteIndex].owner=="Vacant" and #s.land(w,crew)==0 and w.pending==fee and w.takes==0)
+        local ok,why=s.crew.deploy(w,nil,siteIndex)
+        assert(not ok and why:find("No staff in reserve",1,true))
+        local p=s.identity(w,"Civilian")
+        assert(s.crew.hire(w,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+        w.families[crew].funds=0
+        ok,why=s.crew.deploy(w,p.uid,siteIndex)
+        assert(not ok and why:find("Short by",1,true))
+        local cost=s.crew.deployCost(w,siteIndex)
+        assert(cost==math.floor(pos.rate*15/50)*50)
+        w.families[crew].funds=cost
+        ok=s.crew.deploy(w,p.uid,siteIndex)
+        assert(ok and w.bases[siteIndex].owner==crew and w.bases[siteIndex].head.uid==p.uid and not w.bases[siteIndex].vacantUntil)
+        assert(w.families[crew].funds==0 and w.takes==1 and w.pending==fee)
+        for _,q in ipairs(w.crew or {}) do assert(q.uid~=p.uid) end
         local sites, rate = s.land(w,crew)
-        assert(#sites == 1 and sites[1] == siteIndex and rate == pos.rate)
-        assert(w.pending == fee and not w.claim and w.takes == 1)
-        assert(not s.takedown(w,siteIndex,uid))
-        step(s,w,cfg.payEvery * 0.5)
-        assert(w.pending == fee)
-        step(s,w,cfg.payEvery * 2.5)
-        assert(w.pending == fee + rate * 3)
+        assert(#sites==1 and sites[1]==siteIndex and rate==s.crew.rate(w,siteIndex) and rate>=pos.rate)
+        assert(s.valid(w))
+        local before=w.pending
+        step(s,w,cfg.payEvery*3)
+        assert(w.pending>before and w.takes==1)
         assert(s.change(w,siteIndex,old,w.bases[siteIndex].head.uid))
+        local afterLoss=w.pending
         step(s,w,cfg.payEvery)
-        assert(w.pending == fee + rate * 3)
+        assert(w.pending==afterLoss and w.bases[siteIndex].owner==old)
     end
 end)
 
@@ -210,15 +234,17 @@ test("A family without any territory cannot retaliate after a full sweep", funct
         s.offer(w,pos.x,pos.y)
         s.event(w,pos.x,pos.y,pos.z)
         assert(not w.job and not w.war and not w.event and #s.land(w,crew)==0)
-        step(s,w,cfg.vacancy)
-        step(s,w,cfg.safeTime-1)
+        step(s,w,86400+cfg.safeTime)
         s.contest(w)
-        assert(not w.war and #s.land(w,crew)==catalog.siteCount)
+        assert(not w.war and #s.land(w,crew)==0)
+        for i,site in ipairs(catalog.sites) do
+            if not site.retired then assert(w.bases[i].owner=="Vacant" and w.bases[i].vacantUntil) end
+        end
         step(s,w,1)
         s.contest(w)
         assert(not w.war)
         for _,id in ipairs(s.teams) do s.contest(w,id) end
-        assert(not w.plan and not w.war and #s.land(w,crew)==catalog.siteCount)
+        assert(not w.plan and not w.war and #s.land(w,crew)==0)
     end
 end)
 
@@ -480,7 +506,7 @@ test("Weed Grow receipt uses only the payment delta, no partial account figure",
     assert(not w.feed[1].text:find("70682") and not w.feed[1].text:find("Balance"))
 end)
 test("Fast-forward campaign keeps ownership, funds, history and save size bounded", function()
-    local s,cfg=setup({vacancy=40, wars=true, allowRaids=true, safeTime=12, warGap=15, warWindow=17,
+    local s,cfg=setup({wars=true, allowRaids=true, safeTime=12, warGap=15, warWindow=17,
         firstWar=2, firstText=2, payEvery=60, betweenJobs=20})
     local w=s.new(5678)
     local peak, wars, events, replaced = 0,0,0,0
@@ -530,8 +556,8 @@ test("Fast-forward campaign keeps ownership, funds, history and save size bounde
     assert(peak<1024 and wars>0 and replaced>0 and w.jobs>0 and events>0)
     print("Campaign seconds",w.t,"jobs",w.jobs,"disputes",wars,"rival wins",replaced,"encounters",events,"peak save nodes",peak)
 end)
-test("The calendar, including sleep, controls a full-day vacancy independently of income",function()
-    local s,cfg=setup({vacancy=86400})
+test("The calendar and sleep never hand a cleared site to the crew",function()
+    local s,cfg=setup()
     local w=s.new(72)
     s.update(w,0,pos.x,pos.y,1000)
     assert(s.takedown(w,siteIndex,w.bases[siteIndex].head.uid))
@@ -541,10 +567,11 @@ test("The calendar, including sleep, controls a full-day vacancy independently o
     s.update(w,2,pos.x,pos.y,87399)
     assert(w.bases[siteIndex].owner=="Vacant" and w.pending==0)
     s.update(w,1,pos.x,pos.y,87400)
-    assert(w.bases[siteIndex].owner==crew and w.pending==0)
+    s.update(w,1,pos.x,pos.y,87400+7*86400)
+    assert(w.bases[siteIndex].owner=="Vacant" and w.takes==0 and w.pending==0 and s.valid(w))
 end)
 
-test("A full-day skip advances crew arrival and one offer while raids and income wait for active time",function()
+test("A full-day skip advances one offer while the secured site waits and raids wait for active time",function()
     local s,cfg=setup({wars=true})
     local w=draw(s,sampleSeed)
     s.update(w,.125,pos.x,pos.y,20000)
@@ -558,18 +585,18 @@ test("A full-day skip advances crew arrival and one offer while raids and income
     local before=w.families.M7.funds
     local sent=w.dogSent
     s.update(w,.125,pos.x,pos.y,106400)
-    assert(w.bases[siteIndex].owner==crew and w.takes==1 and w.pending==0)
+    assert(w.bases[siteIndex].owner=="Vacant" and w.takes==0 and w.pending==0)
     assert(w.job and not w.job.active and w.dogSent==sent)
     assert(w.war==war and war.ends-w.t>179 and w.families.M7.funds==before)
     local offer=w.job
     s.update(w,.125,pos.x,pos.y,192800)
-    assert(w.job==offer and w.war==war and w.pending==0 and w.takes==1)
+    assert(w.job==offer and w.war==war and w.pending==0 and w.takes==0 and w.bases[siteIndex].owner=="Vacant")
 end)
 test("The crew can win or lose unattended and intervention shifts outcomes",function()
     local s=setup()
     local function fight(seed, losses)
         local w=s.new(seed)
-        assert(s.change(w,siteIndex,crew,w.bases[siteIndex].head.uid,"Dispute"))
+        assert(own(s,w,siteIndex))
         w.war={site=siteIndex,uid=w.bases[siteIndex].head.uid,attacker="M7",ends=50,defeated=losses,lost=0}
         s.resolve(w,nil)
         return w.bases[siteIndex].owner==crew and 1 or 0
@@ -667,7 +694,10 @@ test("38 active pins and a stable reserved slot for Backroom",function()
         assert(s.secure(w,i,1,300))
     end
     step(s,w,86400)
-    assert(#s.land(w,crew)==38 and w.bases[14].owner=="Vacant")
+    assert(#s.land(w,crew)==0 and w.takes==0 and w.bases[14].owner=="Vacant" and w.bases[14].vacantUntil==0)
+    for i,site in ipairs(catalog.sites) do
+        if not site.retired then assert(w.bases[i].owner=="Vacant" and w.bases[i].vacantUntil) end
+    end
 end)
 -- Generate genuine old-format sites and letters without changing the live catalog.
 do
@@ -730,7 +760,7 @@ do
     end)
     test("Retiring an owned HQ returns the assigned manager to reserve exactly once",function()
         local s,old,w=beforeRetirement()
-        assert(old.change(w,retired,crew,w.bases[retired].head.uid,"Dispute"))
+        assert(own(old,w,retired))
         local person=old.identity(w,crew)
         person.name="Maya Ruiz" person.originCrew="Civilian" person.trust=4
         w.crew={person}
@@ -845,7 +875,7 @@ test("All named officers have one branch and ranks change with ownership",functi
     end
     for i,site in ipairs(catalog.sites) do assert((seen[i]==true)==not site.retired) end
     local old=s.command(w,"S4S")
-    assert(s.change(w,old[1],crew,w.bases[old[1]].head.uid,"Dispute"))
+    assert(own(s,w,old[1]))
     assert(s.command(w,crew)[1]==old[1] and s.rank(w,old[1])=="Foreman")
     assert(s.rank(w,old[2])=="Captain")
     reach(s,w,w.bases[old[2]].head.rankAt)
@@ -860,7 +890,7 @@ test("A 12-site faction has three lieutenants and promotes its senior enforcer o
         assert(s.rank(w,i)==(if k==1 then "Boss" elseif k==2 then "Captain" elseif k<=5 then "Lieutenant" else "Enforcer"))
     end
     local promoted=w.bases[posts[6]].head.uid
-    assert(s.change(w,posts[3],crew,w.bases[posts[3]].head.uid,"Dispute"))
+    assert(own(s,w,posts[3]))
     assert(s.rank(w,posts[6])=="Enforcer")
     reach(s,w,w.bases[posts[6]].head.rankAt)
     assert(s.rank(w,posts[6])=="Lieutenant" and w.bases[posts[6]].head.uid==promoted)
@@ -892,15 +922,15 @@ test("Known members take command directly at successive vacancies with no extra 
 end)
 test("Crew defense clocks use distance at attack time and stay fixed on the drive",function()
     local s,cfg=setup({wars=true})
-    local function own(seed)
+    local function held(seed)
         local w=s.new(seed)
         w.offerAt=99999
-        assert(s.change(w,siteIndex,crew,w.bases[siteIndex].head.uid,"Dispute"))
+        assert(own(s,w,siteIndex))
         w.warAt=cfg.safeTime
         return w
     end
     for _,check in ipairs({{0,300},{4000,360},{8000,420},{13000,420}}) do
-        local w=own(14)
+        local w=held(14)
         w.plan={site=siteIndex,uid=w.bases[siteIndex].head.uid,attacker="M7",at=7200}
         s.update(w,0,pos.x,pos.y,7199)
         assert(w.plan and not w.war)
@@ -913,7 +943,7 @@ test("Crew defense clocks use distance at attack time and stay fixed on the driv
         assert(w.war.ends==due,"arrival on the deadline must count")
     end
     for seed=1,300 do
-        local w=own(seed)
+        local w=held(seed)
         s.update(w,cfg.safeTime,pos.x+3000,pos.y+4000)
         if w.war and w.war.site==siteIndex then
             assert(w.war.ends-w.t==375)
@@ -928,7 +958,7 @@ test("Only an untouched crew defeat raises the default capture threshold to 65",
     local function result(seed,fields,rate,ai)
         local s=setup({raidCapture=rate or 50})
         local w=s.new(133)
-        if not ai then assert(s.change(w,siteIndex,crew,w.bases[siteIndex].head.uid,"Dispute")) end
+        if not ai then assert(own(s,w,siteIndex)) end
         w.war={site=siteIndex,uid=w.bases[siteIndex].head.uid,attacker="M7",lost=0,defeated=0}
         for k,v in pairs(fields or {}) do w.war[k]=v end
         -- After the scheduling draw, these seeds roll <=5 to win the battle.
@@ -1435,7 +1465,7 @@ test("One fixed roll yields 50, 67, 83 or 100 wins out of 100 at a four-person s
             assert(not s.secure(w,siteIndex,1,cfg.exitRange-1))
             local done,won=s.secure(w,siteIndex,1,cfg.exitRange)
             assert(done and not w.claim and w.pending==0 and w.jobs==0)
-            if won then wins+=1 assert(b.vacantUntil==cfg.vacancy)
+            if won then wins+=1 assert(b.owner=="Vacant" and b.vacantUntil~=nil)
             else assert(b.owner==pos.owner and not b.vacantUntil) end
             assert(not s.secure(w,siteIndex,1,300))
         end
@@ -1460,7 +1490,7 @@ test("Clean contract pays once and advances the story on a failed takeover",func
     assert(not s.secure(w,j.site,1,220) and not s.change(w,j.site,crew,j.uid))
     reach(s,w,b.head.due)
     assert(b.head.uid==guard and not b.next and #s.line(w,j.site)==0)
-    step(s,w,cfg.vacancy+1)
+    step(s,w,86401)
     assert(w.takes==0 and w.bases[j.site].owner==j.owner and w.pending==s.value(j))
 end)
 test("A downed defender survives a takeover and returns with the original identity",function()
@@ -1472,8 +1502,13 @@ test("A downed defender survives a takeover and returns with the original identi
     local original=person.name
     assert(s.takedown(w,siteIndex,b.head.uid,{{uid=person.uid,down=true,look="oldModel"},{uid=s.identity(w,group).uid,dead=true}}))
     assert(s.odds(w.claim)==100 and s.secure(w,siteIndex,0,200))
-    step(s,w,cfg.vacancy)
-    assert(#w.displaced==1 and w.displaced[1].grudge==1 and w.bases[siteIndex].owner==crew)
+    assert(#w.displaced==1 and w.displaced[1].grudge==1 and w.bases[siteIndex].owner=="Vacant")
+    local recruit=s.identity(w,"Civilian")
+    assert(s.crew.hire(w,{uid=recruit.uid,name=recruit.name,owner="Civilian",role="Local",status="Met"}))
+    w.families[crew].funds=s.crew.deployCost(w,siteIndex)
+    assert(s.crew.deploy(w,recruit.uid,siteIndex))
+    assert(w.bases[siteIndex].owner==crew and w.bases[siteIndex].head.uid==recruit.uid)
+    step(s,w,100)
     w=Mail.snapshot(w) Mail.init(w)
     w.event=nil
     s.event(w,0,0,0,group,"oldModel",true)
@@ -1868,7 +1903,7 @@ test("Territory changes unattended combat odds by two points per site, capped in
         active[k]=if k=="defeated" or k=="lost" then 1 else true
         assert(s.territoryEdge(w,active)==0)
     end
-    assert(s.change(w,a.site,crew,a.uid,"Dispute"))
+    assert(own(s,w,a.site))
     assert(s.territoryEdge(w,raid(crew,"M7"))==2 and s.territoryEdge(w,raid("M7",crew))==-2)
     assert(s.territoryEdge(w,raid("M7","S4S"))==4)
     w.war=raid("Independent",crew)
@@ -1963,7 +1998,7 @@ test("Regaining a lost branch cancels a promotion that no longer fits",function(
     local w=s.new(296)
     local order=s.command(w,"S4S")
     local a,b=order[1],order[2]
-    assert(s.change(w,a,crew,w.bases[a].head.uid,"Dispute"))
+    assert(own(s,w,a))
     local deadline=w.bases[b].head.rankAt
     assert(deadline and s.rank(w,b)=="Captain")
     assert(s.change(w,a,"S4S",w.bases[a].head.uid,"Dispute"))
@@ -1976,7 +2011,7 @@ test("Site income, the contract and a later clean exit share one 9 AM deposit af
     local w=draw(s,sampleSeed)
     local j=w.job
     local other=if j.site==1 then 2 else 1
-    assert(s.change(w,other,crew,w.bases[other].head.uid,"Dispute"))
+    assert(own(s,w,other))
     w.t=cfg.payEvery-1
     assert(s.accept(w) and s.takedown(w,j.site,j.uid))
     local first=w.pending
@@ -2086,8 +2121,10 @@ test("A post keeps its own command history and a dated report after succession a
     assert(not list[4].name and list[5].name==leader.name and list[5].at==900)
     assert(edition.copy:find(guard.name,1,true) and not edition.copy:find("M7",1,true))
     assert(s.change(saved,siteIndex,crew,saved.bases[siteIndex].head.uid,"Turf"))
-    saved.world=saved.bases[siteIndex].vacantUntil
-    step(s,saved,0)
+    local p=s.identity(saved,"Civilian")
+    assert(s.crew.hire(saved,{uid=p.uid,name=p.name,owner="Civilian",role="Local",status="Met"}))
+    saved.families[crew].funds=s.crew.deployCost(saved,siteIndex)
+    assert(s.crew.deploy(saved,p.uid,siteIndex))
     list=s.city.timeline(saved,siteIndex)
     assert(#list==6 and list[1].owner==crew and list[2].owner=="Vacant" and not list[2].name)
     assert(#s.city.timeline(w,siteIndex)==5)
@@ -2263,5 +2300,3 @@ test("A fallen foreman cannot come back when the invading family loses its last 
     assert(not s.crew.find(w,person.uid) and s.valid(w))
 end)
 print("All campaign tests passed",passed)
-require("./original-guard-count")
-require("./siteview-breakdown")
