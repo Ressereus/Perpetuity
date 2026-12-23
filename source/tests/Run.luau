@@ -2263,3 +2263,4 @@ test("A fallen foreman cannot come back when the invading family loses its last 
 end)
 print("All campaign tests passed",passed)
 require("./original-guard-count")
+require("./siteview-breakdown")

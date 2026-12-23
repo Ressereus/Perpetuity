@@ -221,18 +221,34 @@ function M.card(w,rt,C,S,cfg,d)
     end
 
     local standing,guards,leader=0,{},nil
+    local wounded,dead=0,0
     for _,p in ipairs(rt.actors) do
         if p.owner~=s.owner or p.role=="raider" then continue end
         local uid=if p.role=="head" then s.uid elseif p.identity then p.identity.uid else nil
         if not uid or guards[uid] then continue end
-        if p.role=="head" then leader=if p.killed then "down" elseif p.down then nil elseif war and p.prone then "wounded" else "active" end
-        if p.down or p.killed or (p.prone and p.role~="head" and cfg.countIncapacitated) then continue end
         guards[uid]=true
-        standing+=1
+        local head=p.role=="head"
+        local gone=p.killed or p.lastState=="Dead" or (p.observation and p.observation.outcome=="Dead")
+        local hurt=not gone and p.prone and cfg.countIncapacitated
+        if head then
+            leader=if gone then "dead" elseif p.down then nil elseif hurt then "wounded" else "active"
+            if hurt then wounded+=1 elseif not gone and not p.down then standing+=1 end
+        elseif gone then
+            dead+=1
+        elseif p.down then
+            -- Streamed out or temporarily unavailable: not proof of death.
+        elseif hurt then
+            wounded+=1
+        else
+            standing+=1
+        end
     end
-    if war and war.leaderDown then leader="down" end
-    if leader or standing>0 or b.head.due then info.remaining=standing end
-    info.status=if leader=="down" then "Leader down" elseif b.head.due then "Leader post vacant"
+    if war and war.leaderDown then leader="dead" end
+    info.wounded=wounded
+    info.dead=dead
+    info.breakdown=not war
+    if leader or standing>0 or wounded>0 or dead>0 or b.head.due then info.remaining=standing end
+    info.status=if leader=="dead" then "Leader dead" elseif b.head.due then "Leader post vacant"
         elseif leader=="wounded" then "Leader wounded" elseif leader then "Leader active" else "Leader unconfirmed"
     if war then
         info.action="Turf war"
@@ -246,7 +262,7 @@ end
 function M.draw(info,face,width,rect,dot,line,label,emblems,colors,night,white,body,mint,red,gold)
     local tone=colors[info.id] or body
     local small=face(18)
-    rect(0,0,378,if info.attackers then 145 else 119,night,16,.91)
+    rect(0,0,378,if info.attackers or info.breakdown then 145 else 119,night,16,.91)
     emblems.draw(info.id,28,24,11,tone,rect,dot,line)
     label(info.owner,47,12,175,tone,face(20,true))
     label(info.action,223,13,139,if info.action=="Alerted" then red else gold,face(18,true),1)
@@ -265,5 +281,11 @@ function M.draw(info,face,width,rect,dot,line,label,emblems,colors,night,white,b
     local n=info.remaining
     local count=if n then n..(if n==1 then " defender left" else " defenders left") elseif info.pending then "Handoff on hold" else "Assessing"
     label(count,199,87,162,if n==0 then mint else white,face(18,true),1)
+    if info.breakdown then
+        local wounded=info.wounded or 0
+        local dead=info.dead or 0
+        label(wounded.." wounded",17,112,170,if wounded>0 then gold else body,small)
+        label(dead..(if dead==1 then " guard dead" else " guards dead"),180,112,181,if dead>0 then red else body,small,1)
+    end
 end
 return M

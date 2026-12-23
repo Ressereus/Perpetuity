@@ -3052,13 +3052,23 @@ rtView.actors={
 }
 local card=readCard()
 assert(card.title==zone.center.label and card.owner==World.groups[zone.owner].label and card.remaining==2)
+assert(card.wounded==1 and card.dead==1 and card.breakdown and card.status=="Leader active")
 assert(readCard(cfg.radius+2) and not readCard(cfg.radius+20))
 for _,size in ipairs({{1280,720},{2560,1440},{3440,1440},{1024,768}}) do
     sw,sh=size[1],size[2]
     drawn={}
     draw(fake.ui,{siteCard=card})
     sees("2 defenders left")
+    sees("1 wounded")
+    sees("1 guard dead")
 end
+card.lift=104
+drawn={}
+draw(fake.ui,{siteCard=card})
+sees("2 defenders left")
+sees("1 wounded")
+sees("1 guard dead")
+card.lift=nil
 local oldClaim,oldWar=w.claim,w.war
 w.claim={site=3,guards={{uid=7000},{uid=7001,dead=true},{uid=7002,down=true}}}
 assert(readCard(140).remaining==1 and not readCard(190))
@@ -3093,7 +3103,7 @@ w.war.leaderDown=true
 zone.raiders=11
 for _,p in ipairs(rtView.actors) do p.down=true end
 card=readCard()
-assert(card.attackers==0 and card.remaining==0 and card.incoming==0 and card.status=="Leader down")
+assert(card.attackers==0 and card.remaining==0 and card.incoming==0 and card.status=="Leader dead")
 assert(w.war.defeated==3)
 zone.battle=nil zone.raiders=nil zone.priorLosses=nil
 local owner=zone.owner

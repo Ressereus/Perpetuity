@@ -2764,7 +2764,20 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local scene=rt.scene
             if scene and w.options.diagnostics then v.diagnostic=scene.info
             elseif scene and w.options.alerts then
-                v.siteCard=components.siteView.card(w,rt,C,S,cfg,distance(rt.x,rt.y,rt.z,scene.center))
+                local card=components.siteView.card(w,rt,C,S,cfg,distance(rt.x,rt.y,rt.z,scene.center))
+                if card then
+                    local open=false
+                    local phone=vise.gameui and vise.gameui.phone
+                    if phone and phone.is_open then
+                        local ok,value=pcall(phone.is_open)
+                        open=ok and value==true
+                    end
+                    if not open then
+                        open=call("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK","h,b->b",rt.me,true)==true
+                    end
+                    if open then card.lift=104 end
+                end
+                v.siteCard=card
             end
             if (w.plan or a) and v.notices then
                 for _,n in ipairs(v.notices) do
@@ -3782,5 +3795,4 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     log("Loading 0.5.12. Waiting for free roam.")
 end
 return launch
-
 

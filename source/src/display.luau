@@ -421,11 +421,12 @@ function Display.draw(ui,v,angle)
             bottom+=162
         elseif v.siteCard then
             left=sw-407*scale
-            local height=if v.siteCard.attackers then 145 else 119
-            top=sh-(bottom+height)*scale
+            local height=if v.siteCard.attackers or v.siteCard.breakdown then 145 else 119
+            local lift=(v.siteCard.lift or 0)*scale
+            top=sh-(bottom+height)*scale-lift
             reserve(left,top,height*scale)
             sites.draw(v.siteCard,face,width,rect,dot,line,label,content.emblems,colors,night,white,body,mint,red,gold)
-            bottom+=height+9
+            bottom+=height+9+(v.siteCard.lift or 0)
         end
         local notices=v.notices or (v.toast and {v.toast})
         if not notices then return end
@@ -1125,4 +1126,3 @@ function Display.draw(ui,v,angle)
 end
 
 return Display
-
