@@ -464,7 +464,7 @@ function Display.draw(ui,v,angle)
     end
     line(34,106,1406,106,rule)
     line(34,790,1406,790,rule)
-    local prev,nextTab=(if v.buttons then v.buttons.tabs else "Q / E"):match("(%w+)%s*/%s*(%w+)")
+    local prev,nextTab=(if v.buttons then v.buttons.tabs else "A / E"):match("(%w+)%s*/%s*(%w+)")
     local function shoulder(x,s)
         if not s then return end
         rect(x,35,37,35,tile,10)

@@ -118,7 +118,8 @@ return function(input,cfg,call,log,events)
         if b=="DPAD_RIGHT" or (b=="RB" and not raw) then key=key or input.is_down("E") or input.just_pressed("E") end
         if not raw then
             if b=="A" then key=key or input.is_down("SPACE") or input.just_pressed("SPACE") end
-            if b=="LB" then key=key or input.is_down("Q") or input.just_pressed("Q") end
+            if b=="LB" then key=key or input.is_down("Q") or input.just_pressed("Q") or input.is_down("A") or input.just_pressed("A") end
+            if b=="RB" then key=key or input.is_down("A") or input.just_pressed("A") end
         end
         local tapped=input.pad_just_pressed(b)
         if direct then

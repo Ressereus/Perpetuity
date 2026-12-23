@@ -2440,7 +2440,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             else ui.open=false end
             return
         end
-        local cycle=if pressed("Q","LB") then -1 elseif pressed("E","RB") then 1 else 0
+        local cycle=if pressed("Q","LB") or (pressed("A") and not padInput.pressed("A")) then -1 elseif pressed("E","RB") then 1 else 0
         if cycle~=0 then
             selectTab(cycle)
             if ui.gamepad and ui.tab~=4 then enterTab() end
@@ -2671,7 +2671,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
     end
 
-    local menuKeys={cfg.key,cfg.intelKey,"ENTER","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","Q","E"}
+    local menuKeys={cfg.key,cfg.intelKey,"ENTER","BACKSPACE","DELETE","SPACE","UP","DOWN","LEFT","RIGHT","A","Q","E"}
     local menuButtons={"A","B","X","Y","LB","RB","RS","DPAD_DOWN","DPAD_UP","DPAD_LEFT","DPAD_RIGHT"}
     -- Only the buttons held on the closing frame can keep the release guard
     -- alive. Starting a different gameplay action must not extend capture.
@@ -3795,4 +3795,3 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     log("Loading 0.5.12. Waiting for free roam.")
 end
 return launch
-

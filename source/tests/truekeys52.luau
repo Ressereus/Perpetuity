@@ -25,13 +25,16 @@ local function tick(capturing,k)
         assert(not blocked[id],"blocked menu navigation")
     end
 end
-for _,k in ipairs({"E","Q","SPACE","ENTER","BACKSPACE","RIGHT","LEFT","UP","DOWN"}) do
+for _,k in ipairs({"E","Q","A","SPACE","ENTER","BACKSPACE","RIGHT","LEFT","UP","DOWN"}) do
     tick(false,k) assert(not next(blocked),"captured free-roam "..k)
 end
 for k,id in pairs({Q=0x970EED9E,RIGHT=0x35FE20E3,LEFT=0xCD5E4FF4,UP=0x59E9DC49,DOWN=0x7DBCD016,BACKSPACE=0xF1142FE4}) do
     tick(true,k) assert(blocked[id],"unprotected action on "..k)
     tick(false) assert(not next(blocked),"unnecessary capture after "..k)
 end
+tick(true,"A")
+assert(blocked[0x970EED9E],"AZERTY Q position unprotected")
+tick(false) assert(not next(blocked),"unnecessary capture after A")
 tick(true,"E")
 assert(blocked[0x8FD015D8] and blocked[0x41AC83D1],"missing movement or loot guard")
 for n=1,16 do
@@ -62,5 +65,7 @@ local function mirror(k,id,b)
 end
 mirror("E",0x17BEC168,"RB")
 mirror("Q",0xE885EF16,"LB")
+mirror("A",0x17BEC168,"RB")
+mirror("A",0xE885EF16,"LB")
 mirror("SPACE",0xC7B5340A,"A")
 print("PASS TrueKeys capture, E release window, menu controls, E/RB and Space/A aliases, real controller")

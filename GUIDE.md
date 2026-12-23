@@ -7,7 +7,7 @@ See INSTALL.txt for setup. The game keeps running with the menu open.
 | Action | Keyboard | Controller |
 |---|---|---|
 | Open or close Perpetuity | F3 by default | R3 + D-pad Down |
-| Change tabs | Q / E | L1 / R1 or LB / RB |
+| Change tabs | A / E (AZERTY) | L1 / R1 or LB / RB |
 | Navigate | Arrow keys | D-pad or left stick |
 | Select or go back | Enter / Backspace | Cross / Circle or A / B |
 | Help when prompted | H | D-pad Left |
