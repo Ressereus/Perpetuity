@@ -62,7 +62,7 @@ fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_people.luau'),library)
 fs.mkdirSync(path.join(__dirname,'lib'),{recursive:true});
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_people.luau'),library);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_crew.luau'),personnel);
-const fronts=compact((section("FrontsData","frontscatalog")+section("HomeData","homecatalog")+section("Fronts","fronts")+'\nreturn {fronts=Fronts}\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+const fronts=compact((section("FrontsData","frontscatalog")+section("HomeData","homecatalog")+section("GarageData","garagecatalog")+section("Fronts","fronts")+'\nreturn {fronts=Fronts}\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
 if(Buffer.byteLength(fronts)>262144) throw Error("VISE fronts module size limit exceeded: "+Buffer.byteLength(fronts));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_fronts.luau'),fronts);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_fronts.luau'),fronts);

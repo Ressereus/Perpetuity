@@ -389,7 +389,7 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     assert(b.balance==2000000-135000 and #S2.said==1 and S2.said[1].who=="Fronts")
     input(0,0,true)
     assert(not ui.fronts.confirm and ui.fronts.msg:find("already own",1,true) and saves==1)
-    -- Right cycles Market -> Dirty cash -> Homes -> Rentals -> Portfolio; Left goes back.
+    -- Right cycles Market -> Dirty cash -> Homes -> Rentals -> Garages -> Portfolio; Left goes back.
     input(1,0,false)
     assert(ui.fronts.mode==3 and ui.fronts.at==1)
     input(0,0,true)
@@ -399,7 +399,11 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     input(1,0,false)
     assert(ui.fronts.mode==5 and ui.fronts.at==1)
     input(1,0,false)
+    assert(ui.fronts.mode==6 and ui.fronts.at==1)
+    input(1,0,false)
     assert(ui.fronts.mode==1 and ui.fronts.at==1)
+    input(-1,0,false)
+    assert(ui.fronts.mode==6)
     input(-1,0,false)
     assert(ui.fronts.mode==5)
     input(-1,0,false)
@@ -1309,6 +1313,174 @@ test("Residential HUD cards and validation cover owned, rented, vacant and for-s
     f.rented[1]=nil f.homes[1]=nil
     f.rented={[1]=true}
     assert(not S.valid(w),"rented home without ownership must be rejected")
+end)
+
+test("Garage catalogue has 140 Vice Living garages, 125 standalone and 15 attached to homes",function()
+    assert(#F.garages==140)
+    local attached,standalone,spaces=0,0,{}
+    local minPrice,maxPrice=math.huge,0
+    for id,g in ipairs(F.garages) do
+        assert(type(g[1])=="string" and type(g[2])=="string")
+        assert(type(g[3])=="number" and type(g[4])=="number" and type(g[5])=="number")
+        assert(type(g[6])=="number" and g[6]>0 and type(g[7])=="number" and g[7]>=1 and g[7]<=4)
+        assert(type(g[8])=="number" and g[8]>=0 and g[8]<=#F.homes)
+        assert(type(g[9])=="number" and type(g[10])=="number" and type(g[11])=="number" and type(g[12])=="number")
+        if g[8]>0 then attached+=1 else standalone+=1 end
+        spaces[g[7]]=(spaces[g[7]] or 0)+1
+        minPrice=math.min(minPrice,g[6]) maxPrice=math.max(maxPrice,g[6])
+    end
+    assert(attached==15 and standalone==125)
+    assert(spaces[1]==40 and spaces[2]==88 and spaces[3]==3 and spaces[4]==9)
+    assert(minPrice==10500 and maxPrice==131000)
+    assert(F.garages[1][1]=="Garage 1, Kelly County" and F.garages[1][6]==31000 and F.garages[1][7]==2 and F.garages[1][8]==0)
+end)
+
+test("Buying a home includes its attached garages; selling requires them to be empty",function()
+    local w=quietWorld(723)
+    local f=w.fronts
+    local b=bank(3000000)
+    local gid,homeId
+    for id,g in ipairs(F.garages) do if g[8]>0 then gid,homeId=id,g[8] break end end
+    assert(gid and homeId and not f.garages[gid])
+    local ok,msg=F.buyGarage(w,gid,b.call)
+    assert(not ok and msg:find("comes with "..F.homes[homeId][1],1,true) and b.balance==3000000)
+    local price=F.homes[homeId][7]
+    ok,msg=F.buyHome(w,homeId,b.call)
+    assert(ok and f.homes[homeId] and f.garages[gid] and b.balance==3000000-price)
+    assert(msg:find("with 1 garage",1,true) or msg:find("with 1 garages",1,true) or msg:find("garage",1,true),msg)
+    local owned,spaces,used=F.garagesSummary(w)
+    assert(owned==#F.homeGarages(homeId) and spaces>=F.garages[gid][7] and used==0)
+    assert(#F.garageActions(w,gid)==0,"an attached garage cannot be sold separately")
+    local sg,sv,swhy=F.sellGarage(w,gid,b.call)
+    assert(not sg and sv==nil and swhy:find("Sell the home instead",1,true),swhy)
+    -- A car inside the attached garage blocks the home sale until it is removed.
+    f.garageCars[gid]={"0xDEADBEEF"}
+    assert(S.valid(w))
+    local bankBefore=b.balance
+    local sold,value,why=F.sellHome(w,homeId,b.call)
+    assert(not sold and value==nil and why:find("Empty the attached garage",1,true) and b.balance==bankBefore)
+    f.garageCars[gid]=nil
+    sold,value,why=F.sellHome(w,homeId,b.call)
+    assert(sold and value==math.floor(price*.5) and f.homes[homeId]==nil and f.garages[gid]==nil)
+end)
+
+test("Standalone garages are bought and sold directly, with vehicle spaces and storage protection",function()
+    local w=quietWorld(724)
+    local f=w.fronts
+    local b=bank(200000)
+    local gid=1
+    local g=F.garages[gid]
+    assert(g[8]==0 and g[6]==31000 and g[7]==2)
+    local ok,msg=F.buyGarage(w,gid,b.call)
+    assert(ok and f.garages[gid] and b.balance==169000 and msg:find("2 vehicle spaces",1,true),msg)
+    local owned,spaces,used=F.garagesSummary(w)
+    assert(owned==1 and spaces==2 and used==0)
+    local before=b.balance
+    ok,msg=F.buyGarage(w,gid,b.call)
+    assert(not ok and msg:find("already own",1,true) and b.balance==before)
+    assert(#F.garageActions(w,gid)==1 and F.garageActions(w,gid)[1]=="Sell")
+    -- Stored vehicles protect the garage from being sold empty-handed.
+    f.garageCars[gid]={"0xDEADBEEF"}
+    local sold,value,why=F.sellGarage(w,gid,b.call)
+    assert(not sold and value==nil and why:find("Remove the stored vehicles",1,true) and b.balance==before)
+    f.garageCars[gid]=nil
+    sold,value,why=F.sellGarage(w,gid,b.call)
+    assert(sold and value==15500 and why:find("Credited directly",1,true) and f.garages[gid]==nil and b.balance==before+15500)
+    assert(not F.sellGarage(w,gid,b.call))
+end)
+
+test("The Garages page buys and sells standalone garages and explains home-attached ones",function()
+    local w=quietWorld(725)
+    local f=w.fronts
+    local b=bank(500000)
+    local S2=dummyS()
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=500000}
+    local v={tabs=false}
+    local saves=0
+    local function save() saves+=1 return true end
+    local function input(dx,dy,enter) F.input(ui,w,S2,C,rt,dx,dy,enter or false,save,b.call) end
+    input(0,0,false)
+    -- Market -> Dirty cash -> Homes -> Rentals -> Garages.
+    input(1,0,false) input(1,0,false) input(1,0,false) input(1,0,false)
+    assert(ui.fronts.mode==6 and ui.fronts.at==1)
+    local gid=F.rows(w,C,6)[1]
+    local g=F.garages[gid]
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Buy" and v.business.selGarage==gid and not v.business.selGarageOwned)
+    local text=render(v,ui)
+    for _,needle in ipairs({"Garages","Garages owned","Vehicle spaces","Clean rent / day",g[1],"For sale","Purchase price",F.money(g[6]),"None - sold separately","Buy this garage outright"}) do
+        assert(text:find(needle,1,true),needle.." missing from garages page")
+    end
+    input(0,0,true)
+    assert(ui.fronts.confirm==gid and not f.garages[gid])
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Confirm" and v.back=="Cancel")
+    input(0,0,true)
+    assert(f.garages[gid]==true and b.balance==500000-g[6] and saves==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Manage" and v.business.selGarageOwned and v.business.selGarageSpaces==g[7])
+    text=render(v,ui)
+    for _,needle in ipairs({"Owned","0 / "..g[7],"Bought "..g[1]}) do
+        assert(text:find(needle,1,true),needle.." missing from owned garage view")
+    end
+    assert(F.back(ui)==true) -- clear the purchase receipt to reveal the garage hint
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    for _,needle in ipairs({"Open Manage to sell it","Native vehicle storage is not wired yet"}) do
+        assert(text:find(needle,1,true),needle.." missing from owned garage hint")
+    end
+    input(0,0,true)
+    assert(ui.fronts.garageManage==gid and ui.fronts.garageChoice==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Choose" and v.nav=="Action")
+    text=render(v,ui)
+    assert(text:find("> Sell  for "..F.money(math.floor(g[6]*.5)).." paid to bank now",1,true))
+    local before=b.balance
+    input(0,0,true)
+    assert(f.garages[gid]==nil and b.balance==before+math.floor(g[6]*.5) and saves==2)
+    -- An attached garage cannot be bought alone; its row explains which home includes it.
+    local attachedId
+    for id,row in ipairs(F.garages) do if row[8]>0 then attachedId=id break end end
+    ui.fronts.at=assert(table.find(F.rows(w,C,6),attachedId))
+    assert(F.back(ui)==true) -- clear the previous sale receipt
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary==nil and v.business.selGarageHome>0)
+    text=render(v,ui)
+    assert(text:find("Comes with "..F.homes[v.business.selGarageHome][1],1,true))
+    assert(text:find("Buy that home to get it automatically",1,true))
+end)
+
+test("Garage HUD cards and validation cover standalone, owned and home-attached garages",function()
+    local w=quietWorld(726)
+    local f=w.fronts
+    local g=F.garages[1]
+    local rt={x=g[3],y=g[4],z=g[5]}
+    local info=F.card(w,C,rt)
+    assert(info and info.action=="For sale" and info.owner=="For sale")
+    assert(info.frontStats[1][1]=="For sale" and info.frontStats[1][2]=="Price $31000" and info.frontStats[1][3]=="2 spaces")
+    f.garages[1]=true
+    info=F.card(w,C,rt)
+    assert(info.action=="Your garage" and info.status=="0 / 2 vehicle spaces used")
+    assert(info.frontStats[1][1]=="Owned" and info.frontStats[1][2]=="0 / 2 vehicles" and info.frontStats[1][3]=="Standalone")
+    f.garageCars[1]={"0xDEADBEEF"}
+    info=F.card(w,C,rt)
+    assert(info.status=="1 / 2 vehicle spaces used")
+    assert(S.valid(w))
+    local function bad(field,value)
+        local old=f[field]
+        f[field]=value
+        local ok=S.valid(w)
+        f[field]=old
+        assert(not ok,field.." corruption accepted")
+    end
+    bad("garages",{[0]=true}) bad("garages",{[141]=true}) bad("garages",{[1]="yes"})
+    bad("garageCars",{[2]={"0xDEADBEEF"}}) -- cars in a garage not owned
+    bad("garageCars",{[1]={"a","b","c"}}) -- more cars than the two spaces
+    bad("garageCars",{[1]={42}})
+    f.garageCars[1]=nil
+    f.garageCars={[2]={"0xDEADBEEF"}}
+    assert(not S.valid(w),"cars stored without owning the garage must be rejected")
 end)
 
 print(string.format("All %d business-front tests passed",passed))

@@ -20,7 +20,7 @@ in Licenses and the font notices in Files/Perpetuity/scripts/InPerpetuityFonts.
 - [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) and [Luau](https://github.com/luau-lang/luau) provide the mod runtime and scripting support.
 - [Kerosene](https://github.com/ACDevkit/Kerosene) provided model catalog data and the basis for the bank adapter. The release also credits the [ViceHook](https://github.com/0x000NULL/vicehook) contributors.
 - The business names, kinds, areas, coordinates and prices in the fronts catalogue were adapted from [Rent Mod](https://github.com/extralifemike/gta6-rent-mod) by extralifemike (v1.0).
-- The residential names, kinds, districts, coordinates, prices, room counts and floor areas in the homes catalogue were adapted from [Vice Living](https://github.com/pictoe/vice-living) by pictoe (v1.20).
+- The residential names, kinds, districts, coordinates, prices, room counts, floor areas, garage spaces and garage door positions in the homes and garages catalogues were adapted from [Vice Living](https://github.com/pictoe/vice-living) by pictoe (v1.20).
 - The interface uses [Inter](https://rsms.me/inter/) and [Barlow](https://github.com/jpt/barlow). The VISE UI kit atlas contains Roboto glyphs.
 
 The distribution includes the applicable MIT, SIL Open Font License and Apache 2.0 notices. Those licenses apply to their respective components.
