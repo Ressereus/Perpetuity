@@ -57,7 +57,7 @@ If there are not enough recruits in reserve, the message says how many are requi
 
 ## Buy businesses and launder cash
 
-The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists all **512 businesses for sale**, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
+The **Fronts** tab sits between News and Options. It has five pages: **Portfolio** shows the businesses you own, **Market** lists all **512 businesses for sale**, **Dirty cash** shows each owned base's dirty reservoir, **Homes** lists **128 residential properties for sale**, and **Rentals** manages the homes you own. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase, rental action or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation, action menu or receipt, returns to the tabs, and then closes the menu.
 
 The catalogue contains every real shop from the Rent Mod v1.0 list: **511 Leonida businesses** (restaurants, bars, convenience stores, gas stations, gun stores, mod shops, gyms, car rentals and all the style, care and nightlife shops) plus the private **Gibson Brothers Bank**, for **512 fronts** in total. About a quarter of the shops (**127**) are **Unavailable**: they stay visible in Market with `Unavailable` shown instead of the price, cannot be bought by the player or by rival gangs, and show `Unavailable - not for sale` in their detail panel and HUD card. The original 29 curated fronts keep their individual profiles and all remain purchasable. The other shop kinds launder too, with rates from 3% to 10% per cycle and fees from 15% to 22%. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. In **Portfolio**, press **Enter** on an owned front to open its action menu. Selling always pays half the purchase price directly into your bank, even while the front is under attack. Purchases and paid actions pause when the campaign cannot be saved.
 
@@ -87,6 +87,21 @@ Owned fronts wash dirty money every 10-minute play cycle. Each front washes a pe
 **Stores only launder.** **Strip clubs also generate dirty receipts** themselves: Delights Cabaret adds $3,600 per cycle, while The Vault and NINE1NINE add $5,600 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
 
 The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
+
+## Homes and rental income
+
+The **Homes** page lists **128 residential properties** adapted from Vice Living v1.20: **55 houses, 13 mansions, 59 trailers and 1 houseboat**, from **$8,500 to $4,240,000**. Each entry shows its kind, district, number of rooms, floor area and purchase price.
+
+You **buy homes outright** from your story bank account; you never rent your own home as a tenant. A newly bought home is vacant and earns nothing until you put it on the rental market:
+
+1. Open **Rentals** and select one of your homes.
+2. Press **Enter** to open its action menu.
+3. Choose **Rent out** and press **Enter**.
+4. The home then pays **clean rent equal to about 0.8% of its purchase price per game day**, rounded down. For example, House 1 in Kelly County costs $325,000 and pays **$2,600 per day**.
+
+Clean rent is paid every game day at **noon** into your pending BuckMe payout, alongside any clean fronts proceeds. It is ordinary clean income: homes never launder dirty money, never produce dirty cash and are not targeted by gang attacks. From **Rentals → Enter** you can **Stop renting** (the home becomes vacant again) or **Sell** it for 50% of the purchase price, credited directly to your bank. Selling a rented home clears its rental automatically.
+
+Standing within about 28 metres of a home shows a HUD card with its status: for sale with price and rent, owned and vacant, or rented out with its daily rent.
 
 ## Fronts on the map
 

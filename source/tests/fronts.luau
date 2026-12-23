@@ -389,13 +389,21 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     assert(b.balance==2000000-135000 and #S2.said==1 and S2.said[1].who=="Fronts")
     input(0,0,true)
     assert(not ui.fronts.confirm and ui.fronts.msg:find("already own",1,true) and saves==1)
-    -- Right cycles Market -> Dirty cash -> Portfolio; Left goes back.
+    -- Right cycles Market -> Dirty cash -> Homes -> Rentals -> Portfolio; Left goes back.
     input(1,0,false)
     assert(ui.fronts.mode==3 and ui.fronts.at==1)
     input(0,0,true)
     assert(not ui.fronts.confirm and not ui.fronts.msg,"Enter does nothing on Dirty cash")
     input(1,0,false)
+    assert(ui.fronts.mode==4 and ui.fronts.at==1)
+    input(1,0,false)
+    assert(ui.fronts.mode==5 and ui.fronts.at==1)
+    input(1,0,false)
     assert(ui.fronts.mode==1 and ui.fronts.at==1)
+    input(-1,0,false)
+    assert(ui.fronts.mode==5)
+    input(-1,0,false)
+    assert(ui.fronts.mode==4)
     input(-1,0,false)
     assert(ui.fronts.mode==3)
     input(-1,0,false)
@@ -507,7 +515,8 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     end
     assert(F.back(ui)==true and ui.fronts.manage==nil)
     -- Dirty cash page: one owned base with $1,234 of $4,750 dirty stock.
-    F.input(ui,w,S2,C,rt,-1,0,false,function() return true end,b.call)
+    F.input(ui,w,S2,C,rt,1,0,false,function() return true end,b.call)
+    F.input(ui,w,S2,C,rt,1,0,false,function() return true end,b.call)
     assert(ui.fronts.mode==3 and ui.fronts.at==1)
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business.mode==3 and v.business.selBase==1 and v.business.selStock==1234 and v.business.selCap==4750)
@@ -1133,6 +1142,173 @@ test("About a quarter of the shops are unavailable, refused at purchase and show
     local card=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
     assert(card.action=="Unavailable" and card.owner=="Not for sale" and card.status=="Closed to buyers")
     assert(card.frontStats[1][1]=="Unavailable" and card.frontStats[2][1]=="Speed -")
+end)
+
+test("Residential catalogue has 128 Vice Living homes with kinds, prices and daily rents",function()
+    assert(#F.homes==128)
+    local kinds={}
+    local minPrice,maxPrice=math.huge,0
+    for id,h in ipairs(F.homes) do
+        assert(type(h[1])=="string" and type(h[2])=="string" and type(h[3])=="string")
+        assert(type(h[4])=="number" and type(h[5])=="number" and type(h[6])=="number")
+        assert(type(h[7])=="number" and h[7]>0 and type(h[8])=="number" and h[8]>0 and type(h[9])=="number" and h[9]>0)
+        kinds[h[2]]=(kinds[h[2]] or 0)+1
+        minPrice=math.min(minPrice,h[7]) maxPrice=math.max(maxPrice,h[7])
+        assert(F.homeRent(id)==math.floor(h[7]*F.rentRate))
+        assert(F.rentRate==.008)
+    end
+    assert(kinds.House==55 and kinds.Mansion==13 and kinds.Trailer==59 and kinds.Houseboat==1)
+    assert(minPrice==8500 and maxPrice==4240000)
+    assert(F.homes[1][1]=="House 1, Kelly County" and F.homes[1][7]==325000 and F.homeRent(1)==2600)
+end)
+
+test("Buying a home debits the bank, renting it out pays clean rent every noon, selling credits the bank",function()
+    local w=quietWorld(720)
+    local f=w.fronts
+    local b=bank(500000)
+    local ok,msg=F.buyHome(w,1,b.call)
+    assert(ok and msg:find("Bought House 1, Kelly County",1,true),msg)
+    assert(f.homes[1]==true and not f.rented[1] and b.balance==175000)
+    local before=b.balance
+    ok,msg=F.buyHome(w,1,b.call)
+    assert(not ok and msg:find("already own",1,true) and b.balance==before)
+    -- A vacant home earns nothing.
+    f.noon=12*3600 w.world=12*3600 w.pending=0
+    local events={}
+    assert(F.payNoon(w,C,f,12*3600,events)==0 and w.pending==0 and f.rentEarned==0)
+    -- Rent it out: $2,600 clean per day, paid at noon into BuckMe.
+    f.noon=12*3600
+    ok,msg=F.toggleRent(w,1)
+    assert(ok and f.rented[1]==true and msg:find("$2,600 clean per day",1,true),msg)
+    events={}
+    local paid=F.payNoon(w,C,f,12*3600,events)
+    assert(paid==2600 and w.pending==2600 and f.banked==2600 and f.rentEarned==2600 and f.clean==0)
+    assert(events[1] and events[1].text:find("Rent collected: $2,600 from 1 home",1,true),events[1] and events[1].text)
+    -- Same noon cannot pay twice.
+    assert(F.payNoon(w,C,f,12*3600,{})==0 and w.pending==2600)
+    -- Next day another rent arrives.
+    w.world=f.noon
+    paid=F.payNoon(w,C,f,w.world,{})
+    assert(paid==2600 and w.pending==5200 and f.rentEarned==5200)
+    -- Stopping the rental stops the income.
+    ok,msg=F.toggleRent(w,1)
+    assert(ok and f.rented[1]==nil and msg:find("Stopped renting",1,true))
+    w.world=f.noon
+    assert(F.payNoon(w,C,f,w.world,{})==0 and w.pending==5200)
+    -- Selling a rented home clears the rental and credits half the price directly.
+    assert(F.toggleRent(w,1))
+    local bankBefore=b.balance
+    local value
+    ok,value,msg=F.sellHome(w,1,b.call)
+    assert(ok and value==162500 and msg:find("Credited directly",1,true),msg)
+    assert(f.homes[1]==nil and f.rented[1]==nil and b.balance==bankBefore+162500)
+    assert(not F.sellHome(w,1,b.call))
+end)
+
+test("Home menu buys, rents out, stops renting and sells from the Homes and Rentals pages",function()
+    local w=quietWorld(721)
+    local f=w.fronts
+    local b=bank(2000000)
+    local S2=dummyS()
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=2000000}
+    local v={tabs=false}
+    local saves=0
+    local function save() saves+=1 return true end
+    local function input(dx,dy,enter) F.input(ui,w,S2,C,rt,dx,dy,enter or false,save,b.call) end
+    input(0,0,false)
+    assert(ui.fronts.mode==2)
+    input(1,0,false) input(1,0,false)
+    assert(ui.fronts.mode==4 and ui.fronts.at==1)
+    local cheap=F.rows(w,C,4)[1]
+    local h=F.homes[cheap]
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Buy" and v.business.selHome==cheap and not v.business.selHomeOwned)
+    local text=render(v,ui)
+    for _,needle in ipairs({"Homes for sale","Homes owned","Rented out","Clean rent / day",h[1],h[2],"Rent per day (clean)","Rooms","Floor area","Resale value","For sale","Buy this home outright"}) do
+        assert(text:find(needle,1,true),needle.." missing from homes page")
+    end
+    input(0,0,true)
+    assert(ui.fronts.confirm==cheap and not f.homes[cheap] and saves==0)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Confirm" and v.back=="Cancel")
+    text=render(v,ui)
+    assert(text:find("Press Enter again to confirm",1,true))
+    input(0,0,true)
+    assert(f.homes[cheap]==true and f.rented[cheap]==nil and b.balance==2000000-h[7] and saves==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(text:find("Bought "..h[1],1,true))
+    -- Rentals page: open the action menu and rent it out.
+    input(1,0,false)
+    assert(ui.fronts.mode==5 and ui.fronts.at==1 and F.rows(w,C,5)[1]==cheap)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Manage" and v.business.selHomeOwned and not v.business.selHomeRented)
+    text=render(v,ui)
+    for _,needle in ipairs({"Your rentals","Owned   /   Vacant","Vacant - not earning","Open Manage to rent it out"}) do
+        assert(text:find(needle,1,true),needle.." missing from vacant rental view")
+    end
+    input(0,0,true)
+    assert(ui.fronts.homeManage==cheap and ui.fronts.homeChoice==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Choose" and v.nav=="Action" and v.back=="Cancel")
+    text=render(v,ui)
+    for _,needle in ipairs({"> Rent out  for "..F.money(F.homeRent(cheap)).." clean / day at noon","Sell  for "..F.money(math.floor(h[7]*.5)).." paid to bank now"}) do
+        assert(text:find(needle,1,true),needle.." missing from home action menu")
+    end
+    assert(F.back(ui)==true and ui.fronts.homeManage==nil)
+    input(0,0,true) input(0,0,true)
+    assert(f.rented[cheap]==true and ui.fronts.homeManage==nil and saves==2)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    for _,needle in ipairs({"Owned   /   Rented out","Renting out","clean per day, paid into BuckMe"}) do
+        assert(text:find(needle,1,true),needle.." missing from rented view")
+    end
+    -- Reopen actions, choose Sell (second action), and confirm the direct bank credit.
+    input(0,0,true)
+    assert(ui.fronts.homeManage==cheap)
+    input(0,1,false)
+    assert(ui.fronts.homeChoice==2)
+    local before=b.balance
+    input(0,0,true)
+    assert(f.homes[cheap]==nil and f.rented[cheap]==nil and b.balance==before+math.floor(h[7]*.5) and saves==3)
+    assert(#F.rows(w,C,5)==0)
+    assert(S.valid(w))
+end)
+
+test("Residential HUD cards and validation cover owned, rented, vacant and for-sale homes",function()
+    local w=quietWorld(722)
+    local f=w.fronts
+    local h=F.homes[1]
+    local rt={x=h[4],y=h[5],z=h[6]}
+    local info=F.card(w,C,rt)
+    assert(info and info.action=="For sale" and info.owner=="For sale")
+    assert(info.frontStats[1][1]=="For sale" and info.frontStats[1][2]=="Price $325000")
+    assert(info.frontStats[1][3]=="Rent $2600 / d")
+    assert(info.frontStats[2][1]=="House" and info.frontStats[2][2]=="8 rooms" and info.frontStats[2][3]=="231 m2")
+    f.homes[1]=true
+    info=F.card(w,C,rt)
+    assert(info.action=="Your home" and info.status=="Vacant - not earning")
+    assert(info.frontStats[1][1]=="Owned" and info.frontStats[1][2]=="Vacant")
+    f.rented[1]=true
+    info=F.card(w,C,rt)
+    assert(info.action=="Rented out" and info.status:find("Rent $2600 / day",1,true))
+    assert(info.frontStats[1][2]=="Rented out" and info.frontStats[1][3]=="Rent $2600 / d")
+    assert(S.valid(w))
+    local function bad(field,value)
+        local old=f[field]
+        f[field]=value
+        local ok=S.valid(w)
+        f[field]=old
+        assert(not ok,field.." corruption accepted")
+    end
+    bad("homes",{[0]=true}) bad("homes",{[129]=true}) bad("homes",{[1]="yes"})
+    bad("rented",{[2]=true}) -- renting a home that is not owned
+    bad("rented",{[1]=1})
+    bad("rentEarned",-1)
+    f.rented[1]=nil f.homes[1]=nil
+    f.rented={[1]=true}
+    assert(not S.valid(w),"rented home without ownership must be rejected")
 end)
 
 print(string.format("All %d business-front tests passed",passed))
