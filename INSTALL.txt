@@ -1,4 +1,4 @@
-PERPETUITY   /   0.5.14 ALPHA
+PERPETUITY   /   0.5.15 ALPHA
 GTA VI Story Mode   /   Windows x64   /   Game build 1.0.2.1
 
 This alpha is for playtesting. Expect bugs. Back up your saves and any
@@ -67,6 +67,18 @@ a runner's compatibility. Use one runner at a time.
 WHAT SETUP CHANGES
 
 VISE OPTIONS
+
+Perpetuity only (VISE detected) is for runners where you already have a
+working VISE installation you trust. If you see an unrecognized loader
+warning, cancel it and select this option in the VISE dropdown. It checks
+that all 12 required files exist and are nonempty. It cannot establish
+that your loader is genuine or working. If a file is missing, repair VISE
+first. Leave any unfamiliar loader in place until you identify it.
+
+This mode installs or updates just Perpetuity and removes recognized
+obsolete Perpetuity helpers. It skips the separate VISE download and
+never edits vise.ini. Check the settings in Manual Install step 4.
+Choose this option again each time you reopen Setup.
 
 Latest (standalone default) downloads the official Windows runner bundle
 from letilav0/VISE on GitHub, checks its release digest and reads only the

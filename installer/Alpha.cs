@@ -14,8 +14,8 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.14.0")]
-[assembly: AssemblyFileVersion("0.5.14.0")]
+[assembly: AssemblyVersion("0.5.15.0")]
+[assembly: AssemblyFileVersion("0.5.15.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -169,6 +169,7 @@ internal sealed class Setup {
     internal List<Item> Changes=new List<Item>();
     internal string Root;
     internal int Runtime;
+    readonly bool modOnly;
     internal bool AnyOld,Ini,UpgradeVise;
     internal string Backup;
     internal const string Catalog="VISE-compatible.txt";
@@ -240,7 +241,24 @@ internal sealed class Setup {
         if(Hash(before)==Hash(after))return;
         Changes.Add(new Item{Rel=rel,Before=before,After=after});
     }
-    internal static readonly Version Bundled=new Version("0.5.14");
+    internal static readonly Version Bundled=new Version("0.5.15");
+    // Presence is sufficient only for leaving the entire shared runtime alone.
+    // Never treat this as permission to upgrade or replace a loader.
+    internal static string MissingVise(string root){
+        const string prefix=@"Files\VISE\";
+        for(int i=0;i<Payload.Files.GetLength(0);i++){
+            string name=Payload.Files[i,0];
+            if(!name.StartsWith(prefix,StringComparison.Ordinal))continue;
+            string rel=name.Substring(prefix.Length);
+            var file=new FileInfo(Target(root,rel));
+            if(!file.Exists||file.Length==0)return rel;
+        }
+        return null;
+    }
+    void RequireVise(){
+        string missing=MissingVise(Root);
+        if(missing!=null)throw new IOException("Perpetuity only requires an existing VISE installation. Missing or empty file: "+missing);
+    }
     internal readonly Version VersionNumber;
     internal static Version ScriptVersion(byte[] script){
         if(script==null)return null;
@@ -254,7 +272,10 @@ internal sealed class Setup {
         return ScriptVersion(Read(Target(root,@"scripts\InPerpetuity.luau")));
     }
     internal Setup(string root,string source,Dictionary<string,byte[]> update=null,Update.RuntimeBundle official=null,
-                   Update.RuntimeBundle targetRuntime=null,bool rollback=false){
+                   Update.RuntimeBundle targetRuntime=null,bool rollback=false,bool modOnly=false){
+        this.modOnly=modOnly;
+        if(modOnly&&(official!=null||targetRuntime!=null||rollback))
+            throw new IOException("Perpetuity only cannot change VISE.");
         Root=Path.GetFullPath(root).TrimEnd('\\');
         if(!Environment.Is64BitOperatingSystem||Root.Length<=3||Runners.Names(Root).Length==0)
             throw new IOException("Select a supported 64-bit runner, such as larp.exe or vodka.exe.");
@@ -266,7 +287,8 @@ internal sealed class Setup {
             string folder=Target(Root,part);
             if(File.Exists(folder))throw new IOException("Expected a folder at "+folder);
         }
-        if(official==null)InspectRuntime(update);
+        if(modOnly)RequireVise();
+        else if(official==null)InspectRuntime(update);
         else preserved=official.Version;
         if(rollback&&targetRuntime!=null)throw new IOException("Choose only one VISE version.");
         if(targetRuntime!=null&&preserved!=null&&new Version(preserved)>new Version(targetRuntime.Version))
@@ -281,6 +303,7 @@ internal sealed class Setup {
             string name=Payload.Files[i,0];
             string rel=name.Split(new[]{'\\'},3)[2];
             bool runtime=name.StartsWith(@"Files\VISE\");
+            if(modOnly&&runtime)continue;
             byte[] data=update==null?Read(Target(source,name)):update[name];
             string wanted=Hash(data);
             if(update!=null&&runtime&&wanted!=Payload.Files[i,1])
@@ -309,12 +332,14 @@ internal sealed class Setup {
         }
         if(rollback)preserved=null;
         if(targetRuntime!=null)preserved=targetRuntime.Version;
+        if(modOnly)return;
         byte[] ini=Read(Target(Root,"vise.ini"));
         byte[] edited=Config.Apply(ini);
         Ini=Hash(ini)!=Hash(edited);Add("vise.ini",ini,edited);
         Changes=Changes.OrderBy(x=>x.Rel=="xinput1_4.dll"?3:x.Rel==@"scripts\InPerpetuity.luau"?2:x.Rel=="vise.ini"?1:0).ToList();
     }
     internal string Summary(){
+        if(modOnly)return (Changes.Count==0?"Perpetuity files match. ":"Perpetuity only. ")+"VISE files and vise.ini stay unchanged.";
         if(Changes.Count==0)return "Perpetuity "+VersionNumber+" and VISE "+(preserved??Baseline)+" match."+
             (UsesNewer?" If play fails, choose Roll back VISE to known good build.":"");
         string s=(Runtime>0?"Sets up shared VISE ":"Keeps VISE ")+(preserved??Baseline)+".";
@@ -335,6 +360,7 @@ internal sealed class Setup {
     internal void Install(string backupRoot){
         if(Changes.Count==0)return;
         Runners.Closed(Root);
+        if(modOnly)RequireVise();
         foreach(var file in observed)
             if(Hash(Read(Target(Root,file.Key)))!=file.Value)
                 throw new IOException("VISE files changed. Reopen Setup before installing.");
@@ -388,6 +414,9 @@ internal sealed class Choice {
     }
 }
 internal sealed class Window : Form {
+    const int ModOnly=3;
+    const string Detected="Perpetuity only (VISE detected)";
+    const string Required="Perpetuity only (requires VISE)";
     readonly ComboBox runtimeChoice;
     readonly bool local;
     readonly Button check,notes;
@@ -466,7 +495,7 @@ internal sealed class Window : Form {
         };
         summary=Copy("",33,404,669,74,17,Mint,true);
         runtimeChoice=new ComboBox{Left=35,Top=486,Width=665,Font=Face(16,false),DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="VISE version"};
-        runtimeChoice.Items.AddRange(new object[]{"Latest official VISE (download automatically)","Keep installed VISE / use bundled files offline","Roll back VISE to known good build (0.9.7)"});
+        runtimeChoice.Items.AddRange(new object[]{"Latest official VISE (download automatically)","Keep installed VISE / use bundled files offline","Roll back VISE to known good build (0.9.7)",Required});
         runtimeChoice.SelectedIndex=local?1:0;
         runtimeChoice.SelectedIndexChanged+=delegate{Preview();};
         Controls.Add(runtimeChoice);
@@ -484,7 +513,7 @@ internal sealed class Window : Form {
     }
     internal void ResumeUpdate(string[] args){
         int choice;
-        if((args.Length!=3&&args.Length!=4)||args[0]!="--resume"||!int.TryParse(args[1],out choice)||choice<0||choice>2)return;
+        if((args.Length!=3&&args.Length!=4)||args[0]!="--resume"||!int.TryParse(args[1],out choice)||choice<0||choice>ModOnly)return;
         if(args.Length==4)Perpetuity.Update.CleanPrevious(args[3]);
         runtimeChoice.SelectedIndex=choice;
         string dir;
@@ -576,13 +605,23 @@ internal sealed class Window : Form {
         path.Text=paths[selected];tips.SetToolTip(path,path.Text);
         try{
             Version current=Setup.Installed(path.Text);
+            string missing=Setup.MissingVise(path.Text);
+            string label=missing==null?Detected:Required;
+            if(!label.Equals(runtimeChoice.Items[ModOnly]))runtimeChoice.Items[ModOnly]=label;
+            bool modOnly=runtimeChoice.SelectedIndex==ModOnly;
+            if(modOnly&&missing!=null){
+                summary.ForeColor=Color.Salmon;
+                summary.Text="Perpetuity only requires VISE. Missing or empty file: "+missing;
+                return;
+            }
+            if(modOnly)action.Text="Existing VISE files and vise.ini stay unchanged.";
             string installed=current==null?"No version detected.":"Installed   /   "+current;
             if(latest!=null&&(current==null||latest.Number>=current)&&(!local||latest.Number>Setup.Bundled)){
                 mode=Mode.Online;
                 summary.Text=installed+"    Setup will download and verify the update.";
                 install.Text=current==latest.Number?"Verify / repair":(current==null?"Install ":"Update to ")+latest.Number;
                 if(current==latest.Number)summary.Text=installed+"    Up to date. Verify files or repair a missing component.";
-                action.Text="Changed files are backed up first. Check compatibility if other mods share VISE.";
+                if(!modOnly)action.Text="Changed files are backed up first. Check compatibility if other mods share VISE.";
                 install.Enabled=true;return;
             }
             if(!local||current>Setup.Bundled){
@@ -600,11 +639,11 @@ internal sealed class Window : Form {
                 summary.Text="Setup will verify the newest official Windows VISE bundle on GitHub.";
                 return;
             }
-            var plan=new Setup(path.Text,source,null,null,null,runtimeChoice.SelectedIndex==2);
+            var plan=new Setup(path.Text,source,null,null,null,runtimeChoice.SelectedIndex==2,modOnly);
             summary.Text=plan.Summary();mode=Mode.Offline;install.Enabled=true;
             if(plan.Changes.Count==0){
                 install.Text="Done";mode=Mode.Done;
-                if(latest!=null&&!plan.UsesNewer)summary.Text="Perpetuity "+current+" is up to date. All required files match.";
+                if(latest!=null&&!plan.UsesNewer&&!modOnly)summary.Text="Perpetuity "+current+" is up to date. All required files match.";
                 action.Text="In free roam, press F3 or hold R3 and tap D-pad Down.";
             }else{
                 if(current!=null)install.Text=current==Setup.Bundled?"Repair installation":"Update to "+Setup.Bundled;
@@ -632,6 +671,7 @@ internal sealed class Window : Form {
                 if(IsDisposed)return;
             }
             bool rollback=runtimeChoice.SelectedIndex==2;
+            bool modOnly=runtimeChoice.SelectedIndex==ModOnly;
             Perpetuity.Update.RuntimeBundle target=null,official=null;
             if(runtimeChoice.SelectedIndex==0){
                 summary.Text="Checking the latest official VISE Windows bundle…";
@@ -644,7 +684,7 @@ internal sealed class Window : Form {
             Setup plan=null;
             ViseMismatch mismatch=null;
             try{
-                plan=new Setup(folder,source,files,null,target,rollback);
+                plan=new Setup(folder,source,files,null,target,rollback,modOnly);
             }catch(ViseMismatch ex){mismatch=ex;}
             if(mismatch!=null){
                 // A complete newer build can be recognized against GitHub even
@@ -662,6 +702,7 @@ internal sealed class Window : Form {
                 }catch(ViseMismatch){plan=null;}
                 if(plan==null){
                     if(MessageBox.Show(this,mismatch.Message+
+                        (Setup.MissingVise(folder)==null?"\r\n\r\nIf VISE already works, choose Cancel and select "+Detected+" from the dropdown.":"")+
                         "\r\n\r\nTo check another version, choose its original Windows bundle ZIP. Setup verifies it against GitHub. Do not remove another loader.",
                         "Unverified VISE files",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
                     using(var pick=new OpenFileDialog{Title="Select the official VISE Windows runner ZIP",Filter="VISE bundle|VISE-Runner-Bundle-*-windows-x64.zip"}){
@@ -674,13 +715,17 @@ internal sealed class Window : Form {
                 }
             }
             string warning="The files match an official VISE release. In-game compatibility has not been verified. If it fails, reopen Setup and choose Roll back VISE to known good build (0.9.7).";
+            if(modOnly&&plan.Changes.Count>0&&MessageBox.Show(this,
+                "Setup found the required VISE files but has not verified their origin or compatibility. Continue only if you trust this loader and VISE already works in this runner.\r\n\r\n"+
+                "Only Perpetuity files will change. Your loader, VISE plugins, profiles, shared libraries and vise.ini stay unchanged. Check INSTALL.txt for required settings.",
+                "Install Perpetuity only?",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             bool untested=!rollback&&(target!=null||official!=null||plan.UsesNewer);
             if((plan.Runtime>0||untested)&&MessageBox.Show(this,
                 plan.Summary()+"\r\n"+(untested?warning+"\r\n":"")+
                 (plan.Runtime>0?"This affects other mods sharing VISE. Changed files will be backed up first.\r\n":"")+"Continue?",
                 rollback?"Roll back shared VISE?":"Confirm VISE setup",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             plan.Install(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Perpetuity","Backups"));
-            var verify=new Setup(folder,source,files,rollback?null:target??official);
+            var verify=new Setup(folder,source,files,rollback?null:target??official,modOnly:modOnly);
             if(verify.Changes.Count!=0)throw new IOException("Setup could not confirm every file. Close the game and run setup again.");
             summary.Text="Perpetuity "+plan.VersionNumber+" is installed. Start Story Mode and wait for free roam.\r\nPress F3 or hold R3 and tap D-pad Down.";
             action.Text=plan.Backup==null?"Files verified. Launch the game as usual.":"Backup saved in %LOCALAPPDATA%\\Perpetuity\\Backups";

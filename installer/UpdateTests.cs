@@ -40,7 +40,40 @@ internal static class UpdateTests {
         var release=Update.Latest("["+Release("0.5.11",zip)+"]");
         Reject(()=>release.Verify(zip),"Accepted an invalid ZIP");
     }
+    static void ModOnlyTests(){
+        string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Perpetuity-"+Guid.NewGuid().ToString("N"))).FullName;
+        try{
+            File.WriteAllText(Path.Combine(root,"vodka.exe"),"mock");
+            File.WriteAllText(Path.Combine(root,"vise.ini"),"custom");
+            string loader=Path.Combine(root,"xinput1_4.dll");
+            File.WriteAllText(loader,"custom loader");
+            Assert(Setup.MissingVise(root)!=null,"loader alone is insufficient");
+            byte[] zip=Archive(Setup.Bundled.ToString());
+            var files=Update.Latest("["+Release(Setup.Bundled.ToString(),zip)+"]").Verify(zip);
+            int modCount=0;
+            foreach(var pair in files){
+                if(!pair.Key.StartsWith(@"Files\VISE\")){modCount++;continue;}
+                string dest=Path.Combine(root,pair.Key.Substring(@"Files\VISE\".Length));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                if(dest!=loader)File.WriteAllText(dest,"existing");
+            }
+            Assert(Setup.MissingVise(root)==null,"complete VISE detected");
+            Reject(()=>new Setup(root,root,files),"unknown runtime in normal mode");
+            Reject(()=>new Setup(root,root,files,rollback:true,modOnly:true),"mod-only rollback");
+            var plan=new Setup(root,root,files,modOnly:true);
+            Assert(plan.Runtime==0&&!plan.Ini&&plan.Changes.Count==modCount,"only mod files planned");
+            string core=Path.Combine(root,"vise_core.dll");
+            File.WriteAllText(core,"");
+            Reject(()=>plan.Install(root),"missing component before write");
+            Reject(()=>new Setup(root,root,files,modOnly:true),"empty VISE component");
+            File.WriteAllText(core,"existing");
+            plan.Install(root);
+            Assert(File.ReadAllText(loader)=="custom loader"&&File.ReadAllText(Path.Combine(root,"vise.ini"))=="custom","preserve custom loader and config");
+            Assert(new Setup(root,root,files,modOnly:true).Changes.Count==0,"mod-only second run");
+        }finally{Directory.Delete(root,true);}
+    }
     static void Main(){
+        ModOnlyTests();
         string exe=Update.InstallerName;
         byte[] image=Encoding.UTF8.GetBytes("test setup");
         string digest=Setup.Hash(image);
