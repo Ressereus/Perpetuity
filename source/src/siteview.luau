@@ -195,6 +195,9 @@ function M.raidCounts(war,s,actors)
 end
 
 -- Once a claim exists only its frozen list can affect the takeover roll.
+-- The native Focus prompts fill the lower-right corner. Step the card aside
+-- there, but keep enough lift for notices to clear those prompts as well.
+local FOCUS_LIFT=80
 function M.card(w,rt,C,S,cfg,d)
     local s=rt.scene
     if not s then
@@ -212,6 +215,7 @@ function M.card(w,rt,C,S,cfg,d)
     s.hudInside=true
     local info={title=s.center.label,id=s.owner,owner=C.groups[s.owner].label}
     if rt.noteLift then info.lift=104 end
+    if rt.focusHud then info.hidden=true info.lift=math.max(info.lift or 0,FOCUS_LIFT) end
     if claim then
         local odds,n,total=S.odds(claim)
         info.remaining=total-n
@@ -270,6 +274,7 @@ function M.card(w,rt,C,S,cfg,d)
 end
 
 function M.draw(info,face,width,rect,dot,line,label,emblems,colors,night,white,body,mint,red,gold)
+    if info.hidden then return end
     local tone=colors[info.id] or body
     local small=face(18)
     rect(0,0,378,if info.attackers or info.breakdown or info.frontStats then 145 else 119,night,16,.91)

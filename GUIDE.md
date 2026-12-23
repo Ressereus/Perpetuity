@@ -88,6 +88,8 @@ When you come within about **28 metres** of a front, a HUD card appears in the l
 
 If the player is also standing at a Perpetuity operation, the operation's own card keeps priority.
 
+While the game's native **Focus** prompts are shown on the right, the lower-right site or front card steps aside so its text stays readable. The card returns when Focus ends, and Perpetuity alerts stack above the native prompts.
+
 ## Rival clans and attacks
 
 Rival gangs also buy fronts from the same 29-business pool. Each clan receives a slow daily investment trickle, even when it owns no bases or fronts, plus a small daily dividend from its fronts. At most one gang purchase happens per day. A clan reduced to zero bases can save up, buy a small front and rebuild. In **Market**, a rival-owned front is labelled **Rival-owned** and cannot be bought normally.

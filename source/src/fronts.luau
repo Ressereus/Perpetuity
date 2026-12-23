@@ -114,7 +114,8 @@ function F.ensure(w,C)
     if type(f.attacks)~="table" then f.attacks={} end
     if type(f.estate)~="table" then f.estate={} end
     if type(f.gangFunds)~="table" then f.gangFunds={} end
-    for k,v in pairs({cash=0,clean=0,at=w.t or 0,banked=0,fees=0,laundered=0,earned=0,arrears=0}) do
+    -- Cycle timestamps follow the fractional world clock, unlike whole-dollar balances.
+    for k,v in pairs({cash=0,clean=0,at=math.floor(w.t or 0),banked=0,fees=0,laundered=0,earned=0,arrears=0}) do
         if f[k]==nil then f[k]=v end
     end
     if f.rng==nil then f.rng=math.max(1,math.floor(w.rng or 12345)) end
@@ -211,10 +212,13 @@ function F.valid(w,C)
     for _,key in ipairs({"up","attacks","estate","gangFunds"}) do
         if f[key]~=nil and type(f[key])~="table" then return false end
     end
-    for _,k in ipairs({"cash","clean","at","banked","fees","laundered","earned","noon","arrears","rng"}) do
+    for _,k in ipairs({"cash","clean","banked","fees","laundered","earned","noon","arrears","rng"}) do
         local v=f[k]
         if v~=nil and (type(v)~="number" or v~=v or v<0 or v%1~=0 or v>1e12) then return false end
     end
+    -- Builds before this fix saved f.at from the fractional world clock.
+    local at=f.at
+    if at~=nil and (type(at)~="number" or at~=at or at<0 or at>1e12) then return false end
     for id,v in pairs(f.owned) do
         if type(id)~="number" or id%1~=0 or id<1 or id>#PROPS or v~=true then return false end
     end
@@ -530,6 +534,9 @@ function F.noonWait(w)
     return m.."m"
 end
 -- HUD card shown near a front, rendered by the existing site-card widget.
+-- While the native Focus prompts occupy the lower-right corner the card is
+-- hidden, keeping its lift so notices still stack above those prompts.
+local FOCUS_LIFT=80
 function F.card(w,C,rt)
     local f=F.ensure(w,C)
     if type(rt.x)~="number" or type(rt.y)~="number" then return nil end
@@ -582,6 +589,7 @@ function F.card(w,C,rt)
             {"Speed "..k.rate.."% / c","Fee "..k.fee.."%","Receipts "..(if F.trade(bi)>0 then "$"..F.trade(bi) else "None")},
         }
     end
+    if rt.focusHud then info.hidden=true info.lift=math.max(info.lift or 0,FOCUS_LIFT) end
     return info
 end
 -- Pause-map and radar pins for every front, colour-coded by ownership.

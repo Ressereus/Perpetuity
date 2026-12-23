@@ -880,6 +880,13 @@ test("Nearby front HUD cards show ownership, upgrades, defense, speed, fee and u
     assert(info.frontStats[1][3]=="Defense "..F.defense(w,shop))
     assert(info.frontStats[2][1]=="Speed 3% / c" and info.frontStats[2][2]=="Fee 20%")
     assert(info.frontStats[2][3]=="Upkeep $"..F.upkeepOf(shop,1,2))
+    -- Native Focus prompts take over the lower-right corner; keep the lift
+    -- on the hidden card so notices still stack above the prompts.
+    rt.focusHud=true
+    local hidden=F.card(w,C,rt)
+    assert(hidden.hidden and hidden.lift==80)
+    rt.focusHud=false
+    assert(not F.card(w,C,rt).hidden)
     -- Owned, under attack.
     w.world=43200
     f.attacks[shop]={gang="M7",deadline=43200+86400,stolen=100}
@@ -1003,6 +1010,22 @@ test("The existing HUD card widget renders the two rows of front statistics",fun
     for _,needle in ipairs({"Your crew","Your front","Nifty Threads Island Wear","Guards 1/3","Security 2/3","Defense "..F.defense(w,shop),"Speed 3% / c","Fee 20%","Upkeep $"..F.upkeepOf(shop,1,2)}) do
         assert(text:find(needle,1,true),needle.." missing from HUD card")
     end
+end)
+
+test("Fractional cycle timestamps from earlier saves still load",function()
+    local w=quietWorld(719)
+    w.t=2420.9841525005604
+    w.fronts=nil
+    local f=F.ensure(w,C)
+    assert(f.at==2420,"new cycle timestamps must be whole game minutes")
+    -- Earlier builds stored the raw fractional clock and then rejected the save.
+    f.at=2420.9841525005604
+    assert(F.valid(w,C))
+    assert(S.valid(w))
+    f.at=-1
+    assert(not F.valid(w,C))
+    f.at=0/0
+    assert(not F.valid(w,C))
 end)
 
 print(string.format("All %d business-front tests passed",passed))

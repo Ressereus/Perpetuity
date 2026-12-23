@@ -1036,6 +1036,8 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
     local aimed,untilTime
     function P.sampleTarget()
         reactions.poll()
+        local ability=call("PLAYER::IS_SPECIAL_ABILITY_ACTIVE","h,i32->b",rt.me,0)
+        rt.focusHud=ability==true or ability==1
         buffer.fill(target,0,0)
         if call("PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","i32,buf->b",0,target) then
             aimed=buffer.readstring(target,0,16) untilTime=w.t+.25

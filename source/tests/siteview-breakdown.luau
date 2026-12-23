@@ -48,5 +48,17 @@ rt.noteLift=true
 assert(read().lift==104)
 rt.noteLift=false
 assert(read().lift==nil)
+rt.focusHud=true
+card=read()
+assert(card.hidden and card.lift==80)
+assert(next(labelsFor(card))==nil)
+rt.noteLift=true
+card=read()
+assert(card.hidden and card.lift==104)
+rt.noteLift=false
+rt.focusHud=false
+card=read()
+assert(not card.hidden and card.lift==nil)
+assert(labelsFor(card)["7 defenders left"])
 print("PASS defender breakdown: standing, wounded, unconscious, guard dead and leader states")
 return true
