@@ -1037,11 +1037,21 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
     function P.sampleTarget()
         reactions.poll()
         local ability=call("PLAYER::IS_SPECIAL_ABILITY_ACTIVE","h,i32->b",rt.me,0)
-        rt.focusHud=ability==true or ability==1
+        local now=call("MISC::GET_GAME_TIMER","->i32")
+        -- Native Focus prompts outlive the raw ability flag while the meter drains.
+        if ability==true or ability==1 then rt.focusHudUntil=(now or 0)+1500 end
         buffer.fill(target,0,0)
         if call("PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","i32,buf->b",0,target) then
             aimed=buffer.readstring(target,0,16) untilTime=w.t+.25
         elseif aimed and w.t>untilTime then aimed=nil end
+        local focusing=rt.ability==true or aimed~=nil or locked~=nil
+            or (type(now)=="number" and now<(rt.focusHudUntil or 0))
+        rt.focusHud=focusing
+        -- The HUD callback may draw the previous view until the next world tick.
+        local card=rt.view and rt.view.siteCard
+        if card then
+            if focusing then card.hidden=true card.lift=math.max(card.lift or 0,80) else card.hidden=nil end
+        end
         if rt.guard or (rt.scene and rt.scene.owner==C.player) then
             local firing=call("PED::IS_PED_SHOOTING","h->b",rt.me)==true
             local chosen=if firing then call("PED::GET_CURRENT_TARGET_FOR_PED","h->h",rt.me) else nil
