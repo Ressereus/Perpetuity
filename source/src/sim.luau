@@ -490,17 +490,7 @@ local function campaign(C, cfg)
             end
             if credits>w.pending then return false end
         end
-        if w.fronts~=nil then
-            local f=w.fronts
-            if type(f)~="table" or type(f.owned)~="table" then return false end
-            for _,k in ipairs({"cash","clean","at","banked","fees","laundered","earned"}) do
-                local v=f[k]
-                if v~=nil and (type(v)~="number" or v~=v or v<0 or v%1~=0 or v>1e12) then return false end
-            end
-            for id,v in pairs(f.owned) do
-                if type(id)~="number" or id%1~=0 or id<1 or id>#Fronts.catalog or v~=true then return false end
-            end
-        end
+        if w.fronts~=nil and not Fronts.valid(w,C) then return false end
         return true
     end
 
@@ -885,7 +875,7 @@ local function campaign(C, cfg)
         b.tipUid=nil
         if w.seek==b.head.uid then w.seek=nil end
         if S.onDisplaced then S.onDisplaced(i) end
-        if old==CREW then crew.lost(w,i) end
+        if old==CREW then crew.lost(w,i) Fronts.lose(w,i) end
         if w.war and w.war.site==i then w.war=nil w.warAt=w.t+cfg.warGap end
         local before={}
         if old~=CREW then
@@ -1915,7 +1905,7 @@ local function campaign(C, cfg)
         if not fighting and not w.event then
             w.tension=math.min(100,w.tension+dt*(cfg.tensionRise+(if night then 2 else 0)+math.min(w.rep/5,3))/60)
         end
-        local receipts
+        local receipts,dirtyGross,dirtyTotal
         for i,b in ipairs(w.bases) do
             if C.sites[i].retired or b.tasks then continue end
             if b.vacantUntil then
@@ -1937,13 +1927,21 @@ local function campaign(C, cfg)
                 if b.owner==CREW then
                     receipts=receipts or {}
                     amount=crew.accrue(w,i,math.floor(b.paidAt/cfg.payEvery)+1,elapsed,receipts)
+                    dirtyGross=dirtyGross or {}
+                    dirtyGross[i]=amount
+                    dirtyTotal=(dirtyTotal or 0)+amount
                 end
                 b.paidAt+=elapsed*cfg.payEvery
                 bank.income(w.families[b.owner],b,C.sites[i],amount,elapsed)
             end
         end
-        if receipts then w.pending+=crew.settle(w,receipts) end
-        Fronts.accrue(w,C,cfg)
+        if receipts then
+            local net=crew.settle(w,receipts)
+            if cfg.fronts==false then w.pending+=net
+            elseif net>0 and dirtyTotal and dirtyTotal>0 then Fronts.earn(w,C,net,dirtyGross,dirtyTotal) end
+        end
+        local frontPaid=Fronts.accrue(w,C,cfg)
+        if frontPaid>0 then S.say(w,"Fronts","BuckMe   /   $"..frontPaid.." clean proceeds added to your pending payout.") end
         local now=w.lastCalendar or w.world
         if w.payAt and now>=w.payAt and w.pending==0 then w.payAt=nextPay(now) end
         if w.event then

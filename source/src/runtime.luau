@@ -3699,12 +3699,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         Notices.tick(vise,w,rt,ui,notify)
         transfer()
-        local watching=ui.open and ui.tab==8
-        if not rt.noSave and (w.fronts.clean>0 or watching) and w.t>=(rt.frontRead or 0) then
+        if ui.open and ui.tab==8 and w.t>=(rt.frontRead or 0) then
             rt.frontRead=w.t+1
-            local credited,bank=Fronts.flush(w,call,log,true)
-            if bank then rt.frontBank=bank end
-            if credited>0 then save() end
+            rt.frontBank=Fronts.balance(call)
         end
         if w.t>=rt.dirtyAt or (not rt.noSave and w.seq~=rt.savedSeq) then save(true) end
         rt.view=buildView()

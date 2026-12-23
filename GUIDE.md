@@ -35,22 +35,36 @@ Deployment costs **$240–$690** depending on your reserves. Better-funded crews
 
 ## Buy businesses and launder cash
 
-The **Fronts** tab sits between News and Options. It has two pages: **Portfolio** shows what you own and **Market** lists the 29 businesses for sale. Use **Left / Right** to change page and **Up / Down** to choose a business. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
+The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists the 29 businesses for sale, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
 
-Businesses are real Leonida locations, from clothing stores, shoe stores, hair salons, tattoo parlors and pawn shops to car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. Selling pays half the purchase price into the bank. If the bank is full or unavailable, clean proceeds wait in the Fronts tab and are credited when there is room.
+Businesses are real Leonida locations: clothing stores, shoe stores, hair salons, tattoo parlors, pawn shops, jewelry stores, car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. Selling queues half the purchase price for the next noon BuckMe credit. Purchases pause when the campaign cannot be saved.
 
-Every owned business settles once per 10-minute play cycle, alongside crew pay:
+**Base income is dirty.** An owned illicit site no longer pays clean money into BuckMe. At each pay cycle its income after crew wages and signing fees goes into that base's own dirty reservoir instead:
 
-| Item | What it does |
+| Base rate | Dirty ceiling |
 |---|---|
-| Clean profit | Added to your clean payout. A business earns back its price in about 120 cycles. |
-| Dirty skim | Cash kept off the books. It accumulates as dirty cash instead of going to the bank. |
-| Racket skim | Each illicit site you own in Perpetuity also adds dirty cash worth half its per-cycle rate. |
-| Laundering | Your fronts wash dirty cash up to their combined capacity each cycle and keep a fee. The net amount becomes clean and is paid into your bank with the rest. |
+| 75–85 | rate × 30 ($2,250–$2,550) |
+| 90–105 | rate × 50 ($4,500–$5,250) |
+| 110–125 | rate × 80 ($8,800–$10,000) |
 
-The cheapest capacity is always used first. A **car wash** takes 15%, a **strip club** 16%, clothing and shoe stores 17–20%, salons up to 22%, and the **private bank** only 6% with a very large capacity. The bank costs $1,200,000 and is the late-game front. Dirty cash is capped at $1,000,000. Each business's fee, clean profit, dirty skim and wash capacity are shown before you buy it.
+Once a base reaches its ceiling, extra dirty income is lost until fronts wash some of the stock. The global dirty ceiling is **$10,000,000**.
 
-Purchases and clean payouts pause when the campaign cannot be saved. Owned fronts and dirty cash are stored in the campaign save.
+Owned fronts wash dirty money every 10-minute play cycle. Each front washes a percentage of every dirty reservoir, including its own receipts. Percentages from all owned fronts add up, up to 100% per cycle, and each front keeps its fee:
+
+| Front | Share of dirty stock washed per cycle | Fee |
+|---|---:|---:|
+| Thrift store | 3% | 20% |
+| Hair salon, tattoo parlor, shoe store | 4% | 19–22% |
+| Clothing store, formal wear | 5% | 17–18% |
+| Pawn shop | 7% | 18% |
+| Jewelry store | 8% | 16% |
+| Car wash | 10% | 15% |
+| Strip club | 20% | 16% |
+| Private bank | 35% | 6% |
+
+**Stores only launder.** **Strip clubs also generate dirty receipts** themselves: Delights Cabaret adds $3,600 per cycle, while The Vault and NINE1NINE add $5,600 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
+
+The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
 
 ## Who runs a site
 

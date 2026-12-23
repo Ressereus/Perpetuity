@@ -3,6 +3,7 @@ local Systems,World,Settings,Start,Interface,Mail=table.unpack(require("../relea
 local campaign = Systems
 local catalog = World
 local config = table.clone(Settings)
+config.fronts=false -- Legacy clean-payout campaign suite; dirty base income is covered by fronts.luau.
 config.hunts=false -- Retain coverage of pre-search campaign rules.
 local crew = catalog.player
 local passed = 0

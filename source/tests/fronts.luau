@@ -1,9 +1,10 @@
--- Standalone Luau. Exercise business fronts, story-bank debits/credits,
--- laundering, the campaign save format and the menu without VISE or a game.
+-- Standalone Luau. Exercise business fronts, dirty per-base reservoirs, the
+-- daily noon BuckMe credit, story-bank purchases, saves and the menu without VISE.
 local F=require("../src/fronts")
 local C=require("../src/catalog")
 local cfg=table.clone(require("../src/config"))
-cfg.wars,cfg.encounters,cfg.firstText,cfg.betweenJobs= false,false,1e9,1e12
+assert(cfg.fronts==true,"fronts must be enabled by default")
+cfg.wars,cfg.encounters,cfg.firstText,cfg.betweenJobs=false,false,1e9,1e12
 cfg.firstWar,cfg.warGap,cfg.warAt,cfg.firstEvent=1e12,1e12,1e12,1e12
 cfg.payEvery=600
 local S=require("../src/sim")(C,cfg)
@@ -33,45 +34,72 @@ local function bank(initial)
     end
     return b
 end
+local function quietWorld(seed)
+    local w=S.new(seed)
+    w.offerAt,w.warAt,w.encounterAt=1e12,1e12,1e12
+    w.news={}
+    return w
+end
 
-test("Catalogue carries real Leonida clothing, shoe, salon, club and bank fronts",function()
+test("Catalogue carries clothing, shoe, salon, club and bank fronts with laundering profiles",function()
     assert(#F.catalog==29)
     local kinds,names={},{}
     for id,p in ipairs(F.catalog) do
         local name,kind,area,x,y,z,price=p[1],p[2],p[3],p[4],p[5],p[6],p[7]
         assert(type(name)=="string" and not names[name],"duplicate name "..name)
         names[name]=true
-        assert(F.kinds[kind],"unknown kind "..tostring(kind))
+        local k=F.kinds[kind]
+        assert(k,"unknown kind "..tostring(kind))
         assert(type(area)=="string" and type(x)=="number" and type(y)=="number" and type(z)=="number")
         assert(type(price)=="number" and price>0 and price%1==0)
         kinds[kind]=(kinds[kind] or 0)+1
-        local profit=F.profit(id)
-        assert(profit==math.floor(price/120))
-        assert(F.skim(id)==math.floor(profit*F.kinds[kind].skim))
-        assert(F.capacity(id)==math.floor(profit*F.kinds[kind].wash))
+        assert(k.rate>0 and k.rate<=35 and k.fee>=6 and k.fee<=22)
+        assert(F.trade(id)==(if k.trade then math.floor(price/k.trade) else 0))
     end
     assert(kinds.Clothes==3 and kinds.Formal==2 and kinds.Thrift==2)
     assert(kinds.Shoes==4 and kinds.Salon==6 and kinds.Tattoo==2)
     assert(kinds.Pawn==2 and kinds.Jewelry==2 and kinds.CarWash==2 and kinds.Club==3 and kinds.Bank==1)
-    assert(F.catalog[idOf("Suburban")][2]=="Clothes")
-    assert(F.catalog[idOf("Callus - Decor District")][2]=="Shoes")
-    assert(F.catalog[idOf("Bellissima Hair Salon")][2]=="Salon")
+    assert(F.kinds.Clothes.rate==5 and F.kinds.Clothes.fee==18)
+    assert(F.kinds.Shoes.rate==4 and F.kinds.Shoes.fee==19)
+    assert(F.kinds.Salon.rate==4 and F.kinds.Salon.fee==22)
+    assert(F.kinds.CarWash.rate==10 and F.kinds.CarWash.fee==15)
+    assert(F.kinds.Club.rate==20 and F.kinds.Club.fee==16)
+    assert(F.kinds.Bank.rate==35 and F.kinds.Bank.fee==6)
     assert(F.catalog[idOf("Delights Cabaret")][2]=="Club")
     assert(F.catalog[idOf("Gibson Brothers Bank")][2]=="Bank")
-    assert(F.money(0)=="$0" and F.money(135000)=="$135,000" and F.money(1200000)=="$1,200,000")
+    assert(F.trade(idOf("Delights Cabaret"))==3600)
+    assert(F.trade(idOf("The Vault - Crosstown"))==5600)
+    assert(F.trade(idOf("NINE1NINE - Crosstown"))==5600)
+    assert(F.trade(idOf("Onyx Salon"))==0)
+    assert(F.money(0)=="$0" and F.money(135000)=="$135,000" and F.money(10000000)=="$10,000,000")
+    assert(F.cashCap==10000000 and F.sellShare==.5 and F.flush==nil)
 end)
 
-test("Old campaigns without fronts load and new campaigns start clean",function()
+test("Base dirty ceilings grow with the rate and the global ceiling is ten million",function()
+    for _,pair in ipairs({{75,2250},{80,2400},{85,2550},{90,4500},{95,4750},{100,5000},{105,5250},{110,8800},{115,9200},{120,9600},{125,10000}}) do
+        assert(F.baseCap(pair[1])==pair[2],pair[1].." -> "..F.baseCap(pair[1]))
+    end
+    for _,site in ipairs(C.sites) do
+        if not site.retired then
+            local cap=F.baseCap(site)
+            assert(cap>0 and cap<=10000)
+            assert(cap==F.baseCap(site.rate))
+        end
+    end
+    assert(F.cashCap==10000000)
+end)
+
+test("New campaigns start with empty reservoirs and old saves without fronts still load",function()
     local w=S.new(645)
-    assert(type(w.fronts)=="table")
     local f=w.fronts
-    assert(f.cash==0 and f.clean==0 and f.at==0 and next(f.owned)==nil)
+    assert(type(f)=="table" and type(f.stock)=="table" and type(f.owned)=="table")
+    assert(f.cash==0 and f.clean==0 and f.at==0 and f.noon==12*3600 and next(f.owned)==nil and next(f.stock)==nil)
     assert(S.valid(w))
     w.fronts=nil
     assert(S.valid(w))
-    local old={t=42}
+    local old={t=42,world=1000}
     local f2=F.ensure(old)
-    assert(f2==old.fronts and f2.at==42 and f2.cash==0 and next(f2.owned)==nil)
+    assert(f2==old.fronts and f2.at==42 and f2.noon==12*3600 and type(f2.stock)=="table" and next(f2.stock)==nil)
     assert(F.ensure(old)==f2)
 end)
 
@@ -90,7 +118,7 @@ test("Story bank debit is checked and exact before ownership is granted",functio
     ok,msg=F.buy(w,club,b.call)
     assert(not ok and msg:find("already own",1,true) and b.calls==calls and b.balance==60000)
     b.balance=5000000
-    ok=assert(F.buy(w,idOf("Gibson Brothers Bank"),b.call))
+    assert(F.buy(w,idOf("Gibson Brothers Bank"),b.call))
     assert(w.fronts.owned[idOf("Gibson Brothers Bank")] and b.balance==3800000)
     assert(S.valid(w))
 end)
@@ -108,169 +136,226 @@ test("Declined or unconfirmed debits never grant a business",function()
     assert(not ok and not w.fronts.owned[shop] and b.balance==500000,msg)
     assert(msg:find("unavailable",1,true) or msg:find("unconfirmed",1,true))
     b.fail=false
-    ok=assert(F.buy(w,shop,b.call))
+    assert(F.buy(w,shop,b.call))
     assert(w.fronts.owned[shop] and b.balance==365000)
 end)
 
-test("Selling returns half the price to the clean payout queue",function()
+test("Selling queues half the price for the noon BuckMe credit instead of paying directly",function()
     local w=S.new(648)
     local b=bank(500000)
     local shop=idOf("Drip Drops")
     local ok,value,msg=F.sell(w,shop)
     assert(not ok and value==nil and msg:find("do not own",1,true))
     assert(F.buy(w,shop,b.call))
+    local balanceAfterBuy=b.balance
     ok,value,msg=F.sell(w,shop)
-    assert(ok and value==140000 and msg:find("Sold Drip Drops",1,true),msg)
+    assert(ok and value==140000 and msg:find("next noon BuckMe credit",1,true),msg)
     assert(not w.fronts.owned[shop] and w.fronts.cash==0 and w.fronts.clean==140000)
+    assert(b.balance==balanceAfterBuy and w.pending==0,"sale must not touch the bank or BuckMe before noon")
     assert(not F.sell(w,shop))
-    local credited,balance=F.flush(w,b.call)
-    assert(credited==140000 and balance==b.balance and w.fronts.clean==0)
-    assert(b.balance==500000-280000+140000)
+    -- 11:59 game time: nothing yet. Noon: the whole amount joins pending BuckMe.
+    w.world=12*3600-1
+    F.accrue(w,C,cfg)
+    assert(w.fronts.clean==140000 and w.pending==0)
+    w.world=12*3600
+    local paid=F.accrue(w,C,cfg)
+    assert(paid==140000 and w.pending==140000 and w.fronts.clean==0 and w.fronts.banked==140000)
+    assert(b.balance==balanceAfterBuy)
 end)
 
-test("An owned strip club earns clean profit, skims dirty cash and launders it",function()
-    local w=S.new(649)
-    local f=w.fronts
-    local club=idOf("Delights Cabaret")
-    f.owned[club]=true
-    w.t=cfg.payEvery-1
-    F.accrue(w,C,cfg)
-    assert(f.clean==0 and f.cash==0,"settled before a full cycle")
-    w.t=cfg.payEvery
-    F.accrue(w,C,cfg)
-    -- $540,000 club: $4,500 clean profit, $3,600 dirty skim, $22,500 wash capacity at 16%.
-    assert(f.earned==4500 and f.cash==0 and f.laundered==3600 and f.fees==576)
-    assert(f.clean==4500+3600-576)
-    assert(f.at==cfg.payEvery)
-    F.accrue(w,C,cfg)
-    assert(f.clean==7524,"same cycle paid twice")
-end)
-
-test("Several elapsed cycles settle once with the same totals",function()
-    local w=S.new(650)
-    local f=w.fronts
-    f.owned[idOf("Delights Cabaret")]=true
-    w.t=3*cfg.payEvery
-    F.accrue(w,C,cfg)
-    assert(f.earned==13500 and f.laundered==10800 and f.fees==1728 and f.clean==22572)
-    assert(f.cash==0 and f.at==3*cfg.payEvery)
-end)
-
-test("Owned rackets add dirty skim without touching clean contract or crew ledgers",function()
-    local w=S.new(651)
+test("An owned base's entire net payout becomes dirty stock instead of clean BuckMe money",function()
+    local w=quietWorld(649)
     local f=w.fronts
     w.bases[1].owner=C.player
     w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
     local rate=C.sites[1].rate
+    assert(rate==95)
     local beforePending,beforeReserve=w.pending,w.families[C.player].funds
-    w.t=cfg.payEvery
-    F.accrue(w,C,cfg)
-    assert(f.cash==math.floor(rate*0.5) and f.clean==0 and f.laundered==0)
-    assert(w.pending==beforePending and w.families[C.player].funds==beforeReserve)
-    w.t=2*cfg.payEvery
-    F.accrue(w,C,cfg)
-    assert(f.cash==2*math.floor(rate*0.5))
-end)
-
-test("Laundering uses the cheapest owned capacity first and leaves excess dirty cash",function()
-    local w=S.new(652)
-    local f=w.fronts
-    local wash,club=idOf("RON Car Wash - Bayside"),idOf("Delights Cabaret")
-    f.owned[wash]=true f.owned[club]=true
-    f.cash=20000
-    w.t=cfg.payEvery
-    F.accrue(w,C,cfg)
-    -- Car wash takes its full cheaper capacity first, then the club washes the rest.
-    local carCap=F.capacity(wash)
-    local total=20000+F.skim(wash)+F.skim(club)
-    local carFee=math.floor(carCap*15/100)
-    local clubTake=total-carCap
-    local clubFee=math.floor(clubTake*16/100)
-    assert(carCap==9332 and total==24299)
-    assert(f.laundered==total and f.fees==carFee+clubFee and f.cash==0)
-    assert(f.clean==F.profit(wash)+F.profit(club)+total-carFee-clubFee)
-    -- Without a front, dirty cash piles up and is capped.
-    local empty=S.new(653)
-    empty.bases[1].owner=C.player empty.bases[1].vacantUntil=nil empty.bases[1].tasks=nil
-    empty.fronts.cash=F.cashCap-10
-    empty.t=cfg.payEvery
-    F.accrue(empty,C,cfg)
-    assert(empty.fronts.cash==F.cashCap and empty.fronts.clean==0)
-end)
-
-test("The private bank washes at 6% and adds its own clean profit",function()
-    local w=S.new(654)
-    local f=w.fronts
-    f.owned[idOf("Delights Cabaret")]=true
-    f.owned[idOf("Gibson Brothers Bank")]=true
-    w.t=cfg.payEvery
-    F.accrue(w,C,cfg)
-    -- Club skims $3,600. Bank capacity $150,000 at 6% takes it all: fee $216, net $3,384.
-    assert(f.fees==216 and f.laundered==3600 and f.cash==0)
-    assert(f.clean==4500+10000+3384)
-    local s=F.summary(w,C)
-    assert(s.owned==2 and s.profit==14500 and s.capacity==172500 and s.frontSkim==3600)
-    assert(s.minFee==6 and s.maxFee==16 and s.netNow==0 and s.washNow==0)
-end)
-
-test("Clean proceeds are credited to the story bank with the bank cap respected",function()
-    local w=S.new(655)
-    local f=w.fronts
-    local b=bank(1000)
-    f.clean=7524
-    local logs={}
-    local credited,balance=F.flush(w,b.call,function(s) table.insert(logs,s) end)
-    assert(credited==7524 and balance==8524 and b.balance==8524 and f.clean==0 and f.banked==7524)
-    assert(#logs==1 and logs[1]:find("+$7524",1,true))
-    b.balance=1999000
-    f.clean=5000
-    credited,balance=F.flush(w,b.call)
-    assert(credited==1000 and balance==2000000 and b.balance==2000000 and f.clean==4000 and f.banked==8524)
-    credited,balance=F.flush(w,b.call)
-    assert(credited==0 and f.clean==4000 and b.balance==2000000)
-    b.fail=true
-    f.clean=50
-    credited,balance=F.flush(w,b.call)
-    assert(credited==0 and balance==nil and f.clean==50 and f.banked==8524)
-    -- Refresh reads the balance even when nothing is owed; closed menu does not call the bank.
-    b.fail=false
-    f.clean=0
-    local calls=b.calls
-    local got,bal=F.flush(w,b.call,nil,false)
-    assert(got==0 and bal==nil and b.calls==calls)
-    got,bal=F.flush(w,b.call,nil,true)
-    assert(got==0 and bal==2000000 and b.calls==calls+1)
-end)
-
-test("Campaign validation accepts real fronts state and rejects corruption",function()
-    local w=S.new(656)
-    local b=bank(5000000)
-    assert(F.buy(w,idOf("Onyx Salon"),b.call))
-    assert(F.buy(w,idOf("Gibson Brothers Bank"),b.call))
-    assert(S.valid(w))
-    local snap=Mail.storage(w)
-    assert(type(snap.fronts)=="table" and snap.fronts.owned[idOf("Onyx Salon")] and snap.fronts.owned[idOf("Gibson Brothers Bank")])
-    local bad=table.clone(w.fronts)
-    bad.cash=-1 w.fronts=bad assert(not S.valid(w))
-    bad=table.clone(w.fronts) bad.clean=0/0 w.fronts=bad assert(not S.valid(w))
-    bad=table.clone(w.fronts) bad.owned={[999]=true} w.fronts=bad assert(not S.valid(w))
-    bad=table.clone(w.fronts) bad.owned={[1]="yes"} w.fronts=bad assert(not S.valid(w))
-    bad=table.clone(w.fronts) bad.owned=nil w.fronts=bad assert(not S.valid(w))
-    bad=table.clone(w.fronts) bad.at=-5 w.fronts=bad assert(not S.valid(w))
-    w.fronts=snap.fronts
-    assert(S.valid(w))
-end)
-
-test("The campaign tick settles fronts after the normal crew payouts",function()
-    local w=S.new(657)
-    w.offerAt,w.warAt,w.encounterAt=1e12,1e12,1e12
-    w.fronts.owned[idOf("Delights Cabaret")]=true
-    local pendingBefore=w.pending
     S.update(w,cfg.payEvery,0,0)
     assert(w.t==cfg.payEvery)
-    assert(w.fronts.clean==7524 and w.fronts.cash==0 and w.fronts.at==cfg.payEvery)
-    assert(w.pending==pendingBefore)
+    assert(f.stock[1]==95 and f.clean==0 and f.cash==0 and w.pending==beforePending)
+    assert(w.families[C.player].funds==beforeReserve)
     assert(S.valid(w))
+    -- A hired crew member's wage is still paid out of the dirty proceeds.
+    local w2=quietWorld(650)
+    w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
+    w2.crew={{uid=999}}
+    S.update(w2,cfg.payEvery,0,0)
+    assert(w2.fronts.stock[1]==95-8 and w2.pending==0)
+end)
+
+test("Dirty income is shared between owned bases after crew costs and overflow above a ceiling is lost",function()
+    local w=S.new(651)
+    local f=w.fronts
+    for _,i in ipairs({1,2}) do w.bases[i].owner=C.player w.bases[i].vacantUntil=nil w.bases[i].tasks=nil end
+    local r1,r2=C.sites[1].rate,C.sites[2].rate
+    assert(r1==95 and r2==75)
+    S.update(w,cfg.payEvery,0,0)
+    assert(f.stock[1]==95 and f.stock[2]==75 and w.pending==0)
+    -- A smaller net is split proportionally, with the rounding remainder on the last base.
+    local w2=S.new(652)
+    w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
+    w2.bases[2].owner=C.player w2.bases[2].vacantUntil=nil w2.bases[2].tasks=nil
+    local added=F.earn(w2,C,150,{[1]=95,[2]=75},170)
+    assert(added==150 and w2.fronts.stock[1]==83 and w2.fronts.stock[2]==67)
+    -- Base 2 only has room for $5: the rest of its share is lost.
+    local w3=S.new(653)
+    w3.bases[1].owner=C.player w3.bases[1].vacantUntil=nil w3.bases[1].tasks=nil
+    w3.bases[2].owner=C.player w3.bases[2].vacantUntil=nil w3.bases[2].tasks=nil
+    local cap2=F.baseCap(C.sites[2])
+    w3.fronts.stock[2]=cap2-5
+    local got=F.earn(w3,C,150,{[1]=95,[2]=75},170)
+    assert(got==83+5 and w3.fronts.stock[2]==cap2 and w3.fronts.stock[1]==83)
+    -- Losing a base clears its reservoir; income from a full base is lost.
+    F.lose(w3,1)
+    assert(w3.fronts.stock[1]==nil and F.stock(w3,1)==0)
+    local w4=S.new(654)
+    w4.bases[1].owner=C.player w4.bases[1].vacantUntil=nil w4.bases[1].tasks=nil
+    local cap1=F.baseCap(C.sites[1])
+    w4.fronts.stock[1]=cap1-10
+    S.update(w4,cfg.payEvery,0,0)
+    assert(w4.fronts.stock[1]==cap1 and w4.pending==0)
+end)
+
+test("Laundering applies a percentage of the stock per cycle and keeps the front's fee",function()
+    local w=S.new(655)
+    local f=w.fronts
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    f.stock[1]=1000
+    f.owned[idOf("Bellissima Hair Salon")]=true -- 4% per cycle, 22% fee
+    w.t=cfg.payEvery-1
+    F.accrue(w,C,cfg)
+    assert(f.stock[1]==1000 and f.clean==0 and f.laundered==0)
+    w.t=cfg.payEvery
+    local paid=F.accrue(w,C,cfg)
+    assert(paid==0 and w.pending==0)
+    assert(f.stock[1]==960 and f.laundered==40 and f.fees==8 and f.clean==32 and f.earned==32)
+    F.accrue(w,C,cfg)
+    assert(f.stock[1]==960 and f.clean==32,"same cycle settled twice")
+    -- Several cycles compound: 1000 -> 960 -> 922 (floor 38.4 = 38 processed).
+    w.t=2*cfg.payEvery
+    F.accrue(w,C,cfg)
+    assert(f.stock[1]==922 and f.laundered==40+38 and f.fees==8+8 and f.clean==32+30)
+end)
+
+test("Fronts work together: percentages add, fees are weighted and dirty is split proportionally",function()
+    local w=S.new(656)
+    local f=w.fronts
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    f.stock[1]=5000
+    f.owned[idOf("RON Car Wash - Bayside")]=true -- 10% at 15%
+    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, plus $3,600 dirty receipts
+    w.t=cfg.payEvery
+    F.accrue(w,C,cfg)
+    -- Dirty before washing: $5,000 base + $3,600 club receipts. Total speed 30%.
+    assert(f.stock[1]==3500 and f.cash==2520)
+    assert(f.laundered==1500+1080 and f.fees==404 and f.clean==2176 and f.earned==2176)
+    local s=F.summary(w,C)
+    assert(s.rate==30 and s.totalRate==30 and s.dirty==6020 and s.dirtyBase==3500 and s.dirtyTrade==2520)
+    assert(s.stockCap==F.baseCap(C.sites[1]) and s.avgFee>15.66 and s.avgFee<15.67)
+    assert(s.previewProcessed==math.floor(3500*.3)+math.floor(2520*.3))
+    assert(s.previewFee==math.floor(s.previewProcessed*s.avgFee/100))
+    assert(s.previewNet==s.previewProcessed-s.previewFee)
+end)
+
+test("A strip club generates dirty receipts itself and launders a share of its own trade",function()
+    local w=S.new(657)
+    local f=w.fronts
+    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, $3,600 receipts per cycle
+    w.t=cfg.payEvery
+    F.accrue(w,C,cfg)
+    -- $3,600 receipts, 20% washed = $720, fee $115, net $605, $2,880 left dirty.
+    assert(f.cash==2880 and f.laundered==720 and f.fees==115 and f.clean==605 and f.earned==605)
+    w.t=2*cfg.payEvery
+    F.accrue(w,C,cfg)
+    -- Add $3,600 -> $6,480; 20% = $1,296; fee $207; net $1,089.
+    assert(f.cash==5184 and f.laundered==720+1296 and f.fees==115+207 and f.clean==605+1089)
+    -- No base income was involved: clean money comes only from the club's own trade here.
+    assert(w.pending==0 and next(f.stock)==nil)
+end)
+
+test("The private bank is the fastest and cheapest front and only launders",function()
+    local w=S.new(658)
+    local f=w.fronts
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    f.stock[1]=1000
+    local bankId=idOf("Gibson Brothers Bank")
+    f.owned[bankId]=true -- 35% at 6%, no dirty receipts
+    assert(F.trade(bankId)==0)
+    w.t=cfg.payEvery
+    F.accrue(w,C,cfg)
+    assert(f.cash==0 and f.stock[1]==650 and f.laundered==350 and f.fees==21 and f.clean==329)
+end)
+
+test("Total laundering speed is capped at 100% and strip receipts are fully washed",function()
+    local w=S.new(659)
+    local f=w.fronts
+    for id=1,#F.catalog do f.owned[id]=true end
+    w.t=cfg.payEvery
+    F.accrue(w,C,cfg)
+    local s=F.summary(w,C)
+    assert(s.owned==29 and s.totalRate==224 and s.rate==100)
+    local receipts=F.trade(idOf("Delights Cabaret"))+F.trade(idOf("The Vault - Crosstown"))+F.trade(idOf("NINE1NINE - Crosstown"))
+    assert(receipts==14800 and f.laundered==14800 and f.cash==0)
+    local fee=math.floor(14800*s.avgFee/100)
+    assert(f.fees==fee and f.clean==14800-fee and f.earned==14800-fee)
+end)
+
+test("Clean proceeds and sale money wait for noon and then join pending BuckMe exactly once",function()
+    local w=quietWorld(660)
+    local f=w.fronts
+    f.clean=7524
+    w.world=12*3600-1
+    assert(F.accrue(w,C,cfg)==0 and w.pending==0 and f.clean==7524 and f.banked==0)
+    w.world=12*3600
+    local paid=F.accrue(w,C,cfg)
+    assert(paid==7524 and w.pending==7524 and f.clean==0 and f.banked==7524)
+    assert(f.noon==12*3600+86400)
+    assert(F.accrue(w,C,cfg)==0 and w.pending==7524,"same noon paid twice")
+    assert(F.noonWait(w):find("24h",1,true))
+    -- A later day's net is paid at the next noon only.
+    f.clean=1000
+    w.world=12*3600+86400-1
+    assert(F.accrue(w,C,cfg)==0 and w.pending==7524)
+    w.world=12*3600+86400
+    assert(F.accrue(w,C,cfg)==1000 and w.pending==8524 and f.banked==8524 and f.clean==0)
+    assert(F.noonWait(w):find("24h",1,true))
+    -- A long absence pays everything once at the first tick back.
+    f.clean=300
+    w.world=12*3600+5*86400
+    assert(F.accrue(w,C,cfg)==300 and w.pending==8824 and f.clean==0)
+    assert(f.noon>w.world and f.noon<=w.world+86400)
+end)
+
+test("The campaign tick releases clean fronts money into pending BuckMe at noon",function()
+    local w=quietWorld(661)
+    w.world=12*3600-1
+    w.fronts.clean=4200
+    S.update(w,1,0,0)
+    assert(w.pending==4200 and w.fronts.clean==0 and w.fronts.banked==4200)
+    assert(w.feed[1] and w.feed[1].who=="Fronts" and w.feed[1].text:find("4200",1,true))
+    assert(S.valid(w))
+end)
+
+test("Campaign validation accepts the new fronts state and rejects corruption",function()
+    local w=S.new(662)
+    local b=bank(5000000)
+    assert(F.buy(w,idOf("Onyx Salon"),b.call))
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    w.fronts.stock[1]=1234 w.fronts.cash=500 w.fronts.clean=99 w.fronts.noon=129600
+    assert(S.valid(w))
+    local snap=Mail.storage(w)
+    assert(type(snap.fronts)=="table" and snap.fronts.owned[idOf("Onyx Salon")] and snap.fronts.stock[1]==1234)
+    local function bad(field,value)
+        local old=w.fronts[field]
+        w.fronts[field]=value
+        local ok=S.valid(w)
+        w.fronts[field]=old
+        assert(not ok,field.." corruption accepted")
+    end
+    bad("cash",-1) bad("clean",0/0) bad("at",-5) bad("noon",-1) bad("stock",{[999]=10}) bad("stock",{[1]=-1})
+    bad("stock",{[1]=10.5}) bad("stock",{[1]=F.cashCap+1}) bad("stock","x") bad("owned",{[999]=true}) bad("owned",{[1]="yes"}) bad("owned",nil)
+    w.fronts=nil assert(S.valid(w))
 end)
 
 local function dummyS()
@@ -279,8 +364,8 @@ local function dummyS()
     return s
 end
 
-test("Market purchase and portfolio sale need two presses and save once each",function()
-    local w=S.new(658)
+test("Market purchase and portfolio sale need two presses, save once each and cycle three pages",function()
+    local w=S.new(663)
     local S2=dummyS()
     local b=bank(2000000)
     local ui={tabs=false}
@@ -290,7 +375,7 @@ test("Market purchase and portfolio sale need two presses and save once each",fu
     assert(ui.fronts==nil)
     input(0,0,false)
     assert(ui.fronts.mode==2 and ui.fronts.at==1)
-    local first=F.rows(w,2)[1]
+    local first=F.rows(w,C,2)[1]
     assert(first==idOf("Nifty Threads Island Wear"))
     input(0,0,true)
     assert(ui.fronts.confirm==first and not w.fronts.owned[first] and b.balance==2000000 and saves==0)
@@ -299,23 +384,34 @@ test("Market purchase and portfolio sale need two presses and save once each",fu
     assert(b.balance==2000000-135000 and #S2.said==1 and S2.said[1].who=="Fronts")
     input(0,0,true)
     assert(not ui.fronts.confirm and ui.fronts.msg:find("already own",1,true) and saves==1)
+    -- Right cycles Market -> Dirty cash -> Portfolio; Left goes back.
     input(1,0,false)
+    assert(ui.fronts.mode==3 and ui.fronts.at==1)
+    input(0,0,true)
+    assert(not ui.fronts.confirm and not ui.fronts.msg,"Enter does nothing on Dirty cash")
+    input(1,0,false)
+    assert(ui.fronts.mode==1 and ui.fronts.at==1)
+    input(-1,0,false)
+    assert(ui.fronts.mode==3)
+    input(-1,0,false)
+    assert(ui.fronts.mode==2)
+    input(-1,0,false)
     assert(ui.fronts.mode==1 and ui.fronts.at==1)
     input(0,0,true)
     assert(ui.fronts.confirm==first)
     input(0,0,true)
     assert(not w.fronts.owned[first] and w.fronts.clean==67500 and saves==2 and #S2.said==2)
-    assert(#F.rows(w,1)==0 and ui.fronts.at==1)
-    -- Backspace cancels a pending confirmation or receipt before closing the menu.
+    assert(#F.rows(w,C,1)==0 and ui.fronts.at==1)
+    -- Backspace cancels a pending confirmation or receipt before leaving the tab.
     local shop=idOf("Suburban")
     input(1,0,false)
     assert(ui.fronts.mode==2)
     ui.fronts.at=1
-    for _=1,#F.rows(w,2) do
-        if F.rows(w,2)[ui.fronts.at]==shop then break end
+    for _=1,#F.rows(w,C,2) do
+        if F.rows(w,C,2)[ui.fronts.at]==shop then break end
         input(0,1,false)
     end
-    assert(F.rows(w,2)[ui.fronts.at]==shop)
+    assert(F.rows(w,C,2)[ui.fronts.at]==shop)
     input(0,0,true)
     assert(ui.fronts.confirm==shop)
     assert(F.back(ui)==true and ui.fronts.confirm==nil)
@@ -324,30 +420,26 @@ test("Market purchase and portfolio sale need two presses and save once each",fu
     assert(S.valid(w))
 end)
 
-test("Insufficient funds keeps the purchase open with a clear message",function()
-    local w=S.new(659)
+test("Insufficient funds and unavailable storage keep the purchase open with a clear message",function()
+    local w=S.new(664)
     local S2=dummyS()
     local b=bank(1000)
-    local ui={}
+    local ui={tabs=false}
     local function input(enter) F.input(ui,w,S2,C,{},0,0,enter,function() return true end,b.call) end
     input(false) input(true) input(true)
     assert(ui.fronts.msg:find("Not enough money",1,true) and not next(w.fronts.owned))
     assert(b.balance==1000 and #S2.said==0)
-end)
-
-test("Purchases pause when the campaign cannot be saved",function()
-    local w=S.new(662)
-    local S2=dummyS()
-    local b=bank(2000000)
-    local ui={tabs=false}
+    local w2=S.new(665)
+    local b2=bank(2000000)
+    local ui2={tabs=false}
     local rt={noSave=true}
-    local function input(enter) F.input(ui,w,S2,C,rt,0,0,enter,function() return true end,b.call) end
-    input(false) input(true) input(true)
-    assert(ui.fronts.msg:find("Storage unavailable",1,true) and not next(w.fronts.owned))
-    assert(b.balance==2000000 and #S2.said==0)
+    local function input2(enter) F.input(ui2,w2,S2,C,rt,0,0,enter,function() return true end,b2.call) end
+    input2(false) input2(true) input2(true)
+    assert(ui2.fronts.msg:find("Storage unavailable",1,true) and not next(w2.fronts.owned))
+    assert(b2.balance==2000000 and #S2.said==0)
 end)
 
-local function render(v,ui,w,S2,C,rt)
+local function render(v,ui)
     local out={}
     local function rec(s) table.insert(out,s) end
     local function label(s,...) rec(s) end
@@ -361,8 +453,10 @@ local function render(v,ui,w,S2,C,rt)
     return table.concat(out,"\n")
 end
 
-test("Menu view and draw render market, portfolio, confirmation and receipt states",function()
-    local w=S.new(660)
+test("Menu view and draw render market, portfolio, confirmation, receipt and dirty cash pages",function()
+    local w=S.new(666)
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    w.fronts.stock[1]=1234
     local S2=dummyS()
     local b=bank(2000000)
     local ui={tabs=false}
@@ -372,44 +466,62 @@ test("Menu view and draw render market, portfolio, confirmation and receipt stat
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business and v.business.mode==2 and v.business.sel==idOf("Nifty Threads Island Wear"))
     assert(v.primary=="Buy" and v.nav=="Business" and v.back=="Tabs")
-    local text=render(v,ui,w,S2,C,rt)
-    for _,needle in ipairs({"FRONTS","Dirty cash","Wash capacity / cycle","Clean due / cycle","Nifty Threads Island Wear","Thrift store","Key Lento","$135,000","Bank  $2,000,000"}) do
+    local text=render(v,ui)
+    for _,needle in ipairs({"FRONTS","Dirty money","Laundering speed","Clean due at noon","Nifty Threads Island Wear","Thrift store","Key Lento","$135,000","3% of dirty stock / cycle","20%","Dirty receipts / cycle","None","Next noon BuckMe credit","Bank  $2,000,000","$1,234"}) do
         assert(text:find(needle,1,true),needle.." missing from market view")
     end
     F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.primary=="Confirm" and v.back=="Cancel")
-    text=render(v,ui,w,S2,C,rt)
+    text=render(v,ui)
     assert(text:find("Press Enter again to confirm",1,true))
     F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
     F.view(v,ui,w,S2,C,rt,cfg)
-    assert(v.business.owned==1 and v.business.profit==1125 and v.business.capacity==2025 and v.business.selOwned)
-    text=render(v,ui,w,S2,C,rt)
+    assert(v.business.owned==1 and v.business.rate==3 and v.business.selOwned)
+    text=render(v,ui)
     assert(text:find("Bought Nifty Threads Island Wear",1,true))
-    -- Portfolio with the shop, then empty portfolio and selected strip club details.
-    F.input(ui,w,S2,C,rt,1,0,false,function() return true end,b.call)
+    -- Portfolio page for the owned thrift store.
+    F.input(ui,w,S2,C,rt,-1,0,false,function() return true end,b.call)
+    assert(ui.fronts.mode==1)
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business.mode==1 and v.primary=="Sell")
-    text=render(v,ui,w,S2,C,rt)
-    for _,needle in ipairs({"Your portfolio","Owned","Selling pays half the purchase price","+$1,125","+$281"}) do
+    text=render(v,ui)
+    for _,needle in ipairs({"Your portfolio","Owned","Selling pays half the purchase price","3% of dirty stock / cycle","Laundering only","Laundering fee"}) do
         assert(text:find(needle,1,true),needle.." missing from portfolio view")
     end
-    local empty=S.new(661)
-    local ui2={tabs=true,fronts={mode=1,at=1}}
-    local v2={tabs=true}
-    F.view(v2,ui2,empty,S2,C,rt,cfg)
-    local t2=render(v2,ui2,empty,S2,C,rt)
-    assert(t2:find("No businesses owned yet",1,true) and t2:find("Open Fronts",1,false)==nil)
-    local ui3={tabs=false,fronts={mode=2,at=1}}
+    -- Dirty cash page: one owned base with $1,234 of $4,750 dirty stock.
+    F.input(ui,w,S2,C,rt,-1,0,false,function() return true end,b.call)
+    assert(ui.fronts.mode==3 and ui.fronts.at==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.business.mode==3 and v.business.selBase==1 and v.business.selStock==1234 and v.business.selCap==4750)
+    assert(v.primary==nil and v.nav=="Base")
+    text=render(v,ui)
+    for _,needle in ipairs({"Dirty money","Dirty reservoir","Dirty stock at this base","$1,234","Dirty ceiling for this base","$4,750","Room left before overflow","$3,516","Base rate (size reference)","$95 / cycle","Fill level","25%","Once the ceiling is reached, extra income is lost"}) do
+        assert(text:find(needle,1,true),needle.." missing from dirty cash view")
+    end
+    assert(text:find("Casa Guardia",1,true))
+    -- Empty portfolio still shows the sale receipt.
+    local w2=S.new(667)
+    local ui2={tabs=false,fronts={mode=1,at=1}}
+    local v2={tabs=false}
+    ui2.fronts.msg="Sold Nifty Threads Island Wear for $67,500. Proceeds join the next noon BuckMe credit." ui2.fronts.good=true
+    F.view(v2,ui2,w2,S2,C,rt,cfg)
+    local t2=render(v2,ui2)
+    assert(t2:find("No businesses owned yet",1,true) and t2:find("Sold Nifty Threads Island Wear",1,true))
+    -- Selected strip club shows dirty receipts; the bank only launders.
+    local ui3={tabs=false,fronts={mode=2,at=table.find(F.rows(w2,C,2),idOf("Delights Cabaret"))}}
     local v3={tabs=false}
-    ui3.fronts.at=#F.rows(empty,2)-1
-    F.view(v3,ui3,empty,S2,C,rt,cfg)
-    local t3=render(v3,ui3,empty,S2,C,rt)
-    assert(t3:find("Delights Cabaret",1,true) and t3:find("Strip club",1,true) and t3:find("Laundering fee",1,true) and t3:find("16%",1,true))
-    ui3.fronts.at=#F.rows(empty,2)
-    F.view(v3,ui3,empty,S2,C,rt,cfg)
-    local t4=render(v3,ui3,empty,S2,C,rt)
-    assert(t4:find("Gibson Brothers Bank",1,true) and t4:find("Private bank",1,true) and t4:find("6%",1,true) and t4:find("$1,200,000",1,true))
+    F.view(v3,ui3,w2,S2,C,rt,cfg)
+    local t3=render(v3,ui3)
+    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$3,600","Launders and generates dirty cash"}) do
+        assert(t3:find(needle,1,true),needle.." missing from strip club view")
+    end
+    ui3.fronts.at=table.find(F.rows(w2,C,2),idOf("Gibson Brothers Bank"))
+    F.view(v3,ui3,w2,S2,C,rt,cfg)
+    local t4=render(v3,ui3)
+    for _,needle in ipairs({"Gibson Brothers Bank","Private bank","35% of dirty stock / cycle","6%","Laundering only","$1,200,000"}) do
+        assert(t4:find(needle,1,true),needle.." missing from bank view")
+    end
 end)
 
 print(string.format("All %d business-front tests passed",passed))
