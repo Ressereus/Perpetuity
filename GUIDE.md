@@ -37,7 +37,7 @@ Deployment costs **$240–$690** depending on your reserves. Better-funded crews
 
 The **Fronts** tab sits between News and Options. It has three pages: **Portfolio** shows the businesses you own, **Market** lists the 29 businesses for sale, and **Dirty cash** shows each owned base's dirty reservoir. Use **Left / Right** to change page and **Up / Down** to choose a row. Press **Enter** to review a purchase or sale, then **Enter** again to confirm it. **Backspace** cancels a pending confirmation or receipt, returns to the tabs, and then closes the menu.
 
-Businesses are real Leonida locations: clothing stores, shoe stores, hair salons, tattoo parlors, pawn shops, jewelry stores, car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. Selling queues half the purchase price for the next noon BuckMe credit. Purchases pause when the campaign cannot be saved.
+Businesses are real Leonida locations: clothing stores, shoe stores, hair salons, tattoo parlors, pawn shops, jewelry stores, car washes, three strip clubs and the private Gibson Brothers Bank. Purchases are paid directly from your **story bank account**, not from crew reserves or pending BuckMe earnings. In **Portfolio**, press **Enter** on an owned front to open its action menu. Selling always pays half the purchase price directly into your bank, even while the front is under attack. Purchases and paid actions pause when the campaign cannot be saved.
 
 **Base income is dirty.** An owned illicit site no longer pays clean money into BuckMe. At each pay cycle its income after crew wages and signing fees goes into that base's own dirty reservoir instead:
 
@@ -65,6 +65,35 @@ Owned fronts wash dirty money every 10-minute play cycle. Each front washes a pe
 **Stores only launder.** **Strip clubs also generate dirty receipts** themselves: Delights Cabaret adds $3,600 per cycle, while The Vault and NINE1NINE add $5,600 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
 
 The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
+
+## Rival clans and attacks
+
+Rival gangs also buy fronts from the same 29-business pool. Each clan receives a slow daily investment trickle, even when it owns no bases or fronts, plus a small daily dividend from its fronts. At most one gang purchase happens per day. A clan reduced to zero bases can save up, buy a small front and rebuild. In **Market**, a rival-owned front is labelled **Rival-owned** and cannot be bought normally.
+
+**One rival action per game day at noon.** The roll is usually quiet. It can attack one of your fronts, or one gang can attack another gang's front. AI attacks never erase another clan's last base or front: only you can eliminate a clan.
+
+When a gang attacks one of your fronts:
+
+- the front is **unavailable for one game day** and stops laundering and generating dirty receipts;
+- the attackers immediately steal **25% of all your dirty stock** (every base reservoir and club receipts);
+- the Fronts tab shows **ATTACKED**, the attacker, the amount stolen and the deadline countdown.
+
+Open **Portfolio → Enter** on the attacked front and choose **Defend** before the deadline. Defending compares the front's defense rating with the gang's strength (3 plus one per two fronts it owns). A successful defense restores the front immediately and recovers half the stolen dirty cash as club receipts. A failed attempt cannot be retried for that attack. If the deadline passes undefended, the gang takes ownership of the front.
+
+You can attack a rival-owned front from **Market**: select it and press **Enter** twice. Your crew force is 2 plus one per three owned bases and one per eight reputation points. It must be at least the front's defense rating (base defense 1, 2 or 3 by type, plus one per $400,000 of price). The operation costs $5,000 plus 2% of the purchase price, paid from your bank, and lowers that gang's relation with you. On success the front becomes yours.
+
+## Guards, security and upkeep
+
+In **Portfolio → Enter**, an owned front offers these actions:
+
+| Action | Cost | Effect |
+|---|---|---|
+| **Hire guard** (up to 3) | $5,000 each + $150 per day each | +2 defense per guard |
+| **Upgrade security** (up to 3) | 5%, 10% then 18% of the purchase price | +1 defense per level and higher daily upkeep |
+| **Sell** | none | Half the price paid directly into your bank |
+| **Defend** | none | Only when the front is under attack |
+
+Base defense is 4 for the bank, 3 for a strip club, 2 for a car wash, pawn shop or jewelry store, and 1 for other fronts. Daily upkeep is `price / 2000`, plus $150 per guard, plus `price / 5000` per security level. Upkeep is charged every game day at noon: first from clean proceeds due, then from pending BuckMe earnings. Any shortfall becomes **arrears**. While arrears are unpaid, every front loses one defense point and laundering runs at half speed. Paying with new clean proceeds or pending money clears the arrears automatically.
 
 ## Who runs a site
 

@@ -424,7 +424,7 @@ local function campaign(C, cfg)
         end
         for i, site in ipairs(C.sites) do post(w,i,site.owner,true) end
         S.retireSites(w)
-        Fronts.ensure(w)
+        Fronts.ensure(w,C)
         return w
     end
 
@@ -871,6 +871,7 @@ local function campaign(C, cfg)
         if b.head.due and not (b.tasks and winner==CREW and cause=="Takeover") then return false end
         if w.claim and w.claim.site==i then return false end
         local old=b.owner
+        if not Fronts.protect(w,C,S,old,winner,cfg) then return false end
         city.track(w,i)
         b.tipUid=nil
         if w.seek==b.head.uid then w.seek=nil end
@@ -1940,8 +1941,9 @@ local function campaign(C, cfg)
             if cfg.fronts==false then w.pending+=net
             elseif net>0 and dirtyTotal and dirtyTotal>0 then Fronts.earn(w,C,net,dirtyGross,dirtyTotal) end
         end
-        local frontPaid=Fronts.accrue(w,C,cfg)
+        local frontPaid,frontEvents=Fronts.accrue(w,C,cfg)
         if frontPaid>0 then S.say(w,"Fronts","BuckMe   /   $"..frontPaid.." clean proceeds added to your pending payout.") end
+        for _,e in ipairs(frontEvents or {}) do S.say(w,e.who,e.text,nil,nil,e.signal) end
         local now=w.lastCalendar or w.world
         if w.payAt and now>=w.payAt and w.pending==0 then w.payAt=nextPay(now) end
         if w.event then

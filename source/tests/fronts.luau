@@ -140,27 +140,28 @@ test("Declined or unconfirmed debits never grant a business",function()
     assert(w.fronts.owned[shop] and b.balance==365000)
 end)
 
-test("Selling queues half the price for the noon BuckMe credit instead of paying directly",function()
+test("Selling always credits half the price directly to the bank, even while attacked",function()
     local w=S.new(648)
     local b=bank(500000)
     local shop=idOf("Drip Drops")
-    local ok,value,msg=F.sell(w,shop)
+    local ok,value,msg=F.sell(w,shop,b.call)
     assert(not ok and value==nil and msg:find("do not own",1,true))
     assert(F.buy(w,shop,b.call))
     local balanceAfterBuy=b.balance
-    ok,value,msg=F.sell(w,shop)
-    assert(ok and value==140000 and msg:find("next noon BuckMe credit",1,true),msg)
-    assert(not w.fronts.owned[shop] and w.fronts.cash==0 and w.fronts.clean==140000)
-    assert(b.balance==balanceAfterBuy and w.pending==0,"sale must not touch the bank or BuckMe before noon")
-    assert(not F.sell(w,shop))
-    -- 11:59 game time: nothing yet. Noon: the whole amount joins pending BuckMe.
-    w.world=12*3600-1
-    F.accrue(w,C,cfg)
-    assert(w.fronts.clean==140000 and w.pending==0)
-    w.world=12*3600
-    local paid=F.accrue(w,C,cfg)
-    assert(paid==140000 and w.pending==140000 and w.fronts.clean==0 and w.fronts.banked==140000)
-    assert(b.balance==balanceAfterBuy)
+    w.fronts.up[shop]={g=1,s=1}
+    w.fronts.attacks[shop]={gang=C.rivals[1],deadline=99999,stolen=100}
+    ok,value,msg=F.sell(w,shop,b.call)
+    assert(ok and value==140000 and msg:find("Credited directly",1,true),msg)
+    assert(not w.fronts.owned[shop] and w.fronts.up[shop]==nil and w.fronts.attacks[shop]==nil)
+    assert(b.balance==balanceAfterBuy+140000 and w.pending==0 and w.fronts.clean==0)
+    assert(not F.sell(w,shop,b.call))
+    -- A refused bank credit leaves ownership untouched.
+    assert(F.buy(w,shop,b.call))
+    b.fail=true
+    local before=b.balance
+    ok,value,msg=F.sell(w,shop,b.call)
+    assert(not ok and value==nil and w.fronts.owned[shop] and b.balance==before)
+    b.fail=false
 end)
 
 test("An owned base's entire net payout becomes dirty stock instead of clean BuckMe money",function()
@@ -398,9 +399,10 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     input(-1,0,false)
     assert(ui.fronts.mode==1 and ui.fronts.at==1)
     input(0,0,true)
-    assert(ui.fronts.confirm==first)
+    assert(ui.fronts.manage==first and ui.fronts.choice==1 and ui.fronts.confirm==nil)
     input(0,0,true)
-    assert(not w.fronts.owned[first] and w.fronts.clean==67500 and saves==2 and #S2.said==2)
+    assert(not w.fronts.owned[first] and ui.fronts.manage==nil and w.fronts.clean==0 and saves==2 and #S2.said==2)
+    assert(b.balance==2000000-135000+67500,"sale proceeds were not credited directly")
     assert(#F.rows(w,C,1)==0 and ui.fronts.at==1)
     -- Backspace cancels a pending confirmation or receipt before leaving the tab.
     local shop=idOf("Suburban")
@@ -484,11 +486,21 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     F.input(ui,w,S2,C,rt,-1,0,false,function() return true end,b.call)
     assert(ui.fronts.mode==1)
     F.view(v,ui,w,S2,C,rt,cfg)
-    assert(v.business.mode==1 and v.primary=="Sell")
+    assert(v.business.mode==1 and v.primary=="Manage")
     text=render(v,ui)
-    for _,needle in ipairs({"Your portfolio","Owned","Selling pays half the purchase price","3% of dirty stock / cycle","Laundering only","Laundering fee"}) do
+    for _,needle in ipairs({"Your portfolio","Owned","Choose Manage to sell the front","3% of dirty stock / cycle","Laundering fee","Guards / security","Defense rating","Daily upkeep","$67 / day"}) do
         assert(text:find(needle,1,true),needle.." missing from portfolio view")
     end
+    -- Enter opens the per-front action menu; Backspace cancels it.
+    F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
+    assert(ui.fronts.manage==idOf("Nifty Threads Island Wear") and ui.fronts.choice==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Choose" and v.nav=="Action" and v.back=="Cancel")
+    text=render(v,ui)
+    for _,needle in ipairs({"> Sell  for $67,500 paid to bank now","Hire guard  $5,000 + $150/day","Upgrade security  $6,750 + upkeep"}) do
+        assert(text:find(needle,1,true),needle.." missing from action menu")
+    end
+    assert(F.back(ui)==true and ui.fronts.manage==nil)
     -- Dirty cash page: one owned base with $1,234 of $4,750 dirty stock.
     F.input(ui,w,S2,C,rt,-1,0,false,function() return true end,b.call)
     assert(ui.fronts.mode==3 and ui.fronts.at==1)
@@ -521,6 +533,333 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     local t4=render(v3,ui3)
     for _,needle in ipairs({"Gibson Brothers Bank","Private bank","35% of dirty stock / cycle","6%","Laundering only","$1,200,000"}) do
         assert(t4:find(needle,1,true),needle.." missing from bank view")
+    end
+end)
+
+test("Rival gangs receive a slow daily trickle and front income even with no bases",function()
+    local w=quietWorld(700)
+    local f=w.fronts
+    for _,family in ipairs(C.rivals) do assert(f.gangFunds[family]==F.startFunds) end
+    local poor=C.rivals[2]
+    f.gangFunds[poor]=0
+    for _,b in ipairs(w.bases) do if b.owner==poor then b.owner="Independent" end end
+    local events={}
+    F.daily(w,C,f,12*3600,events)
+    assert(f.gangFunds[poor]==F.trickle,"an asset-less clan must still receive its trickle")
+    assert(next(f.estate)==nil,"no gang can afford a front on day one")
+    -- With a front, the same clan earns its daily dividend on top of the trickle.
+    local shop=idOf("Nifty Threads Island Wear")
+    f.estate[shop]=poor
+    f.gangFunds[poor]=0
+    events={}
+    F.daily(w,C,f,129600,events)
+    assert(f.gangFunds[poor]==F.trickle+math.floor(135000/300))
+end)
+
+test("An eradicated clan saves up, buys a small front and keeps growing",function()
+    local w=quietWorld(701)
+    local f=w.fronts
+    local poor=C.rivals[2]
+    for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
+    for _,b in ipairs(w.bases) do if b.owner==poor then b.owner="Independent" end end
+    f.gangFunds[poor]=125000
+    local events={}
+    F.daily(w,C,f,43200,events)
+    local shop=idOf("Nifty Threads Island Wear")
+    assert(f.estate[shop]==poor,"the asset-less clan with enough savings should buy the cheapest front")
+    assert(f.gangFunds[poor]==0)
+    assert(events[1] and events[1].text:find("bought Nifty Threads Island Wear",1,true),events[1] and events[1].text)
+    -- Next day it still has no bases, but the trickle and the front dividend arrive again.
+    f.gangFunds[poor]=0
+    events={}
+    F.daily(w,C,f,129600,events)
+    assert(f.gangFunds[poor]==F.trickle+450)
+    assert(f.estate[shop]==poor)
+end)
+
+test("AI gangs attack each other but never erase a clan's last asset",function()
+    local w=quietWorld(702)
+    local f=w.fronts
+    local poor=C.rivals[2]
+    for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
+    for _,b in ipairs(w.bases) do if b.owner==poor then b.owner="Independent" end end
+    local shop=idOf("Nifty Threads Island Wear")
+    f.estate[shop]=poor
+    -- rng 20 makes the first daily roll 21: the gang-versus-gang branch.
+    f.rng=20
+    local events={}
+    F.daily(w,C,f,43200,events)
+    assert(f.estate[shop]==poor,"the only front of a baseless clan must be protected from AI")
+    for _,e in ipairs(events) do assert(not e.text:find("took Nifty Threads",1,true)) end
+    -- Give the clan one base as well: the front is no longer its last asset and can fall.
+    w.bases[1].owner=poor
+    f.rng=20
+    events={}
+    F.daily(w,C,f,129600,events)
+    assert(f.estate[shop] and f.estate[shop]~=poor,"another gang should take the front once the clan has two assets")
+    local took=false
+    for _,e in ipairs(events) do if e.text:find("took Nifty Threads Island Wear from",1,true) then took=true end end
+    assert(took,"the takeover should be reported in the campaign feed")
+end)
+
+test("A rival attack steals a quarter of the dirty stock and locks the front for one game day",function()
+    local w=quietWorld(703)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    f.owned[shop]=true
+    w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+    f.stock[1]=1000
+    f.cash=400
+    for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
+    f.rng=10 -- first pick(100) is 11: attack on a player front
+    local now=43200
+    local events={}
+    F.daily(w,C,f,now,events)
+    local atk=assert(f.attacks[shop],"the player front should be attacked")
+    assert(atk.deadline==now+86400 and atk.stolen==350,"partial theft or deadline wrong")
+    assert(f.stock[1]==750 and f.cash==300)
+    assert(events[1] and events[1].text:find("are attacking Nifty Threads Island Wear",1,true),events[1] and events[1].text)
+    assert(events[1].text:find("$350",1,true) and events[1].signal=="War")
+    local count=0
+    for _ in pairs(f.attacks) do count+=1 end
+    assert(count==1,"only one attack may happen per day")
+    -- An attacked front stops laundering and its club receipts stop too.
+    local w2=S.new(704)
+    local f2=w2.fronts
+    local club=idOf("Delights Cabaret")
+    f2.owned[club]=true
+    w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
+    f2.stock[1]=1000
+    f2.attacks[club]={gang=C.rivals[2],deadline=999999,stolen=0}
+    w2.t=cfg.payEvery
+    F.accrue(w2,C,cfg)
+    assert(f2.stock[1]==1000 and f2.cash==0 and f2.clean==0 and f2.laundered==0)
+end)
+
+test("Defending an attacked front succeeds with enough guards and fails only once otherwise",function()
+    local w=quietWorld(705)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local gang=C.rivals[2]
+    f.owned[shop]=true
+    f.up[shop]={g=1,s=0} -- base defense 1 + 2 per guard = 3
+    f.attacks[shop]={gang=gang,deadline=100000,stolen=400}
+    f.cash=100
+    local ok,msg=F.defend(w,C,shop)
+    assert(ok and msg:find("Defended Nifty Threads Island Wear",1,true),msg)
+    assert(f.attacks[shop]==nil and f.cash==100+200)
+    -- Without upgrades, the same gang's strength 3 beats the shop's base defense 1.
+    local w2=quietWorld(706)
+    local f2=w2.fronts
+    local shoe=idOf("Callus - Decor District")
+    f2.owned[shoe]=true
+    f2.attacks[shoe]={gang=gang,deadline=100000,stolen=400}
+    ok,msg=F.defend(w2,C,shoe)
+    assert(not ok and msg:find("Defense failed",1,true),msg)
+    assert(f2.attacks[shoe] and f2.attacks[shoe].tried==true)
+    local second,why=F.defend(w2,C,shoe)
+    assert(not second and why:find("already intervened",1,true))
+end)
+
+test("An unanswered attack hands the front to the attacker at the deadline",function()
+    local w=quietWorld(707)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local gang=C.rivals[2]
+    f.owned[shop]=true
+    f.up[shop]={g=1,s=0}
+    local deadline=12*3600+86400
+    f.attacks[shop]={gang=gang,deadline=deadline,stolen=50}
+    f.noon=deadline
+    f.rng=1 -- quiet daily roll after the seizure
+    w.world=deadline
+    local events={}
+    F.payNoon(w,C,f,deadline,events)
+    assert(f.owned[shop]==nil and f.estate[shop]==gang and f.attacks[shop]==nil and f.up[shop]==nil)
+    local seized=false
+    for _,e in ipairs(events) do if e.text:find("seized Nifty Threads Island Wear",1,true) then seized=true end end
+    assert(seized)
+end)
+
+test("Guards, security, daily upkeep and unpaid arrears change speed and defense",function()
+    local w=quietWorld(708)
+    local f=w.fronts
+    local b=bank(500000)
+    local shop=idOf("Nifty Threads Island Wear")
+    assert(F.buy(w,shop,b.call))
+    assert(F.defense(w,shop)==1)
+    for n=1,3 do
+        assert(F.hireGuard(w,C,shop,b.call))
+        assert(select(1,F.levels(w,shop))==n)
+    end
+    local before=b.balance
+    local ok,msg=F.hireGuard(w,C,shop,b.call)
+    assert(not ok and msg:find("maximum",1,true) and b.balance==before)
+    assert(F.defense(w,shop)==1+3*2)
+    assert(F.buySecurity(w,C,shop,b.call)) -- $6,750
+    assert(F.buySecurity(w,C,shop,b.call)) -- $13,500
+    assert(F.buySecurity(w,C,shop,b.call)) -- $24,300
+    local s1,s2=F.levels(w,shop)
+    assert(s1==3 and s2==3)
+    ok,msg=F.buySecurity(w,C,shop,b.call)
+    assert(not ok and msg:find("maximum",1,true))
+    assert(F.defense(w,shop)==1+6+3)
+    local upkeep=F.upkeepOf(shop,3,3)
+    assert(upkeep==67+3*150+3*27 and F.upkeep(w,C)==upkeep)
+    -- Noon pays upkeep from clean due first, then pending, then credits the rest.
+    f.clean=5000 w.pending=1000 f.noon=12*3600 w.world=12*3600
+    local paid=F.payNoon(w,C,f,12*3600,{})
+    assert(paid==5000-upkeep and w.pending==1000+5000-upkeep and f.clean==0 and f.arrears==0)
+    -- When both clean due and pending are too small, the shortfall becomes arrears.
+    local w2=quietWorld(709)
+    local f2=w2.fronts
+    f2.owned[shop]=true
+    f2.clean=20 w2.pending=10 f2.noon=12*3600 w2.world=12*3600
+    local events={}
+    F.payNoon(w2,C,f2,12*3600,events)
+    assert(f2.arrears==67-30 and w2.pending==0 and f2.clean==0)
+    local warned=false
+    for _,e in ipairs(events) do if e.text:find("Upkeep unpaid",1,true) then warned=true end end
+    assert(warned)
+    -- Arrears degrade the front: defense -1 and laundering at half speed.
+    local salon=idOf("Bellissima Hair Salon")
+    f2.owned[salon]=true
+    w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
+    f2.stock[1]=1000
+    w2.t=cfg.payEvery
+    F.accrue(w2,C,cfg)
+    -- Owned shop (3% at 20%) + salon (4% at 22%) = 7% halved to 3.5%; weighted fee 148/7.
+    assert(f2.stock[1]==965 and f2.laundered==35 and f2.fees==7 and f2.clean==28)
+end)
+
+test("The player can attack rival fronts when strong enough and pays the operation cost",function()
+    local w=quietWorld(710)
+    local f=w.fronts
+    local b=bank(500000)
+    local shop=idOf("Callus - Decor District")
+    f.estate[shop]="M7"
+    assert(F.gangDefense(shop)==1 and F.playerForce(w,C)==2)
+    assert(F.attackCost(shop)==11000)
+    local ok,msg=F.attackGang(w,C,shop,b.call)
+    assert(ok and msg:find("Took Callus - Decor District from M7",1,true),msg)
+    assert(f.estate[shop]==nil and f.owned[shop]==true and b.balance==489000)
+    assert(F.relation(w,"M7",C.player)==-40)
+    -- A rival-owned front cannot be bought normally.
+    local other=idOf("WHS - Downtown")
+    f.estate[other]="S4S"
+    local bought,why=F.buy(w,other,b.call)
+    assert(not bought and why:find("belongs to S4S",1,true))
+    -- The private bank is too well defended early on, and a failed check is free.
+    local bankId=idOf("Gibson Brothers Bank")
+    f.estate[bankId]="Guardia"
+    local before=b.balance
+    ok,msg=F.attackGang(w,C,bankId,b.call)
+    assert(not ok and msg:find("not strong enough",1,true) and b.balance==before and f.estate[bankId]=="Guardia")
+    -- Twelve owned bases and reputation 8 give force 7, enough for the bank's defense 7.
+    for i=1,12 do w.bases[i].owner=C.player w.bases[i].vacantUntil=nil w.bases[i].tasks=nil end
+    w.rep=8
+    assert(F.playerForce(w,C)==7 and F.gangDefense(bankId)==7)
+    local fee=F.attackCost(bankId)
+    assert(fee==29000)
+    ok,msg=F.attackGang(w,C,bankId,b.call)
+    assert(ok and f.owned[bankId]==true and f.estate[bankId]==nil and b.balance==before-fee)
+end)
+
+test("Campaign validation covers gang estates, attacks, upgrades and funds",function()
+    local w=S.new(711)
+    local f=w.fronts
+    f.owned[6]=true
+    f.up[6]={g=1,s=2}
+    f.attacks[6]={gang="M7",deadline=123456,stolen=5}
+    f.estate[9]="M7"
+    f.gangFunds.M7=500
+    assert(S.valid(w))
+    local function bad(field,value)
+        local old=f[field]
+        f[field]=value
+        local ok=S.valid(w)
+        f[field]=old
+        assert(not ok,field.." corruption accepted")
+    end
+    bad("estate",{[6]="M7"}) -- same front owned by player and gang
+    bad("estate",{[9]="Nobody"})
+    bad("up",{[6]={g=4,s=0}})
+    bad("up",{[9]={g=1,s=0}}) -- upgrade on a front not owned by the player
+    bad("attacks",{[6]={gang="M7",deadline=-1,stolen=0}})
+    bad("attacks",{[9]={gang="M7",deadline=1,stolen=0}})
+    bad("gangFunds",{M7=-1})
+    bad("arrears",-1)
+end)
+
+test("An AI takeover cannot remove a clan's last base, but the player still can",function()
+    local w=S.new(714)
+    local old=C.rivals[1]
+    local kept=false
+    for _,b in ipairs(w.bases) do
+        if b.owner==old then
+            if not kept then kept=true else b.owner="Independent" end
+        end
+    end
+    assert(#S.land(w,old)==1)
+    assert(F.protect(w,C,S,old,C.rivals[2],cfg)==false,"AI must not erase a clan's last base")
+    assert(F.protect(w,C,S,old,C.player,cfg)==true,"the player may take the last base")
+    assert(F.protect(w,C,S,C.player,C.rivals[2],cfg)==true,"the player's own last base is not protected")
+    local legacy=table.clone(cfg) legacy.fronts=false
+    assert(F.protect(w,C,S,old,C.rivals[2],legacy)==true,"legacy test economy keeps its old behaviour")
+end)
+
+test("Menu renders rival fronts, attack confirmation and the attacked-front action menu",function()
+    local w=quietWorld(712)
+    local f=w.fronts
+    local S2=dummyS()
+    local b=bank(500000)
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=500000}
+    local v={tabs=false}
+    local saves=0
+    local function save() saves+=1 return true end
+    local shop=idOf("Callus - Decor District")
+    f.estate[shop]="M7"
+    F.input(ui,w,S2,C,rt,0,0,false,save,b.call)
+    ui.fronts.at=table.find(F.rows(w,C,2),shop)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.business.selEstate=="M7" and v.primary=="Attack" and v.business.canAttack)
+    local text=render(v,ui)
+    for _,needle in ipairs({"Rival: M7","Attack cost","$11,000","Their defense","Your crew force","Ready to attack","Rival-owned   /   M7"}) do
+        assert(text:find(needle,1,true),needle.." missing from rival front view")
+    end
+    F.input(ui,w,S2,C,rt,0,0,true,save,b.call)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Confirm")
+    text=render(v,ui)
+    assert(text:find("Attack Callus - Decor District (M7) for $11,000? Press Enter again to confirm.",1,true))
+    F.input(ui,w,S2,C,rt,0,0,true,save,b.call)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(f.owned[shop] and b.balance==489000 and saves==1)
+    text=render(v,ui)
+    assert(text:find("Took Callus - Decor District from M7",1,true))
+    -- Attacked player front: amber status, Manage action and Defend first in the menu.
+    local w2=quietWorld(713)
+    local f2=w2.fronts
+    local thrift=idOf("Nifty Threads Island Wear")
+    f2.owned[thrift]=true
+    w2.world=43200
+    f2.attacks[thrift]={gang="M7",deadline=43200+86400,stolen=350}
+    local ui2={tabs=false,fronts={mode=1,at=1}}
+    local v2={tabs=false}
+    local rt2={x=0,y=0,frontBank=500000}
+    F.view(v2,ui2,w2,S2,C,rt2,cfg)
+    assert(v2.primary=="Manage")
+    text=render(v2,ui2)
+    for _,needle in ipairs({"ATTACKED: M7","Deadline in 24h 00m","under attack and cannot launder"}) do
+        assert(text:find(needle,1,true),needle.." missing from attacked view")
+    end
+    F.input(ui2,w2,S2,C,rt2,0,0,true,save,b.call)
+    F.view(v2,ui2,w2,S2,C,rt2,cfg)
+    assert(ui2.fronts.manage==thrift and ui2.fronts.choice==1 and v2.primary=="Choose")
+    text=render(v2,ui2)
+    for _,needle in ipairs({"> Defend  (1 vs gang 3)","Sell  for $67,500 paid to bank now","Hire guard"}) do
+        assert(text:find(needle,1,true),needle.." missing from attacked action menu")
     end
 end)
 

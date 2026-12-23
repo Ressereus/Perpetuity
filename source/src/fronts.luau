@@ -10,9 +10,21 @@ local SELL_SHARE=.5
 local CASH_CAP=10000000
 local BANK_CAP=2000000
 local NOON=12*3600
+local START_FUNDS=15000
+local TRICKLE=10000
+local THEFT=.25
+local GUARD_COST=5000
+local GUARD_WAGE=150
+local MAX_LEVEL=3
+local DEFENSE={Bank=4,Club=3,CarWash=2,Jewelry=2,Pawn=2}
 F.cashCap=CASH_CAP
 F.sellShare=SELL_SHARE
 F.noonSecond=NOON
+F.trickle=TRICKLE
+F.startFunds=START_FUNDS
+F.theftShare=THEFT
+F.guardCost=GUARD_COST
+F.guardWage=GUARD_WAGE
 -- rate: percentage of every dirty reservoir washed per cycle.
 -- fee: percentage kept by the front. trade: price divisor for dirty receipts
 -- generated each cycle (strip clubs only).
@@ -90,7 +102,7 @@ end
 function F.stock(w,i)
     return F.ensure(w).stock[i] or 0
 end
-function F.ensure(w)
+function F.ensure(w,C)
     local f=w.fronts
     if type(f)~="table" then
         f={}
@@ -98,21 +110,134 @@ function F.ensure(w)
     end
     if type(f.stock)~="table" then f.stock={} end
     if type(f.owned)~="table" then f.owned={} end
-    for k,v in pairs({cash=0,clean=0,at=w.t or 0,banked=0,fees=0,laundered=0,earned=0}) do
+    if type(f.up)~="table" then f.up={} end
+    if type(f.attacks)~="table" then f.attacks={} end
+    if type(f.estate)~="table" then f.estate={} end
+    if type(f.gangFunds)~="table" then f.gangFunds={} end
+    for k,v in pairs({cash=0,clean=0,at=w.t or 0,banked=0,fees=0,laundered=0,earned=0,arrears=0}) do
         if f[k]==nil then f[k]=v end
     end
+    if f.rng==nil then f.rng=math.max(1,math.floor(w.rng or 12345)) end
     if f.noon==nil then f.noon=nextNoon(w.lastCalendar or w.world or 0) end
+    if C then
+        for _,family in ipairs(C.rivals) do
+            if f.gangFunds[family]==nil then f.gangFunds[family]=START_FUNDS end
+        end
+    end
     return f
+end
+local function validId(id) return type(id)=="number" and id%1==0 and id>=1 and id<=#PROPS end
+local function rivalOf(C,id) return type(id)=="string" and C.groups[id]~=nil and id~=C.player end
+function F.levels(w,id)
+    local u=F.ensure(w).up[id]
+    return u and u.g or 0,u and u.s or 0
+end
+function F.baseDefense(id)
+    return DEFENSE[PROPS[id][2]] or 1
+end
+function F.gangDefense(id)
+    return F.baseDefense(id)+math.floor(PROPS[id][7]/400000)
+end
+function F.attackCost(id)
+    return 5000+math.floor(PROPS[id][7]*.02)
+end
+function F.securityCost(id,level)
+    local factor=.18
+    if level==0 then factor=.05 elseif level==1 then factor=.10 end
+    return math.floor(PROPS[id][7]*factor)
+end
+function F.upkeepOf(id,g,s)
+    return math.floor(PROPS[id][7]/2000)+g*GUARD_WAGE+s*math.floor(PROPS[id][7]/5000)
+end
+function F.upkeep(w,C)
+    local f=F.ensure(w,C)
+    local total=0
+    for id in pairs(f.owned) do
+        local g,s=F.levels(w,id)
+        total+=F.upkeepOf(id,g,s)
+    end
+    return total
+end
+function F.defense(w,id)
+    local f=F.ensure(w)
+    local g,s=F.levels(w,id)
+    local value=F.baseDefense(id)+g*2+s
+    if f.arrears>0 then value-=1 end
+    return math.max(0,value)
+end
+function F.playerForce(w,C)
+    local bases=0
+    for i,b in ipairs(w.bases or {}) do
+        if b.owner==C.player and not C.sites[i].retired then bases+=1 end
+    end
+    return 2+math.floor(bases/3)+math.floor((w.rep or 0)/8)
+end
+-- An AI takeover may not remove a clan's last base. The player can still do it.
+function F.protect(w,C,S,old,winner,cfg)
+    return cfg.fronts==false or old==C.player or winner==C.player or #S.land(w,old)>1
+end
+function F.gangAssets(w,C,f,family)
+    local n=0
+    for _,g in pairs(f.estate) do if g==family then n+=1 end end
+    for _,b in ipairs(w.bases or {}) do if b.owner==family then n+=1 end end
+    return n
+end
+local function gangFronts(f,family)
+    local n=0
+    for _,g in pairs(f.estate) do if g==family then n+=1 end end
+    return n
+end
+function F.ownerOf(w,id)
+    local f=F.ensure(w)
+    if f.owned[id] then return "player" end
+    return f.estate[id]
+end
+function F.pick(f,n)
+    f.rng=(f.rng*48271)%2147483647
+    return f.rng%n+1
+end
+function F.relation(w,a,b)
+    local key=if a<b then a.."/"..b else b.."/"..a
+    return (w.relations and w.relations[key]) or -25
+end
+function F.adjustRelation(w,a,b,delta)
+    if not w.relations then return end
+    local key=if a<b then a.."/"..b else b.."/"..a
+    w.relations[key]=math.clamp((w.relations[key] or -25)+delta,-100,100)
 end
 function F.valid(w,C)
     local f=w.fronts
     if type(f)~="table" or type(f.owned)~="table" or (f.stock~=nil and type(f.stock)~="table") then return false end
-    for _,k in ipairs({"cash","clean","at","banked","fees","laundered","earned","noon"}) do
+    for _,key in ipairs({"up","attacks","estate","gangFunds"}) do
+        if f[key]~=nil and type(f[key])~="table" then return false end
+    end
+    for _,k in ipairs({"cash","clean","at","banked","fees","laundered","earned","noon","arrears","rng"}) do
         local v=f[k]
         if v~=nil and (type(v)~="number" or v~=v or v<0 or v%1~=0 or v>1e12) then return false end
     end
     for id,v in pairs(f.owned) do
         if type(id)~="number" or id%1~=0 or id<1 or id>#PROPS or v~=true then return false end
+    end
+    for id,family in pairs(f.estate or {}) do
+        if not validId(id) or f.owned[id] or not rivalOf(C,family) then return false end
+    end
+    for family,funds in pairs(f.gangFunds or {}) do
+        if not rivalOf(C,family) or type(funds)~="number" or funds~=funds or funds<0 or funds%1~=0 or funds>1e12 then return false end
+    end
+    for id,u in pairs(f.up or {}) do
+        if not validId(id) or not f.owned[id] or type(u)~="table" then return false end
+        for _,key in ipairs({"g","s"}) do
+            local v=u[key]
+            if type(v)~="number" or v%1~=0 or v<0 or v>MAX_LEVEL then return false end
+        end
+    end
+    for id,atk in pairs(f.attacks or {}) do
+        if not validId(id) or not f.owned[id] or type(atk)~="table" or not rivalOf(C,atk.gang) then return false end
+        for _,key in ipairs({"deadline","stolen"}) do
+            local v=atk[key]
+            if type(v)~="number" or v~=v or v<0 or v%1~=0 or v>1e12 then return false end
+        end
+        if atk.tried~=nil and type(atk.tried)~="boolean" then return false end
     end
     if type(f.stock)=="table" then
         for i,v in pairs(f.stock) do
@@ -121,20 +246,136 @@ function F.valid(w,C)
     end
     return true
 end
--- Move clean earnings due into the pending BuckMe payout at noon.
-function F.payNoon(w,f)
-    local now=w.lastCalendar or w.world or 0
-    if not f.noon then f.noon=nextNoon(now) end
-    local paid=0
-    if now>=f.noon then
-        if f.clean>0 then
-            paid=f.clean
-            w.pending+=paid
-            f.banked+=paid
-            f.clean=0
-        end
-        f.noon=nextNoon(now)
+-- Take a share of every dirty reservoir. Used by raids on player fronts.
+function F.steal(f,fraction)
+    local removed=0
+    for i,v in pairs(f.stock) do
+        local cut=math.floor(v*fraction)
+        if cut>0 then f.stock[i]=v-cut removed+=cut end
     end
+    local cut=math.floor(f.cash*fraction)
+    if cut>0 then f.cash-=cut removed+=cut end
+    return removed
+end
+local function event(events,who,text,signal)
+    if events then table.insert(events,{who=who,text=text,signal=signal}) end
+end
+-- One slow rival move per game day: income, at most one purchase, then at
+-- most one attack (on the player or between gangs). AI never erases the last
+-- asset of another gang; only the player can do that.
+function F.daily(w,C,f,now,events)
+    for _,family in ipairs(C.rivals) do
+        local inc=TRICKLE
+        for id,g in pairs(f.estate) do if g==family then inc+=math.floor(PROPS[id][7]/300) end end
+        f.gangFunds[family]=(f.gangFunds[family] or 0)+inc
+    end
+    local cheapId,cheapPrice
+    for id,p in ipairs(PROPS) do
+        if not f.owned[id] and not f.estate[id] and (not cheapPrice or p[7]<cheapPrice) then cheapId,cheapPrice=id,p[7] end
+    end
+    if cheapId then
+        local buyer
+        for _,family in ipairs(C.rivals) do
+            local funds=f.gangFunds[family] or 0
+            if funds>=cheapPrice then
+                local count=gangFronts(f,family)
+                if not buyer or count<buyer.count or (count==buyer.count and funds<buyer.funds) then
+                    buyer={id=family,count=count,funds=funds}
+                end
+            end
+        end
+        if buyer then
+            f.gangFunds[buyer.id]-=cheapPrice
+            f.estate[cheapId]=buyer.id
+            event(events,"Fronts",C.groups[buyer.id].label.." bought "..PROPS[cheapId][1].." for "..F.money(cheapPrice)..".")
+        end
+    end
+    local roll=F.pick(f,100)
+    if roll<=20 then
+        local targets,total={},0
+        for id in pairs(f.owned) do
+            if not f.attacks[id] then table.insert(targets,id) total+=PROPS[id][7] end
+        end
+        if #targets>0 then
+            local r=F.pick(f,total)
+            local target=targets[#targets]
+            for _,id in ipairs(targets) do
+                r-=PROPS[id][7]
+                if r<=0 then target=id break end
+            end
+            local weights,sum={},0
+            for _,family in ipairs(C.rivals) do
+                local wgt=1+math.max(0,-F.relation(w,family,C.player))
+                weights[family]=wgt
+                sum+=wgt
+            end
+            local pick=F.pick(f,sum)
+            local attacker=C.rivals[1]
+            for _,family in ipairs(C.rivals) do
+                pick-=weights[family]
+                if pick<=0 then attacker=family break end
+            end
+            local stolen=F.steal(f,THEFT)
+            f.attacks[target]={gang=attacker,deadline=now+86400,stolen=stolen}
+            event(events,"Fronts",C.groups[attacker].label.." are attacking "..PROPS[target][1].."! Defend it before noon tomorrow. "..F.money(stolen).." of dirty cash was stolen.", "War")
+        end
+    elseif roll<=35 then
+        local candidates={}
+        for id,target in pairs(f.estate) do
+            if F.gangAssets(w,C,f,target)>1 then
+                for _,attacker in ipairs(C.rivals) do
+                    if attacker~=target then table.insert(candidates,{id=id,attacker=attacker,target=target}) end
+                end
+            end
+        end
+        if #candidates>0 then
+            local c=candidates[F.pick(f,#candidates)]
+            local strength=3+math.floor(gangFronts(f,c.attacker)/2)
+            local defense=F.gangDefense(c.id)
+            if strength>=defense then
+                f.estate[c.id]=c.attacker
+                event(events,"Fronts",C.groups[c.attacker].label.." took "..PROPS[c.id][1].." from "..C.groups[c.target].label..".")
+            else
+                event(events,"Fronts",C.groups[c.target].label.." repelled "..C.groups[c.attacker].label.." at "..PROPS[c.id][1]..".")
+            end
+        end
+    end
+end
+-- Noon: pay upkeep from clean due then pending, release the rest into
+-- BuckMe, then run one daily rival move. Returns the amount added to pending.
+function F.payNoon(w,C,f,now,events)
+    if now<f.noon then return 0 end
+    local upkeep=F.upkeep(w,C)
+    local owed=f.arrears+upkeep
+    local fromClean=math.min(f.clean,owed)
+    f.clean-=fromClean
+    owed-=fromClean
+    if owed>0 then
+        local fromPending=math.min(w.pending,owed)
+        w.pending-=fromPending
+        owed-=fromPending
+    end
+    if owed>0 and owed>f.arrears then
+        event(events,"Fronts","Upkeep unpaid: "..F.money(owed)..". Fronts are running at half speed until the arrears are cleared.")
+    end
+    f.arrears=owed
+    local paid=f.clean
+    if paid>0 then
+        w.pending+=paid
+        f.banked+=paid
+        f.clean=0
+    end
+    f.noon=nextNoon(now)
+    for id,atk in pairs(f.attacks) do
+        if atk.deadline<=now then
+            f.owned[id]=nil
+            f.estate[id]=atk.gang
+            f.attacks[id]=nil
+            f.up[id]=nil
+            event(events,"Fronts",C.groups[atk.gang].label.." seized "..PROPS[id][1].." after the defense deadline.")
+        end
+    end
+    F.daily(w,C,f,now,events)
     return paid
 end
 -- Add a base's share of dirty income (after crew costs) to its own reservoir.
@@ -209,7 +450,8 @@ end
 -- release clean money due into BuckMe every game day at noon. Returns the
 -- amount added to w.pending.
 function F.accrue(w,C,cfg)
-    local f=F.ensure(w)
+    local f=F.ensure(w,C)
+    local events={}
     local every=cfg.payEvery or 600
     local elapsed=math.floor((w.t-f.at)/every)
     if elapsed>=1 then
@@ -220,20 +462,23 @@ function F.accrue(w,C,cfg)
             else f.stock[i]=nil end
         end
         local totalRate,weighted,clubs=0,0,{}
+        local degraded=f.arrears>0
         for id,p in ipairs(PROPS) do
-            if f.owned[id] then
+            if f.owned[id] and not f.attacks[id] then
                 local k=KINDS[p[2]]
                 totalRate+=k.rate
                 weighted+=k.rate*k.fee
                 if k.trade then table.insert(clubs,id) end
             end
         end
-        local rate=math.min(100,totalRate)
         local avgFee=if totalRate>0 then weighted/totalRate else 0
+        if degraded then totalRate*=.5 end
+        local rate=math.min(100,totalRate)
         for _=1,elapsed do
             if #clubs>0 then
                 local made=0
                 for _,id in ipairs(clubs) do made+=F.trade(id) end
+                if degraded then made=math.floor(made*.5) end
                 f.cash=math.min(CASH_CAP,f.cash+made)
             end
             if rate>0 then
@@ -270,7 +515,9 @@ function F.accrue(w,C,cfg)
         for _,v in pairs(f.stock) do total+=v end
         if total>CASH_CAP then f.cash=math.max(0,f.cash-(total-CASH_CAP)) end
     end
-    return F.payNoon(w,f)
+    local now=w.lastCalendar or w.world or 0
+    local paid=F.payNoon(w,C,f,now,events)
+    return paid,events
 end
 function F.noonWait(w)
     local f=F.ensure(w)
@@ -306,6 +553,15 @@ function F.debit(call,amount)
     if after==before then return false,"The bank declined the payment." end
     return false,"The bank balance changed during payment. Check your bank."
 end
+function F.credit(call,amount)
+    local before=F.bank(call,0)
+    if not before then return false end
+    local after=F.bank(call,amount)
+    if after==before+amount then return true end
+    if after then return after>before end
+    local now=F.balance(call)
+    return now~=nil and now>before
+end
 function F.rows(w,C,mode)
     local f=F.ensure(w)
     local ids={}
@@ -337,30 +593,116 @@ function F.buy(w,id,call)
     if not p then return false,"This business is not for sale." end
     local f=F.ensure(w)
     if f.owned[id] then return false,"You already own "..p[1].."." end
+    if f.estate[id] then return false,p[1].." belongs to "..f.estate[id].."." end
     local ok,why=F.debit(call,p[7])
     if not ok then return false,why end
     f.owned[id]=true
     return true,"Bought "..p[1].." for "..F.money(p[7])..". It starts working next cycle."
 end
-function F.sell(w,id)
+function F.sell(w,id,call)
     local p=PROPS[id]
     local f=F.ensure(w)
     if not p or not f.owned[id] then return false,nil,"You do not own this business." end
-    f.owned[id]=nil
     local value=math.floor(p[7]*SELL_SHARE)
-    f.clean+=value
-    return true,value,"Sold "..p[1].." for "..F.money(value)..". Proceeds join the next noon BuckMe credit."
+    if not call then return false,nil,"The bank is unavailable. Try again in a moment." end
+    if not F.credit(call,value) then return false,nil,"The bank could not accept the sale proceeds. Try again in a moment." end
+    f.owned[id]=nil
+    f.up[id]=nil
+    f.attacks[id]=nil
+    return true,value,"Sold "..p[1].." for "..F.money(value)..". Credited directly to your bank."
+end
+function F.hireGuard(w,C,id,call)
+    local f=F.ensure(w,C)
+    if not f.owned[id] then return false,"You do not own this business." end
+    local g,s=F.levels(w,id)
+    if g>=MAX_LEVEL then return false,"You already have the maximum number of guards." end
+    local ok,why=F.debit(call,GUARD_COST)
+    if not ok then return false,why end
+    f.up[id]={g=g+1,s=s}
+    return true,"Hired a guard at "..PROPS[id][1].." for "..F.money(GUARD_COST)..". Daily wage: "..F.money(GUARD_WAGE).."."
+end
+function F.buySecurity(w,C,id,call)
+    local f=F.ensure(w,C)
+    if not f.owned[id] then return false,"You do not own this business." end
+    local g,s=F.levels(w,id)
+    if s>=MAX_LEVEL then return false,"Security is already at its maximum level." end
+    local cost=F.securityCost(id,s)
+    local ok,why=F.debit(call,cost)
+    if not ok then return false,why end
+    f.up[id]={g=g,s=s+1}
+    return true,"Security upgraded at "..PROPS[id][1].." for "..F.money(cost)..". Daily upkeep rises."
+end
+function F.defend(w,C,id)
+    local f=F.ensure(w,C)
+    local atk=f.attacks[id]
+    if not atk then return false,"This front is not under attack." end
+    if atk.tried then return false,"You already intervened in this attack. The gang holds the front until the deadline." end
+    local strength=3+math.floor(gangFronts(f,atk.gang)/2)
+    local defense=F.defense(w,id)
+    if defense>=strength then
+        f.attacks[id]=nil
+        local recovered=math.floor(atk.stolen*.5)
+        f.cash=math.min(CASH_CAP,f.cash+recovered)
+        return true,"Defended "..PROPS[id][1].." ("..defense.." vs "..strength.."). Recovered "..F.money(recovered).." of the stolen dirty cash."
+    end
+    atk.tried=true
+    return false,"Defense failed ("..defense.." vs "..strength.."). The front stays under attack until the deadline."
+end
+function F.attackGang(w,C,id,call)
+    local p=PROPS[id]
+    local f=F.ensure(w,C)
+    local owner=f.estate[id]
+    if not owner then return false,"This business is not owned by a rival gang." end
+    local force=F.playerForce(w,C)
+    local defense=F.gangDefense(id)
+    if force<defense then return false,"Your crew is not strong enough yet ("..force.." vs "..defense..")." end
+    local fee=F.attackCost(id)
+    local ok,why=F.debit(call,fee)
+    if not ok then return false,why end
+    f.estate[id]=nil
+    f.owned[id]=true
+    f.up[id]=nil
+    f.attacks[id]=nil
+    F.adjustRelation(w,owner,C.player,-15)
+    return true,"Took "..p[1].." from "..C.groups[owner].label.." for "..F.money(fee).." in operation costs. It is now yours."
+end
+function F.actions(w,C,id)
+    local f=F.ensure(w,C)
+    local list={}
+    if not f.owned[id] then return list end
+    if f.attacks[id] then table.insert(list,"Defend") end
+    table.insert(list,"Sell")
+    local g,s=F.levels(w,id)
+    if g<MAX_LEVEL then table.insert(list,"Guard") end
+    if s<MAX_LEVEL then table.insert(list,"Security") end
+    return list
+end
+function F.perform(w,C,id,code,call)
+    if code=="Sell" then local ok,_,msg=F.sell(w,id,call) return ok,msg end
+    if code=="Guard" then return F.hireGuard(w,C,id,call) end
+    if code=="Security" then return F.buySecurity(w,C,id,call) end
+    if code=="Defend" then return F.defend(w,C,id) end
+    return false,"Unknown action."
+end
+function F.attackWait(w,atk)
+    local now=w.lastCalendar or w.world or 0
+    local m=math.max(0,math.ceil((atk.deadline-now)/60))
+    local h=math.floor(m/60)
+    m%=60
+    if h>0 then return string.format("%dh %02dm",h,m) end
+    return m.."m"
 end
 function F.back(ui)
     local a=ui.fronts
     if not a then return false end
+    if a.manage then a.manage=nil a.msg=nil return true end
     if a.confirm then a.confirm=nil return true end
     if a.msg then a.msg=nil return true end
     if not ui.tabs then ui.tabs=true return true end
     return false
 end
 function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
-    local f=F.ensure(w)
+    local f=F.ensure(w,C)
     local a=ui.fronts
     if not a then
         a={mode=if next(f.owned) then 1 else 2,at=1}
@@ -368,7 +710,35 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
     end
     if dx~=0 then
         a.mode=(a.mode-1+(if dx>0 then 1 else -1))%3+1
-        a.at=1 a.confirm=nil a.msg=nil a.good=nil
+        a.at=1 a.confirm=nil a.msg=nil a.good=nil a.manage=nil a.choice=1
+    elseif a.manage then
+        local id=a.manage
+        if not f.owned[id] then a.manage=nil return end
+        local acts=F.actions(w,C,id)
+        if dy~=0 then
+            a.choice=math.clamp((a.choice or 1)+dy,1,math.max(1,#acts))
+            a.msg=nil a.good=nil
+        elseif enter then
+            local code=acts[a.choice]
+            if not code then return end
+            local ok,msg
+            if rt and rt.noSave and (code=="Sell" or code=="Guard" or code=="Security") then
+                ok=false msg="Storage unavailable. This action is paused until the campaign can save."
+            else
+                ok,msg=F.perform(w,C,id,code,call)
+            end
+            a.msg=msg a.good=ok
+            a.manage=nil
+            if ok then
+                if code=="Sell" then
+                    a.at=math.clamp(a.at,1,math.max(1,#F.rows(w,C,1)))
+                else
+                    a.choice=math.clamp(a.choice or 1,1,math.max(1,#F.actions(w,C,id)))
+                end
+                if S and S.say then S.say(w,"Fronts",msg) end
+                if save then save() end
+            end
+        end
     elseif dy~=0 then
         local ids=F.rows(w,C,a.mode)
         a.at=math.clamp(a.at+dy,1,math.max(1,#ids))
@@ -379,8 +749,12 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
         local id=ids[a.at]
         if not id then return end
         local p=PROPS[id]
-        if a.mode==2 and f.owned[id] then
-            a.confirm=nil a.msg="You already own "..p[1]..". Switch to Portfolio to sell it." a.good=true
+        if a.mode==1 then
+            if f.owned[id] then a.manage=id a.choice=1 a.msg=nil a.good=nil a.confirm=nil end
+            return
+        end
+        if f.owned[id] then
+            a.confirm=nil a.msg="You already own "..p[1]..". Switch to Portfolio to manage it." a.good=true
             return
         end
         if a.confirm~=id then
@@ -388,16 +762,13 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
             return
         end
         a.confirm=nil
-        local ok,msg,value
-        if a.mode==2 then
-            if rt and rt.noSave then
-                ok=false msg="Storage unavailable. Purchases are paused until the campaign can save."
-            else
-                ok,msg=F.buy(w,id,call)
-            end
+        local ok,msg
+        if rt and rt.noSave then
+            ok=false msg="Storage unavailable. Actions are paused until the campaign can save."
+        elseif f.estate[id] then
+            ok,msg=F.attackGang(w,C,id,call)
         else
-            ok,value,msg=F.sell(w,id)
-            if ok then a.at=math.clamp(a.at,1,math.max(1,#F.rows(w,C,a.mode))) end
+            ok,msg=F.buy(w,id,call)
         end
         a.msg=msg a.good=ok
         if ok then
@@ -407,7 +778,7 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
     end
 end
 function F.view(v,ui,w,S,C,rt,cfg)
-    local f=F.ensure(w)
+    local f=F.ensure(w,C)
     local a=ui.fronts
     if not a then
         a={mode=if next(f.owned) then 1 else 2,at=1}
@@ -435,26 +806,52 @@ function F.view(v,ui,w,S,C,rt,cfg)
             caps[i]=F.baseCap(C.sites[i])
         end
     end
+    if a.manage and not f.owned[a.manage] then a.manage=nil end
+    local ownerNames={}
+    for id,family in pairs(f.estate) do
+        if C.groups[family] then ownerNames[id]=C.groups[family].label end
+    end
+    local selOwned=sel~=nil and f.owned[sel]==true
+    local selEstate=if sel then f.estate[sel] else nil
+    local selAttack=if sel then f.attacks[sel] else nil
+    local g,sec=0,0
+    if selOwned then g,sec=F.levels(w,sel) end
+    local force=F.playerForce(w,C)
     v.business={
         mode=a.mode,rows=ids,at=a.at,confirm=a.confirm,msg=a.msg,good=a.good,tabs=v.tabs,
         owned=s.owned,rate=s.rate,avgFee=s.avgFee,minFee=s.minFee,maxFee=s.maxFee,totalRate=s.totalRate,
         dirty=s.dirty,dirtyBase=s.dirtyBase,dirtyTrade=s.dirtyTrade,stockCap=s.stockCap,
         due=s.due,clean=s.due,banked=s.banked,fees=s.fees,laundered=s.laundered,
         previewProcessed=s.previewProcessed,previewFee=s.previewFee,previewNet=s.previewNet,
-        sel=sel,selOwned=sel and f.owned[sel]==true or false,selBase=selBase,
+        sel=sel,selOwned=selOwned,selBase=selBase,
         selStock=if selBase then F.stock(w,selBase) else 0,
         selCap=if selBase then F.baseCap(C.sites[selBase]) else 0,
         selRate=if selBase then C.sites[selBase].rate else 0,
         dist=dist,bank=rt and rt.frontBank,wait=F.noonWait(w),nextNoon=f.noon,
-        names=names,stocks=stocks,caps=caps,
+        names=names,stocks=stocks,caps=caps,ownerNames=ownerNames,
+        selEstate=selEstate,selOwnerName=selEstate and C.groups[selEstate].label or nil,
+        selGuards=g,selSecurity=sec,selDefense=if selOwned then F.defense(w,sel) elseif selEstate then F.gangDefense(sel) else (if sel then F.baseDefense(sel) else 0),
+        selUpkeep=if selOwned then F.upkeepOf(sel,g,sec) else 0,selAttack=selAttack,
+        selAttackLeft=selAttack and F.attackWait(w,selAttack) or nil,
+        selAttackGang=selAttack and C.groups[selAttack.gang].label or nil,
+        selAttackStolen=selAttack and selAttack.stolen or 0,
+        selAttackerStrength=selAttack and (3+math.floor(gangFronts(f,selAttack.gang)/2)) or 0,
+        selActions=if selOwned then F.actions(w,C,sel) else nil,
+        selAttackCost=if sel then F.attackCost(sel) else 0,
+        playerForce=force,canAttack=selEstate~=nil and force>=F.gangDefense(sel or 1),
+        manage=a.manage,choice=a.choice or 1,arrears=f.arrears,upkeepTotal=F.upkeep(w,C),
     }
-    v.back=(if a.confirm or a.msg then "Cancel" elseif not v.tabs then "Tabs" else "Close")
+    v.back=(if a.manage or a.confirm or a.msg then "Cancel" elseif not v.tabs then "Tabs" else "Close")
     if not v.tabs then
-        v.nav=if isBase then "Base" else "Business"
-        if a.confirm then v.primary="Confirm"
+        v.nav=if isBase then "Base" elseif a.manage then "Action" else "Business"
+        if a.manage then v.primary="Choose"
+        elseif a.confirm then v.primary="Confirm"
         elseif isBase or not id then v.primary=nil
-        elseif a.mode==2 then v.primary=(if f.owned[id] then nil else "Buy")
-        else v.primary="Sell" end
+        elseif a.mode==2 then
+            if f.owned[id] then v.primary=nil
+            elseif f.estate[id] then v.primary=(if force>=F.gangDefense(id) then "Attack" else nil)
+            else v.primary="Buy" end
+        else v.primary=(if selOwned then "Manage" else nil) end
     end
 end
 function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac,rail,listRow,width,atTabs)
@@ -524,7 +921,9 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             if width(p[1],nf)>398 then nf=face(18,true) end
             label(p[1],62,y+9,398,white,nf)
             label(if portfolio then k.rate.."% / c" else F.money(p[7]),470,y+10,160,mint,bold,1)
-            label(k.label.."   /   "..p[3],62,y+40,440,if selected then primary else muted,sm)
+            local rivalName=not portfolio and a.ownerNames and a.ownerNames[id] or nil
+            local detail=if rivalName then "Rival-owned   /   "..rivalName else k.label.."   /   "..p[3]
+            label(detail,62,y+40,440,if rivalName then pink elseif selected then primary else muted,sm)
         end
     end
     -- Right panel: global books first.
@@ -545,7 +944,11 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     else
         label("No front owned yet. Buy a business to start laundering.",723,332,660,muted,sm)
     end
-    label("Next noon BuckMe credit  "..a.wait..(a.due>0 and "   /   "..F.money(a.due).." waiting" or ""),723,358,660,if a.due>0 then amber else muted,sm)
+    if a.arrears>0 then
+        label("UPKEEP ARREARS  "..F.money(a.arrears).."   /   fronts at half speed   /   next noon "..a.wait,723,358,660,amber,sm)
+    else
+        label("Next noon BuckMe credit  "..a.wait..(a.due>0 and "   /   "..F.money(a.due).." waiting" or ""),723,358,660,if a.due>0 then amber else muted,sm)
+    end
     line(723,382,1390,382,rule)
     if books then
         local i=a.selBase
@@ -595,38 +998,84 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     local p=PROPS[id]
     local k=KINDS[p[2]]
     local owned=a.selOwned
+    local rival=a.selEstate
+    local atk=a.selAttack
     label(k.label.."   /   "..p[3],723,398,660,pink,bold)
     local nf=face(32,true)
     if width(p[1],nf)>660 then nf=face(28,true) end
     if width(p[1],nf)>660 then nf=face(24,true) end
     label(p[1],722,428,665,white,nf)
-    label(if owned then "Owned" else "For sale",723,472,120,if owned then mint else pink,bold)
-    if a.dist then
+    local status,statusColor
+    if atk then status="ATTACKED: "..(a.selAttackGang or "gang") statusColor=amber
+    elseif owned then status="Owned" statusColor=mint
+    elseif rival then status="Rival: "..(a.selOwnerName or rival) statusColor=pink
+    else status="For sale" statusColor=pink end
+    label(status,723,472,300,statusColor,bold)
+    if atk then
+        label("Deadline in "..(a.selAttackLeft or "?"),1000,472,388,amber,sm,1)
+    elseif a.dist then
         local d=a.dist
         label("Distance  "..(if d>=1000 then string.format("%.1f km",d/1000) else tostring(math.floor(d)).." m"),1000,472,388,lilac,sm,1)
     end
-    rect(720,508,676,154,fill,18)
+    rect(720,508,676,160,fill,18)
     local function row(y,key,val,color,weight)
         label(key,741,y,270,muted,sm)
         label(val,1015,y-1,361,color or white,if weight then bold else base,1)
     end
-    row(523,"Purchase price",F.money(p[7]),white,true)
-    row(549,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
-    row(575,"Laundering fee",k.fee.."%")
     local receipts=F.trade(id)
-    row(601,"Dirty receipts / cycle",if receipts>0 then "+"..F.money(receipts) else "None",if receipts>0 then amber else muted,receipts>0)
-    row(627,"Role",if receipts>0 then "Launders and generates dirty cash" else "Laundering only",if receipts>0 then white else lilac)
-    if a.msg then
+    if owned then
+        row(523,"Purchase price",F.money(p[7]),white,true)
+        row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
+        row(571,"Laundering fee",k.fee.."%")
+        row(595,"Guards / security",(a.selGuards or 0).." / 3   /   "..(a.selSecurity or 0).." / 3",white,true)
+        row(619,"Defense rating",tostring(a.selDefense or 0)..(atk and ("   vs gang "..(a.selAttackerStrength or 0)) or ""),if atk and (a.selDefense or 0)<(a.selAttackerStrength or 0) then amber else white,true)
+        row(643,"Daily upkeep",F.money(a.selUpkeep or 0).." / day",if a.arrears>0 then amber else lilac)
+    elseif rival then
+        row(523,"Owner",a.selOwnerName or rival,pink,true)
+        row(547,"Attack cost",F.money(a.selAttackCost or 0),amber,true)
+        row(571,"Their defense",tostring(a.selDefense or 0))
+        row(595,"Your crew force",tostring(a.playerForce or 0),if a.canAttack then mint else amber)
+        row(619,"Laundering speed",k.rate.."% of dirty stock / cycle",mint)
+        row(643,"Status",if a.canAttack then "Ready to attack" else "Need more crew or reputation",if a.canAttack then mint else amber)
+    else
+        row(523,"Purchase price",F.money(p[7]),white,true)
+        row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
+        row(571,"Laundering fee",k.fee.."%")
+        row(595,"Dirty receipts / cycle",if receipts>0 then "+"..F.money(receipts) else "None",if receipts>0 then amber else muted,receipts>0)
+        row(619,"Base defense rating",tostring(a.selDefense or 0))
+        row(643,"Role",if receipts>0 then "Launders and generates dirty cash" else "Laundering only",if receipts>0 then white else lilac)
+    end
+    if a.manage then
+        rect(720,674,676,100,fill,15)
+        for n,code in ipairs(a.selActions or {}) do
+            local text
+            if code=="Defend" then text="Defend  ("..(a.selDefense or 0).." vs gang "..(a.selAttackerStrength or 0)..")"
+            elseif code=="Sell" then text="Sell  for "..F.money(math.floor(p[7]*SELL_SHARE)).." paid to bank now"
+            elseif code=="Guard" then text="Hire guard  "..F.money(GUARD_COST).." + "..F.money(GUARD_WAGE).."/day"
+            else text="Upgrade security  "..F.money(F.securityCost(id,a.selSecurity or 0)).." + upkeep" end
+            local chosen=n==(a.choice or 1)
+            label((if chosen then "> " else "  ")..text,734,686+(n-1)*22,648,if chosen then mint else lilac,if chosen then face(20,true) else sm)
+        end
+    elseif a.msg then
         rect(720,682,676,76,if a.good then fill else {.1,.18,.29},15)
         paragraph(a.msg,739,695,640,if a.good then mint else amber,sm,26,2)
     elseif a.confirm==id then
-        local prompt=if portfolio then "Sell "..p[1].." for "..F.money(math.floor(p[7]*SELL_SHARE)).."? Press Enter again to confirm."
-            else "Buy "..p[1].." for "..F.money(p[7]).." from your bank? Press Enter again to confirm."
+        local prompt
+        if rival then prompt="Attack "..p[1].." ("..(a.selOwnerName or rival)..") for "..F.money(a.selAttackCost or 0).."? Press Enter again to confirm."
+        else prompt="Buy "..p[1].." for "..F.money(p[7]).." from your bank? Press Enter again to confirm." end
         paragraph(prompt,724,684,665,white,bold,29,2)
     else
-        local hint=if portfolio then "Selling pays half the purchase price into the next noon BuckMe credit. This front washes its share of every dirty reservoir each cycle."
-            elseif owned then "You already own this business. Switch to Portfolio to review or sell it."
-            else "Purchases are paid from your story bank account. Stores only launder dirty stock; strip clubs also generate dirty receipts. Clean proceeds are credited to BuckMe every noon."
+        local hint
+        if owned then
+            if atk then hint="This front is under attack and cannot launder until defended. Open the action menu to defend before the deadline, or sell it now to protect your money."
+            else hint="Choose Manage to sell the front, hire guards or upgrade security. Upkeep is paid every noon from clean proceeds, then pending BuckMe money." end
+        elseif rival then
+            if a.canAttack then
+                hint="This front belongs to a rival gang. Attack it to take it over. The operation cost is paid from your bank."
+            else
+                hint="This front belongs to a rival gang. Your crew force is too low to take it yet; grow your crew and reputation."
+            end
+        else hint="Purchases are paid from your story bank account. Stores only launder dirty stock; strip clubs also generate dirty receipts. Clean proceeds are credited to BuckMe every noon." end
         paragraph(hint,724,688,665,lilac,sm,26,3)
     end
 end
