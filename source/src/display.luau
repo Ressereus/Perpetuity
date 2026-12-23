@@ -43,10 +43,10 @@ local function mentions(s)
     if hits and #hits>1 then table.sort(hits,function(a,b) return a[1]<b[1] end) end
     return hits
 end
-local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts"}
+local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living"}
 local categories={"All","Gang members","Civilians","Animals","Dead","Rivals"}
 local categoryWidths={65,161,109,107,81,122}
-Display.order={1,3,4,5,6,8,7}
+Display.order={1,3,4,5,6,8,9,7}
 Display.tabCount=#Display.order
 Display.noticeCount=4
 local portrait={}

@@ -389,25 +389,13 @@ test("Market purchase and portfolio sale need two presses, save once each and cy
     assert(b.balance==2000000-135000 and #S2.said==1 and S2.said[1].who=="Fronts")
     input(0,0,true)
     assert(not ui.fronts.confirm and ui.fronts.msg:find("already own",1,true) and saves==1)
-    -- Right cycles Market -> Dirty cash -> Homes -> Rentals -> Garages -> Portfolio; Left goes back.
+    -- Fronts tab: Right cycles Market -> Dirty cash -> Portfolio; Left goes back.
     input(1,0,false)
     assert(ui.fronts.mode==3 and ui.fronts.at==1)
     input(0,0,true)
     assert(not ui.fronts.confirm and not ui.fronts.msg,"Enter does nothing on Dirty cash")
     input(1,0,false)
-    assert(ui.fronts.mode==4 and ui.fronts.at==1)
-    input(1,0,false)
-    assert(ui.fronts.mode==5 and ui.fronts.at==1)
-    input(1,0,false)
-    assert(ui.fronts.mode==6 and ui.fronts.at==1)
-    input(1,0,false)
     assert(ui.fronts.mode==1 and ui.fronts.at==1)
-    input(-1,0,false)
-    assert(ui.fronts.mode==6)
-    input(-1,0,false)
-    assert(ui.fronts.mode==5)
-    input(-1,0,false)
-    assert(ui.fronts.mode==4)
     input(-1,0,false)
     assert(ui.fronts.mode==3)
     input(-1,0,false)
@@ -1221,15 +1209,13 @@ test("Home menu buys, rents out, stops renting and sells from the Homes and Rent
     local f=w.fronts
     local b=bank(2000000)
     local S2=dummyS()
-    local ui={tabs=false}
+    local ui={tabs=false,tab=9}
     local rt={x=0,y=0,frontBank=2000000}
     local v={tabs=false}
     local saves=0
     local function save() saves+=1 return true end
     local function input(dx,dy,enter) F.input(ui,w,S2,C,rt,dx,dy,enter or false,save,b.call) end
     input(0,0,false)
-    assert(ui.fronts.mode==2)
-    input(1,0,false) input(1,0,false)
     assert(ui.fronts.mode==4 and ui.fronts.at==1)
     local cheap=F.rows(w,C,4)[1]
     local h=F.homes[cheap]
@@ -1401,15 +1387,15 @@ test("The Garages page buys and sells standalone garages and explains home-attac
     local f=w.fronts
     local b=bank(500000)
     local S2=dummyS()
-    local ui={tabs=false}
+    local ui={tabs=false,tab=9}
     local rt={x=0,y=0,frontBank=500000}
     local v={tabs=false}
     local saves=0
     local function save() saves+=1 return true end
     local function input(dx,dy,enter) F.input(ui,w,S2,C,rt,dx,dy,enter or false,save,b.call) end
     input(0,0,false)
-    -- Market -> Dirty cash -> Homes -> Rentals -> Garages.
-    input(1,0,false) input(1,0,false) input(1,0,false) input(1,0,false)
+    -- Living tab: Homes -> Rentals -> Garages.
+    input(1,0,false) input(1,0,false)
     assert(ui.fronts.mode==6 and ui.fronts.at==1)
     local gid=F.rows(w,C,6)[1]
     local g=F.garages[gid]

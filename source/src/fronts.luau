@@ -1199,11 +1199,15 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
     local f=F.ensure(w,C)
     local a=ui.fronts
     if not a then
-        a={mode=if next(f.owned) then 1 else 2,at=1}
+        if ui.tab==9 then a={mode=if next(f.homes) then 5 else 4,at=1}
+        else a={mode=if next(f.owned) then 1 else 2,at=1} end
         ui.fronts=a
     end
+    if ui.tab==9 and a.mode<4 then a.mode=4 a.at=1
+    elseif ui.tab~=9 and a.mode>3 then a.mode=2 a.at=1 end
     if dx~=0 then
-        a.mode=(a.mode-1+(if dx>0 then 1 else -1))%6+1
+        if ui.tab==9 then a.mode=4+((a.mode-4+(if dx>0 then 1 else -1))%3)
+        else a.mode=1+((a.mode-1+(if dx>0 then 1 else -1))%3) end
         a.at=1 a.confirm=nil a.msg=nil a.good=nil a.manage=nil a.choice=1 a.homeManage=nil a.homeChoice=1 a.garageManage=nil a.garageChoice=1
     elseif a.manage then
         local id=a.manage
@@ -1391,9 +1395,12 @@ function F.view(v,ui,w,S,C,rt,cfg)
     local f=F.ensure(w,C)
     local a=ui.fronts
     if not a then
-        a={mode=if next(f.owned) then 1 else 2,at=1}
+        if ui.tab==9 then a={mode=if next(f.homes) then 5 else 4,at=1}
+        else a={mode=if next(f.owned) then 1 else 2,at=1} end
         ui.fronts=a
     end
+    if ui.tab==9 and a.mode<4 then a.mode=4 a.at=1
+    elseif ui.tab~=9 and a.mode>3 then a.mode=2 a.at=1 end
     local ids=F.rows(w,C,a.mode)
     a.at=math.clamp(a.at,1,math.max(1,#ids))
     local s=F.summary(w,C)
@@ -1508,16 +1515,20 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     local books=a.mode==3
     local homesMode=a.mode==4 or a.mode==5
     local garagesMode=a.mode==6
-    -- Segmented picker: Portfolio / Market / Dirty cash / Homes / Rentals / Garages.
+    -- Fronts and Living are separate top-level tabs, each with three pages.
     rect(40,132,610,59,{.15,.16,.193},17)
-    local pick={"Portfolio","Market","Dirty cash","Homes","Rentals","Garages"}
-    local pickX={41,143,244,345,446,547}
-    local pickW={102,101,101,101,101,103}
+    local living=a.mode>=4
+    local pick,pickX,pickW,activeIndex
+    if living then
+        pick={"Homes","Rentals","Garages"} pickX={41,244,447} pickW={202,202,203} activeIndex=a.mode-3
+    else
+        pick={"Portfolio","Market","Dirty cash"} pickX={41,244,447} pickW={202,202,203} activeIndex=a.mode
+    end
     for k,s in ipairs(pick) do
-        local active=k==a.mode
+        local active=k==activeIndex
         if active then rect(pickX[k]+3,136,pickW[k]-6,51,if atTabs then {.265,.277,.321} else {.086,.427,.859},14)
-        elseif k>1 and k-1~=a.mode then line(pickX[k],150,pickX[k],174,rule) end
-        label(s,pickX[k],150,pickW[k],if active then white else lilac,face(18,true),.5)
+        elseif k>1 and k-1~=activeIndex then line(pickX[k],150,pickX[k],174,rule) end
+        label(s,pickX[k],150,pickW[k],if active then white else lilac,face(20,true),.5)
     end
     if #a.rows==0 then
         if homesMode then

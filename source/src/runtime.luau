@@ -2413,7 +2413,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if not ui.selectHit and frames and #frames>1 then ui.selectHit=true ui.zoom=1
                 else ui.inspect=nil ui.selectHit=nil end
             elseif ui.pick then ui.pick=nil
-            elseif ui.tab==8 and Fronts.back(ui) then
+            elseif (ui.tab==8 or ui.tab==9) and Fronts.back(ui) then
             elseif ui.filterCursor then
                 ui.filterFrom=ui.filterCursor ui.filterCursor=nil ui.filterSlide=0
             elseif ui.findCol then ui.findCol=nil
@@ -2557,6 +2557,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if enter then rt.gpsSite=operations[ui.ops] end
             elseif enter or dx>0 then ui.siteAction=1 ui.routeWarning=nil padInput.gate() end
         elseif ui.tab==8 then
+            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
+        elseif ui.tab==9 then
             Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
         elseif ui.tab==7 then
             if dy~=0 then ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil end
@@ -2989,6 +2991,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if ui.setting then v.nav="Value" v.primary="Apply" v.back="Cancel" end
             if ui.restartConfirm or ui.resetConfirm then v.back="Cancel" end
         elseif v.tab==8 then
+            Fronts.view(v,ui,w,S,C,rt,cfg)
+            return v
+        elseif v.tab==9 then
             Fronts.view(v,ui,w,S,C,rt,cfg)
             return v
         elseif ui.raidOrder then
@@ -3703,7 +3708,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         Notices.tick(vise,w,rt,ui,notify)
         transfer()
-        if ui.open and ui.tab==8 and w.t>=(rt.frontRead or 0) then
+        if ui.open and (ui.tab==8 or ui.tab==9) and w.t>=(rt.frontRead or 0) then
             rt.frontRead=w.t+1
             rt.frontBank=Fronts.balance(call)
         end
