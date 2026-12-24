@@ -42,33 +42,7 @@ local function flags(bg,fg)
     end
     return table.concat(pixels)
 end
-local tilePaths={
-    S4S="perpetuity/gangicons/s4s.png",M7="perpetuity/gangicons/m7.png",
-    Kingfishers="perpetuity/gangicons/kingfishers.png",FinalChapter="perpetuity/gangicons/finalchapter.png",
-    Kolt="perpetuity/gangicons/kolt.png",Polilla="perpetuity/gangicons/polilla.png",
-    PTT="perpetuity/gangicons/ptt.png",Guardia="perpetuity/gangicons/guardia.png",
-    Independent="perpetuity/gangicons/independent.png",
-    Crew="perpetuity/roletiles/crew.png",Home="perpetuity/roletiles/home.png",
-    Takeover="perpetuity/roletiles/takeover.png",Planned="perpetuity/roletiles/planned.png",
-    War="perpetuity/roletiles/war.png",Bodyguard="perpetuity/roletiles/bodyguard.png",
-    Aid="perpetuity/roletiles/aid.png",Encounter="perpetuity/roletiles/encounter.png",
-    Vacant="perpetuity/roletiles/vacant.png",
-}
 local function draw(id,x,y,r,c,rect,dot,line,pin)
-    local path=tilePaths[id]
-    if path then
-        local vise=rawget(_G,"vise")
-        local ui=vise and vise.ui
-        if ui and type(ui.draw_image)=="function" then
-            if pin then
-                local edge={1,.965,.808}
-                dot(x,y,r+2,edge)
-                for k=0,3 do local d=r*(4-k)/7 rect(x-d,y+r*.76+k*r*.14,2*d,r*.18,edge) end
-            end
-            local ok=pcall(ui.draw_image,path,x-r,y-r,2*r,2*r,1,1,1,1)
-            if ok then return end
-        end
-    end
     local art=crests[id]
     if not art then return end
     local shape=art[1]
