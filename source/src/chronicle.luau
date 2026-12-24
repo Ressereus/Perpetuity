@@ -5,14 +5,17 @@ return function(C,S)
     local function group(id)
         return C.groups[id].label
     end
-    -- Read-only fog of war shared by the map and every menu. A site is known
-    -- once the player has discovered it, holds it, or currently follows an
-    -- event that names it. Older runners without discovery data keep all sites.
+    -- Read-only visibility shared by the map and every menu. The native save
+    -- does not expose which operations the player has discovered, so an
+    -- operation is shown only once its owner differs from the catalog's usual
+    -- owner, or while a live event explicitly names it. Older runners without
+    -- discovery data keep all sites.
     function S.known(w,i)
         if type(S.discovered)~="function" then return true end
         local b=w.bases and w.bases[i]
-        if not b or not C.sites[i] or C.sites[i].retired then return false end
-        if S.discovered(w,i) or b.owner==C.player or b.vacantUntil or b.tasks or w.hq==i then return true end
+        local p=C.sites[i]
+        if not b or not p or p.retired then return false end
+        if b.owner~=p.owner or b.vacantUntil or b.tasks or w.hq==i then return true end
         local j=w.job
         if j and j.site==i then return true end
         if w.war and w.war.site==i then return true end

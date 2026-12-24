@@ -48,7 +48,8 @@ local function harness(w)
     return map,emitted,spin
 end
 
--- A fresh campaign knows nothing. Discovery opens one site without leaking others.
+-- A fresh campaign hides every unchanged operation. Recording a visit alone
+-- no longer reveals it; only a changed owner or a live event does.
 do
     local w=world(101)
     local found,remaining,total=S.explored(w)
@@ -56,24 +57,32 @@ do
     for _,i in ipairs(active) do assert(not S.known(w,i)) end
     local map,blips,spin=harness(w)
     spin(30)
-    assert(count(blips)==0,"an undiscovered operation reached the map")
+    assert(count(blips)==0,"an unchanged operation reached the map")
     local i=active[1]
     for _,k in ipairs(active) do
         if #S.command(w,w.bases[k].owner)>1 then i=k break end
     end
+    local original=w.bases[i].owner
     S.discover(w,i) S.discover(w,i)
+    assert(S.discovered(w,i) and not S.known(w,i))
+    found,remaining,total=S.explored(w)
+    assert(found==0 and remaining==38 and total==38)
+    spin(30)
+    assert(count(blips)==0,"a visited site with its usual owner reached the map")
+    local other=if original=="Kolt" then "M7" else "Kolt"
+    w.bases[i].owner=other
+    assert(S.known(w,i))
     found,remaining,total=S.explored(w)
     assert(found==1 and remaining==37 and total==38)
-    local owner=w.bases[i].owner
-    local full,seen=S.command(w,owner),S.command(w,owner,true)
-    assert(#full>1 and #seen==1 and seen[1]==i,"family menu leaked hidden sites")
+    local seen=S.command(w,other,true)
+    assert(#seen==1 and seen[1]==i,"family menu leaked unchanged sites")
     spin(30)
     assert(count(blips)==1)
     local _,row=next(blips)
     assert(row.x==C.sites[i].x and row.y==C.sites[i].y)
-    assert(S.known(w,i) and not S.known(w,active[2]))
+    assert(not S.known(w,active[2]))
 
-    -- An accepted contract names its site, even before the player visits it.
+    -- An accepted contract names its site while the offer or job is live.
     local j
     for _,k in ipairs(active) do if k~=i then j=k break end end
     w.job={site=j,uid=w.bases[j].head.uid,active=true}
@@ -97,7 +106,7 @@ do
     spin(30)
     assert(count(blips)==1 and not S.known(w,k))
 
-    -- Winning a site records it as discovered permanently.
+    -- Winning a site changes its owner and keeps the marker visible.
     local m
     for _,n in ipairs(active) do
         if n~=i and n~=j and n~=k and #S.command(w,w.bases[n].owner)>1 then m=n break end
@@ -109,11 +118,12 @@ do
     map.stop()
 end
 
--- Territory overview and map key count and draw only discovered sites.
+-- Territory overview and map key count and draw only visible sites.
 do
     local w=world(202)
     local i=active[1]
-    S.discover(w,i)
+    local original=w.bases[i].owner
+    w.bases[i].owner=if original=="Kolt" then "M7" else "Kolt"
     local a=S.city.overview(w)
     assert(a.sites==38 and a.found==1 and a.hidden==37)
     assert(count(a.owners)==1 and a.owners[i]==w.bases[i].owner)
@@ -127,25 +137,25 @@ do
     local function font(size) return size end
     drawAtlas({sites=C.sites,atlas=a},rect,dot,function()end,label,font,font,C.groups,{},{},1,1,1,1,1,1,1)
     assert(pins==1,"territory overview drew a hidden site")
-    assert(words["1 of 38 discovered   /   37 remaining"])
+    assert(words["1 of 38 shown   /   37 hidden"])
     local key={}
     local emblems={draw=function()end,target=function()end,mask=function()end}
     drawKey(emblems,a,function()end,function()end,function()end,function(s) key[s]=true end,font,C.groups,1,1,1,1,function()end,function()end)
-    assert(key["1 of 38 discovered   /   37 remaining"])
+    assert(key["1 of 38 shown   /   37 hidden"])
 end
 
--- Options expose the same count and no longer advertise all locations.
+-- Options expose the same visibility count and no longer advertise all locations.
 do
     local o={sites=true,names=2,who=1,opacity=100,nameRange=45,nameSize=90,nameHeight=0,alerts=true,
         receipts=true,searchTips=true,easy=false,diagnostics=false,sounds=true,menuKey="F3"}
     local ui={restartConfirm=false,resetConfirm=false}
     local rows=Fronts.options(ui,o,cfg,0,38,1)
-    assert(rows[1][1]=="Operation icons" and rows[1][2]=="Discovered sites")
-    assert(rows[1][3]:find("1 of 38 operations discovered, 37 remaining",1,true))
+    assert(rows[1][1]=="Operation icons" and rows[1][2]=="Changed owners")
+    assert(rows[1][3]:find("1 of 38 operations visible, 37 hidden",1,true))
     o.sites=false
     rows=Fronts.options(ui,o,cfg,0,38,1)
     assert(rows[1][2]=="Tracked only")
-    assert(rows[1][3]:find("Undiscovered sites stay hidden",1,true))
+    assert(rows[1][3]:find("An operation appears once its owner differs from the usual one",1,true))
 end
 
 -- Older saves recover only direct traces of the player's own presence. Family
@@ -172,20 +182,21 @@ do
     w.seenSites=","..p..","..q..","
     local added=S.recoverDiscovery(w,journal)
     assert(added==8 and w.discoveryVersion==2)
-    for _,i in ipairs({a,b,c,d,e,f,g,h}) do assert(S.discovered(w,i) and S.known(w,i)) end
+    for _,i in ipairs({a,b,e,f,g}) do assert(S.discovered(w,i) and not S.known(w,i)) end
+    for _,i in ipairs({c,d,h}) do assert(S.discovered(w,i) and S.known(w,i)) end
     for _,i in ipairs({p,q,r,s,k}) do assert(not S.discovered(w,i) and not S.known(w,i)) end
     local found,remaining,total=S.explored(w)
-    assert(found==8 and remaining==30 and total==38)
+    assert(found==3 and remaining==35 and total==38)
     -- Once migrated, real discoveries made in play are preserved on later loads.
     S.discover(w,k)
     assert(S.recoverDiscovery(w,journal)==0,"recovery must be idempotent")
-    assert(S.discovered(w,k) and S.known(w,k))
+    assert(S.discovered(w,k) and not S.known(w,k))
     found,remaining=S.explored(w)
-    assert(found==9 and remaining==29)
+    assert(found==3 and remaining==35)
     -- A brand-new campaign is stamped immediately so its first real finds persist.
     local fresh=world(304)
     assert(S.recoverDiscovery(fresh,nil)==0 and fresh.discoveryVersion==2 and S.explored(fresh)==0)
     S.discover(fresh,a)
     assert(S.recoverDiscovery(fresh,nil)==0 and S.discovered(fresh,a))
 end
-print("PASS discovered operations only on the map and menus, active events and owned sites visible, remaining count shared")
+print("PASS changed-owner operations only on the map and menus, active events and owned sites visible, visibility count shared")

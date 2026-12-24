@@ -3,7 +3,7 @@
 local function drawKey(Emblems,a,rect,dot,line,label,face,colors,night,white,body,muted,rule,badge)
     local heading,sub,text=face(32,true),face(20),face(22,true)
     label("Map Key",54,134,490,white,heading)
-    if a.found then label(a.found.." of "..a.sites.." discovered   /   "..(a.sites-a.found).." remaining",210,144,418,muted,sub,1) end
+    if a.found then label(a.found.." of "..a.sites.." shown   /   "..(a.sites-a.found).." hidden",210,144,418,muted,sub,1) end
     label("Territory owners",56,184,430,muted,sub)
     label("Sites",535,184,94,muted,sub,1)
     for k,id in ipairs(a.order) do

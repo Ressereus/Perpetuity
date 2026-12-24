@@ -19,9 +19,9 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         local row=v.ops[v.selected]
         if not row then
             label("Operations",54,137,360,white,face(28,true))
-            if v.all then label(v.found.." of "..v.all.." discovered   /   "..v.remaining.." remaining",54,168,560,muted,face(20)) end
-            label("No operations discovered yet",54,228,600,white,face(23))
-            paragraph("Explore Leonida and approach a local crew to reveal its operation on the map and in this list.",54,270,580,muted,face(20),28,3)
+            if v.all then label(v.found.." of "..v.all.." operations shown   /   "..v.remaining.." hidden",54,168,560,muted,face(20)) end
+            label("No operations shown yet",54,228,600,white,face(23))
+            paragraph("Operations appear once their owner differs from the usual one, or while a contract, raid or takeover names them.",54,270,580,muted,face(20),28,4)
             return
         end
         local battle=v.conflict and v.conflict.site==row.id and v.conflict
@@ -156,7 +156,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         -- next row, which must not affect the map or timeline.
         label("Operations",54,137,360,white,strong)
         label(v.first.." - "..(v.first+#v.ops-1).." of "..v.total,418,144,226,muted,small,1)
-        if v.all then label(v.found.." of "..v.all.." discovered   /   "..v.remaining.." remaining",54,168,560,muted,small) end
+        if v.all then label(v.found.." of "..v.all.." operations shown   /   "..v.remaining.." hidden",54,168,560,muted,small) end
         local offset=if v.progress then 71 else 0
         if v.progress then
             label(v.progress,54,192,602,mint,face(22,true))
@@ -200,7 +200,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
     end
     label("Leonida",54,154,200,white,face(28,true))
     local found=if a.found then a.found else a.sites
-    label(if found>=a.sites then a.sites.." operations" else found.." of "..a.sites.." discovered   /   "..(a.sites-found).." remaining",54,192,340,muted,small)
+    label(if found>=a.sites then a.sites.." operations" else found.." of "..a.sites.." shown   /   "..(a.sites-found).." hidden",54,192,340,muted,small)
     -- Place the key clear of the islands, including at smaller UI scales.
     dot(64,614,7,colors.Crew)
     label("Current owner",84,601,168,white,small)
