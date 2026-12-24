@@ -1018,13 +1018,14 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     assert(byStyle.fronts_owned.color==0x5EF5C4 and byStyle.fronts_attacked.color==0xD52D41)
     assert(byStyle.fronts_rival.color==0xFF75BA)
     assert(byStyle.fronts_owned.parent==0xFA79D23F)
-    for _,name in ipairs({"fronts_home_house_for_sale","fronts_home_house_owned","fronts_home_house_garage_for_sale",
-        "fronts_home_house_garage_owned","fronts_home_rented","fronts_garage_for_sale","fronts_garage_owned"}) do
-        local st=byStyle[name]
-        assert(st and sprites["fronts_pin_"..name:sub(8)],name.." should use its own custom sprite")
-        assert(st.sprite==sprites["fronts_pin_"..name:sub(8)].id and st.color==0xFFFFFF)
+    for _,key in ipairs({"home_house_for_sale","home_house_owned","home_house_garage_for_sale",
+        "home_house_garage_owned","home_rented","garage_for_sale","garage_owned"}) do
+        local st=byStyle["living_v2_"..key]
+        local sp=sprites["living_v2_pin_"..key]
+        assert(st and sp,key.." should use its own versioned custom sprite")
+        assert(st.sprite==sp.id and st.color==0xFFFFFF)
     end
-    local function art(name) return sprites["fronts_pin_"..name].opts end
+    local function art(key) return sprites["living_v2_pin_"..key].opts end
     assert(art("home_house_for_sale").ground==0x4ADE80 and art("home_house_for_sale").rim_color==0x4ADE80)
     assert(art("home_house_owned").ground==0x45C4FF and art("home_house_garage_for_sale").ground==0x4ADE80)
     assert(art("home_house_garage_owned").ground==0x45C4FF and art("home_rented").ground==0xFFB347)
@@ -1050,9 +1051,9 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
             if a.x==h[4] and a.y==h[5] and a.z==h[6] then return a end
         end
     end
-    assert(homePin(plain).style==byStyle.fronts_home_house_owned.h,"owned vacant house without garage uses the blue house icon")
-    assert(homePin(withGarage).style==byStyle.fronts_home_house_garage_owned.h,"owned home with garage uses the blue house-plus-garage icon")
-    assert(homePin(rentedHome).style==byStyle.fronts_home_rented.h,"rented home uses the amber key icon")
+    assert(homePin(plain).style==byStyle.living_v2_home_house_owned.h,"owned vacant house without garage uses the blue house icon")
+    assert(homePin(withGarage).style==byStyle.living_v2_home_house_garage_owned.h,"owned home with garage uses the blue house-plus-garage icon")
+    assert(homePin(rentedHome).style==byStyle.living_v2_home_rented.h,"rented home uses the amber key icon")
     local unownedPlain,unownedGarage
     for id=1,#F.homes do
         if not f.homes[id] then
@@ -1060,8 +1061,8 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
             if has and not unownedGarage then unownedGarage=id elseif not has and not unownedPlain then unownedPlain=id end
         end
     end
-    assert(unownedPlain and homePin(unownedPlain).style==byStyle.fronts_home_house_for_sale.h)
-    assert(unownedGarage and homePin(unownedGarage).style==byStyle.fronts_home_house_garage_for_sale.h)
+    assert(unownedPlain and homePin(unownedPlain).style==byStyle.living_v2_home_house_for_sale.h)
+    assert(unownedGarage and homePin(unownedGarage).style==byStyle.living_v2_home_house_garage_for_sale.h)
     local function garagePin(id)
         local g=F.garages[id]
         for i=#added,1,-1 do
@@ -1069,8 +1070,8 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
             if a.x==g[3] and a.y==g[4] and a.z==g[5] then return a end
         end
     end
-    assert(garagePin(garageId).style==byStyle.fronts_garage_owned.h,"owned standalone garage uses the blue garage icon")
-    assert(garagePin(forSaleGarageId).style==byStyle.fronts_garage_for_sale.h,"unowned standalone garage uses the green garage icon")
+    assert(garagePin(garageId).style==byStyle.living_v2_garage_owned.h,"owned standalone garage uses the blue garage icon")
+    assert(garagePin(forSaleGarageId).style==byStyle.living_v2_garage_for_sale.h,"unowned standalone garage uses the green garage icon")
     local labelCount=0
     for _ in pairs(labels) do labelCount+=1 end
     assert(labelCount==totalPins,"every pin should get a text label")

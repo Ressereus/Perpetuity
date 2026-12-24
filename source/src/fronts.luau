@@ -890,6 +890,10 @@ local HOME_STYLES={
 for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
 local HOME_PIN_SCALE=0.32
 local PIN_TEX=64
+-- VISE caches map sprites and styles by name across hot reloads. Keep a new
+-- versioned namespace whenever the artwork changes so old textures are not reused.
+local PIN_STYLE_PREFIX="living_v2_"
+local PIN_SPRITE_PREFIX="living_v2_pin_"
 local pins={ids={},styles={},sprites={},queue={},job=nil,sig=nil,at=0,world=nil}
 -- Smooth vector-style badges drawn at 64x64 with signed-distance shapes and
 -- supersampling, instead of upscaled 8x8 pixel art. One texture per style.
@@ -997,9 +1001,14 @@ local function pumpSprites(gm)
     end
     if job.py>=PIN_TEX then
         local spec=HOME_STYLES[job.key]
-        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..job.key,{shape="rounded",fit="inside",width=PIN_TEX,height=PIN_TEX,
+        local oks,id=pcall(gm.sprite_add,PIN_SPRITE_PREFIX..job.key,{shape="rounded",fit="inside",width=PIN_TEX,height=PIN_TEX,
             rgba=table.concat(job.rows),rim=5,rim_color=spec.color,ground=spec.color})
-        pins.sprites[job.key]=if oks and type(id)=="number" and id>0 then id else false
+        if oks and type(id)=="number" and id>0 then
+            pins.sprites[job.key]=id
+        else
+            pins.sprites[job.key]=false
+            warn("Perpetuity fronts","Custom icon sprite unavailable for "..job.key.."; using stock coloured symbols.")
+        end
         pins.job=nil
         pins.sig=nil pins.at=0
     end
@@ -1058,7 +1067,8 @@ function F.syncPins(w,C,vise)
                 end
                 if icon then opts.sprite=icon opts.sprite_color=0xFFFFFF opts.frame_color=0x15242E end
             end
-            local ok,r=pcall(gm.style_add,"fronts_"..key,opts)
+            local styleName=if spec then PIN_STYLE_PREFIX..key else "fronts_"..key
+            local ok,r=pcall(gm.style_add,styleName,opts)
             if ok and type(r)=="number" and r>0 then h=r end
         end
         h=h or BLIP_STYLE
