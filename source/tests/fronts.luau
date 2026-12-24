@@ -984,7 +984,11 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
                 shortRange+=1
             end
         end},
-        gameui={map={
+        gameui={text_key=function(text)
+                nextTextHash+=1
+                labelTexts[nextTextHash]=text
+                return nextTextHash
+            end,map={
             style_add=function(name,opts)
                 local handle=501+#styles
                 table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent,h=handle,sprite=opts.sprite,size=opts.size})
@@ -995,11 +999,6 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
                 local id=700+spriteCount
                 sprites[name]={id=id,opts=opts}
                 return id
-            end,
-            text_key=function(text)
-                nextTextHash+=1
-                labelTexts[nextTextHash]=text
-                return nextTextHash
             end,
         }},
     }

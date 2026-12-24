@@ -1043,6 +1043,10 @@ end
 function F.syncPins(w,C,vise)
     if type(vise)~="table" then return end
     local gm=vise.gameui and vise.gameui.map
+    -- text_key lives on vise.gameui, not on its map sub-table. Reading it
+    -- from the map left every property blip with its parent's stock name.
+    local textKey=if vise.gameui and type(vise.gameui.text_key)=="function" then vise.gameui.text_key
+        elseif gm and type(gm.text_key)=="function" then gm.text_key else nil
     if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
     if pins.world~=w then
         for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
@@ -1103,8 +1107,8 @@ function F.syncPins(w,C,vise)
         if not h then return end
         local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",h,x,y,z)
         if ok and type(blip)=="number" and blip>0 then
-            if gm and type(gm.text_key)=="function" then
-                local okh,hsh=pcall(gm.text_key,label)
+            if textKey then
+                local okh,hsh=pcall(textKey,label)
                 if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end
             end
             table.insert(pins.ids,blip)
@@ -1119,8 +1123,8 @@ function F.syncPins(w,C,vise)
         if key then
             local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
             if ok and type(blip)=="number" and blip>0 then
-                if gm and type(gm.text_key)=="function" then
-                    local okh,h=pcall(gm.text_key,label)
+                if textKey then
+                    local okh,h=pcall(textKey,label)
                     if okh and h then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,h) end
                 end
                 table.insert(pins.ids,blip)
