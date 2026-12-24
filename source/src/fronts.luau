@@ -1763,6 +1763,9 @@ function F.view(v,ui,w,S,C,rt,cfg)
         padMode=ui.gamepad==true,
         padAccept=if ui.gamepad then (ui.padAccept or "A") else "A",
         padBack=if ui.gamepad then (ui.padBack or "B") else "B",
+        padAcceptGlyph=if ui.gamepad then (ui.padAcceptGlyph or "cross") else nil,
+        padBackGlyph=if ui.gamepad then (ui.padBackGlyph or "circle") else nil,
+        padFilterGlyph=if ui.gamepad then (ui.padFilterGlyph or "square") else nil,
         selGarage=selGarage,selGarageOwned=selGarage~=nil and f.garages[selGarage]==true,
         selGarageHome=if selGarage then Garages[selGarage][8] else 0,
         selGarageSpaces=if selGarage then Garages[selGarage][7] else 0,
@@ -1800,6 +1803,35 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         if width(s,f)>span then f=face(28,true) end
         label(s,x,y,span,white,f)
     end
+    -- Controller buttons drawn with UI primitives, so they never depend on
+    -- the game font having PlayStation glyphs.
+    local function padGlyph(kind,x,y,s,color)
+        color=color or white
+        local h=s*.5
+        local w=math.max(2,s*.16)
+        if kind=="square" then
+            line(x-h,y-h,x+h,y-h,color,w) line(x+h,y-h,x+h,y+h,color,w)
+            line(x+h,y+h,x-h,y+h,color,w) line(x-h,y+h,x-h,y-h,color,w)
+        elseif kind=="cross" then
+            local d=h*.78
+            line(x-d,y-d,x+d,y+d,color,w) line(x+d,y-d,x-d,y+d,color,w)
+        elseif kind=="circle" then
+            local r=h*.94
+            for i=0,11 do
+                local a1,a2=i/12*math.pi*2,(i+1)/12*math.pi*2
+                line(x+math.cos(a1)*r,y+math.sin(a1)*r,x+math.cos(a2)*r,y+math.sin(a2)*r,color,w)
+            end
+        elseif kind=="triangle" then
+            local pts={{x,y-h*.95},{x+h*.9,y+h*.72},{x-h*.9,y+h*.72}}
+            for i=1,3 do
+                local a,b=pts[i],pts[i%3+1]
+                line(a[1],a[2],b[1],b[2],color,w)
+            end
+        else
+            dot(x,y,h*1.08,color)
+            label(kind:upper(),x-h,y-h*.78,2*h,night,face(math.max(11,math.floor(s*.95)),true),.5)
+        end
+    end
     local portfolio=a.mode==1
     local books=a.mode==3
     local homesMode=a.mode==4 or a.mode==5
@@ -1829,20 +1861,35 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 label(d.label..":  < "..d.values[a.filters[d.key] or 1].." >",198,209,440,mint,face(20,true))
             else
                 label("Reset all filters",53,209,360,amber,bold)
-                label(if a.padMode then (a.padAccept or "A").." to clear" else "Enter to clear",470,209,168,mint,sm,1)
+                if a.padMode then
+                    padGlyph(a.padAcceptGlyph or "cross",520,218,13,mint)
+                    label("to clear",538,209,100,mint,sm)
+                else
+                    label("Enter to clear",470,209,168,mint,sm,1)
+                end
             end
         else
             local active=0
             for _,d in ipairs(FILTER_DEFS) do if (a.filters[d.key] or 1)>1 then active+=1 end end
             label(if active==0 then "No filters  -  all 128 homes" else active..(if active==1 then " filter active" else " filters active"),53,209,438,lilac,sm)
-            label((a.filterKey or "F").."  Filter",500,209,136,mint,sm,1)
+            if a.padMode then
+                padGlyph(a.padFilterGlyph or "square",526,218,14,mint)
+                label("Filter",548,209,88,mint,sm)
+            else
+                label((a.filterKey or "F").."  Filter",500,209,136,mint,sm,1)
+            end
         end
     end
     if #a.rows==0 then
         if homesMode then
             if a.mode==4 then
                 label("No homes match these filters",62,240,560,muted,base)
-                paragraph("Press "..(a.filterKey or "F").." to change or clear the filters. All 128 homes are still available in the full catalogue.",62,282,550,lilac,base,29,4)
+                if a.padMode then
+                    padGlyph(a.padFilterGlyph or "square",73,296,15,mint)
+                    paragraph("to change or clear the filters. All 128 homes are still available in the full catalogue.",92,282,520,lilac,base,29,4)
+                else
+                    paragraph("Press "..(a.filterKey or "F").." to change or clear the filters. All 128 homes are still available in the full catalogue.",62,282,550,lilac,base,29,4)
+                end
             else
                 label("No homes owned yet",62,240,560,muted,base)
                 paragraph("Switch to Homes and buy a house, mansion, trailer or houseboat. Open Rentals to rent it out for clean daily income.",62,282,550,lilac,base,29,4)
@@ -2060,7 +2107,10 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 label(d.values[a.filters[d.key] or 1],741,548,634,mint,face(32,true))
                 if a.padMode then
                     label("D-pad up/down: choose criterion     D-pad left/right: change value",723,638,660,lilac,sm)
-                    label((a.padAccept or "A")..": apply and close     "..(a.padBack or "B")..": cancel",723,664,660,lilac,sm)
+                    padGlyph(a.padAcceptGlyph or "cross",735,674,12,white)
+                    label(": apply and close",750,664,210,lilac,sm)
+                    padGlyph(a.padBackGlyph or "circle",925,674,12,white)
+                    label(": cancel",940,664,140,lilac,sm)
                 else
                     label("Up / Down: choose criterion     Left / Right: change value",723,638,660,lilac,sm)
                     label("Enter: apply and close     Backspace: cancel",723,664,660,lilac,sm)
@@ -2068,7 +2118,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             else
                 label("Reset all filters",722,458,665,white,face(32,true))
                 if a.padMode then
-                    paragraph("Press "..(a.padAccept or "A").." to clear all five criteria and show all 128 homes again. "..(a.padBack or "B").." cancels.",724,520,660,lilac,base,30,4)
+                    padGlyph(a.padAcceptGlyph or "cross",735,533,14,white)
+                    paragraph("to clear all five criteria and show all 128 homes again. Cancel goes back without clearing.",754,520,620,lilac,base,30,4)
                 else
                     paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)
                 end

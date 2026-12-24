@@ -4,10 +4,10 @@ return function(input,cfg,call,log,events)
     local loggedPad=false
     local held,wait,neutral,first,age=nil,0,false,nil,0
     local directions={"DPAD_LEFT","DPAD_RIGHT","DPAD_UP","DPAD_DOWN"}
-    local xbox={accept="A",back="B",tabs="LB / RB",ask="X",filter="X",stick="RS"}
-    local playstation={accept="X",back="O",tabs="L1 / R1",ask="[ ]",filter="X",stick="R3"}
-    local nintendo={accept="B",back="A",tabs="L / R",ask="Y",filter="Y",stick="RS"}
-    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",ask="X / [ ]",filter="X",stick="R3"}
+    local xbox={accept="A",back="B",tabs="LB / RB",ask="X",filter="X",stick="RS",acceptGlyph="a",backGlyph="b",askGlyph="x"}
+    local playstation={accept="X",back="O",tabs="L1 / R1",ask="Square",filter="X",stick="R3",acceptGlyph="cross",backGlyph="circle",askGlyph="square"}
+    local nintendo={accept="B",back="A",tabs="L / R",ask="Y",filter="Y",stick="RS",acceptGlyph="b",backGlyph="a",askGlyph="y"}
+    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",ask="X / Square",filter="X",stick="R3",acceptGlyph="cross",backGlyph="circle",askGlyph="square"}
     -- VISE ui_kit_game menu, script pad and frontend bindings, plus the
     -- script/menu right-stick click and dedicated left-stick controls.
     local aliases={

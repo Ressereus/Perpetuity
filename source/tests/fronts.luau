@@ -1726,24 +1726,23 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     local a=ui.fronts
     assert(a.mode==4 and #F.rows(w,C,4,a.filters)==128)
     -- A controller has no F key: its face button reaches the same filter mode.
-    ui.gamepad=true ui.padFilter="X"
+    ui.gamepad=true ui.padFilter="X" ui.padFilterGlyph="x" ui.padAcceptGlyph="a" ui.padBackGlyph="b"
     F.view(v,ui,w,S2,C,rt,cfg)
     local hintText=render(v,ui)
-    assert(hintText:find("X  Filter",1,true) and not hintText:find("F  Filter",1,true))
+    assert(hintText:find("X",1,true) and hintText:find("Filter",1,true) and not hintText:find("F  Filter",1,true))
     input(0,0,false,"X")
     assert(a.filterMode and a.filterField==1)
     assert(F.back(ui)==true and not a.filterMode)
-    -- PlayStation uses ASCII button shapes supported by the game font.
-    ui.padFilter="[ ]" ui.padAccept="X" ui.padBack="O"
+    -- PlayStation buttons are drawn as vector icons, never as font glyphs or text.
+    ui.padFilter="Square" ui.padFilterGlyph="square" ui.padAcceptGlyph="cross" ui.padBackGlyph="circle"
     F.view(v,ui,w,S2,C,rt,cfg)
     local psText=render(v,ui)
-    assert(psText:find("[ ]  Filter",1,true) and not psText:find("X  Filter",1,true))
-    assert(not psText:find("Square",1,true),"the word Square must not be written")
+    assert(psText:find("Filter",1,true) and not psText:find("Square",1,true) and not psText:find("[ ]",1,true))
     input(0,0,false,"X")
     assert(a.filterMode)
     F.view(v,ui,w,S2,C,rt,cfg)
     psText=render(v,ui)
-    assert(psText:find("D-pad up/down: choose criterion",1,true) and psText:find("X: apply and close",1,true) and psText:find("O: cancel",1,true))
+    assert(psText:find("D-pad up/down: choose criterion",1,true) and psText:find(": apply and close",1,true) and psText:find(": cancel",1,true))
     assert(not psText:find("Enter:",1,true) and not psText:find("Backspace:",1,true),"controller mode must not show keyboard keys")
     assert(not psText:find("Cross",1,true) and not psText:find("Circle",1,true),"written PlayStation names must not appear")
     assert(not psText:find("□",1,true) and not psText:find("×",1,true) and not psText:find("○",1,true),"unsupported Unicode glyphs must not appear")
