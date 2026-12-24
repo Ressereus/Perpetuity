@@ -2071,7 +2071,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     if garagesMode then
         title("Garages",721,165,670)
         label("Garages owned",723,228,200,muted,sm)
-        label(tostring(a.garagesOwned or 0),722,255,210,white,face(32,true))
+        label(tostring(a.garagesOwned or 0).." / "..#Garages,722,255,210,white,face(32,true))
         label("Vehicle spaces",944,228,210,muted,sm)
         label(tostring(a.garageUsed or 0).." / "..tostring(a.garageSpaces or 0),943,255,215,white,face(32,true))
         label("Clean rent / day",1166,228,210,muted,sm)
@@ -2082,9 +2082,9 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     elseif homesMode then
         title(if a.mode==4 then "Homes for sale" else "Your rentals",721,165,670)
         label("Homes owned",723,228,200,muted,sm)
-        label(tostring(a.homesOwned or 0),722,255,210,white,face(32,true))
+        label(tostring(a.homesOwned or 0).." / "..#Homes,722,255,210,white,face(32,true))
         label("Rented out",944,228,210,muted,sm)
-        label(tostring(a.homesRented or 0),943,255,215,white,face(32,true))
+        label(tostring(a.homesRented or 0).." / "..tostring(a.homesOwned or 0),943,255,215,white,face(32,true))
         label("Clean rent / day",1166,228,210,muted,sm)
         label(F.money(a.homesRent or 0),1165,255,215,mint,face(32,true))
         label("Buy a home, then rent it out in Rentals. Clean rent is paid at noon.",723,306,660,lilac,sm)

@@ -92,6 +92,8 @@ The clean net from washing is held as **Clean due at noon**. Every game day at *
 
 The **Homes** page lists **128 residential properties** adapted from Vice Living v1.20: **55 houses, 13 mansions, 59 trailers and 1 houseboat**, from **$8,500 to $4,240,000**. Each entry shows its kind, district, number of rooms, floor area and purchase price.
 
+The Living summary shows **Homes owned** as `owned / 128` (the whole catalogue) and **Rented out** as `rented / owned` (out of the homes you actually bought). The Garages page similarly shows **Garages owned** as `owned / 140`.
+
 ### Filtering the Homes list
 
 Press **F** on the Homes page to open the filters. With a controller, use the button icon shown in the filter bar: **X** on Xbox, the **Square** icon on PlayStation, **Y** on Nintendo, or the PlayStation icons on an unidentified generic pad. PlayStation prompts draw the real button outlines directly on screen: a square, a cross and a circle; they do not depend on font glyphs or written names. Pads that Vodka's GameInput fallback reports as generic use PlayStation prompts by default, since a PS5 pad on that path reports Square in the X position. **Up / Down** or the **D-pad / left stick** chooses a criterion, **Left / Right** changes its value, **Enter / A** applies and closes the filter mode, and **Backspace / B** cancels without clearing what you selected. The five criteria combine (all active criteria must match):

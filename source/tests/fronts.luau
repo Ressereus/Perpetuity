@@ -1874,4 +1874,35 @@ test("Owned vacant homes are published to the native door helper",function()
     F.syncDoors({},w,broken) -- emit errors are swallowed; next heartbeat retries
 end)
 
+test("Living summary shows homes owned out of the maximum and rented out of homes owned",function()
+    local w=quietWorld(778)
+    local b=bank(5000000)
+    local S2=dummyS()
+    local ui={tabs=false,tab=9}
+    local rt={x=0,y=0,frontBank=5000000}
+    local v={tabs=false}
+    F.view(v,ui,w,S2,C,rt,cfg)
+    local text=render(v,ui)
+    assert(v.business.homesOwned==0 and v.business.homesRented==0)
+    assert(text:find("Homes owned",1,true) and text:find("0 / 128",1,true),"homes owned out of 128")
+    assert(text:find("Rented out",1,true) and text:find("0 / 0",1,true),"rented out of owned")
+    assert(F.buyHome(w,1,b.call))
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(v.business.homesOwned==1 and v.business.homesRented==0)
+    assert(text:find("1 / 128",1,true) and text:find("0 / 1",1,true),"one owned, none rented yet")
+    assert(F.toggleRent(w,1))
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(v.business.homesOwned==1 and v.business.homesRented==1)
+    assert(text:find("1 / 128",1,true) and text:find("1 / 1",1,true),"one owned and rented out")
+    -- Garages page uses the same owned / maximum presentation.
+    local w2=quietWorld(779)
+    local ui2={tabs=false,tab=9,fronts={mode=6,at=1}}
+    local v2={tabs=false}
+    F.view(v2,ui2,w2,S2,C,rt,cfg)
+    text=render(v2,ui2)
+    assert(v2.business.garagesOwned==0 and text:find("0 / 140",1,true),"garages owned out of 140")
+end)
+
 print(string.format("All %d business-front tests passed",passed))
