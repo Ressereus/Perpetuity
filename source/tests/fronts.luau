@@ -1733,19 +1733,20 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     input(0,0,false,"X")
     assert(a.filterMode and a.filterField==1)
     assert(F.back(ui)==true and not a.filterMode)
-    -- PlayStation shows only the button glyphs, never the written names.
-    ui.padFilter="□" ui.padAccept="×" ui.padBack="○"
+    -- PlayStation uses ASCII button shapes supported by the game font.
+    ui.padFilter="[ ]" ui.padAccept="X" ui.padBack="O"
     F.view(v,ui,w,S2,C,rt,cfg)
     local psText=render(v,ui)
-    assert(psText:find("□  Filter",1,true) and not psText:find("X  Filter",1,true))
+    assert(psText:find("[ ]  Filter",1,true) and not psText:find("X  Filter",1,true))
     assert(not psText:find("Square",1,true),"the word Square must not be written")
     input(0,0,false,"X")
     assert(a.filterMode)
     F.view(v,ui,w,S2,C,rt,cfg)
     psText=render(v,ui)
-    assert(psText:find("D-pad up/down: choose criterion",1,true) and psText:find("×: apply and close",1,true) and psText:find("○: cancel",1,true))
+    assert(psText:find("D-pad up/down: choose criterion",1,true) and psText:find("X: apply and close",1,true) and psText:find("O: cancel",1,true))
     assert(not psText:find("Enter:",1,true) and not psText:find("Backspace:",1,true),"controller mode must not show keyboard keys")
     assert(not psText:find("Cross",1,true) and not psText:find("Circle",1,true),"written PlayStation names must not appear")
+    assert(not psText:find("□",1,true) and not psText:find("×",1,true) and not psText:find("○",1,true),"unsupported Unicode glyphs must not appear")
     assert(F.back(ui)==true and not a.filterMode)
     ui.gamepad=false
     -- F enters filter mode on criterion 1 (Status).

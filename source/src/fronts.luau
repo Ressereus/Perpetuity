@@ -1759,7 +1759,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
         homesOwned=homesOwned,homesRented=homesRented,homesRent=homesRent,
         ownedHomes=f.homes,rentedHomes=f.rented,
         filters=a.filters,filterMode=a.filterMode,filterField=a.filterField or 1,
-        filterKey=if ui.gamepad then (ui.padFilter or "X / □") else "F",
+        filterKey=if ui.gamepad then (ui.padFilter or "X / [ ]") else "F",
         padMode=ui.gamepad==true,
         padAccept=if ui.gamepad then (ui.padAccept or "A") else "A",
         padBack=if ui.gamepad then (ui.padBack or "B") else "B",

@@ -2996,7 +2996,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return v
         elseif v.tab==9 then
             local padLabels=padInput.labels()
-            ui.padFilter=padLabels.ask or "X / □"
+            ui.padFilter=padLabels.ask or "X / [ ]"
             ui.padAccept=padLabels.accept or "A"
             ui.padBack=padLabels.back or "B"
             Fronts.view(v,ui,w,S,C,rt,cfg)
