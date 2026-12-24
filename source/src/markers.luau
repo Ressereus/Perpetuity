@@ -384,6 +384,11 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         local war,planned=kind=="War",kind=="Planned"
         local officer=if kind=="Intel" then b.head.uid else nil
         local show=w.options.sites or highlight or job or war or planned or officer~=nil or kind=="Objectives" or (w.claim~=nil and w.claim.site==i)
+        if S and S.enabled and not S.enabled(w,"sites") and not (job or highlight or gps) then
+            remove(sites[i])
+            sites[i]=nil arrivals[i]=nil hidden[i]=nil
+            return
+        end
         local old=sites[i]
         -- The expanded HUD ignores the stock safehouse range. Only cull our
         -- untracked property icons. An actual GPS route owns its blip handle.

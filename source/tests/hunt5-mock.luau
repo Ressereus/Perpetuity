@@ -2608,7 +2608,13 @@ local focus,visible,meter=false,true,100
 local pausedGame,frontEnd,realTime,screenX=false,false,0,.55
 local listeners,result={},nil
 local padWatch=false
+local checks={}
 local function emit(name,q)
+    if name=="inperpetuity.update.check" then
+        assert(type(q.id)=="number" and next(q,"id")==nil)
+        table.insert(checks,q.id)
+        return 0 -- Native listeners aren't counted by Luau.
+    end
     if name=="inperpetuity.pad.watch" then padWatch=q.active return 0 end
     if name=="inperpetuity.slots.query" then
         if slotReplies then listeners["inperpetuity.slots.current"]({generation=loadNumber,slot=loadedSlot}) end
@@ -2982,6 +2988,78 @@ end
 local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
 local function enter(k) advance(1,k) advance(1) end
+local function gameplay()
+    enter("F3") enter("Q")
+    if view.tabs then enter("DOWN") end
+    assert(view.selected==1 and view.settings[1][1]=="Gameplay")
+    enter("ENTER")
+    assert(view.featureGroups and view.settings[1][1]=="Contracts only")
+    sees("Contracts only")
+end
+do
+    local respond=assert(listeners["inperpetuity.update.result"])
+    local function updates()
+        enter("F3") enter("Q")
+        if view.tabs then enter("DOWN") end
+        for _=1,16 do enter("DOWN") end
+        assert(view.selected==17 and view.update and view.settings[17][1]=="Check for updates")
+    end
+    updates()
+    assert(#checks==0 and view.primary=="Check" and not store.updates)
+    enter("A") enter("ENTER")
+    assert(#checks==1 and view.update.waiting and not view.primary)
+    enter("F3")
+    respond({id=checks[1],tag="v0.5.100-alpha",notes="**Already have Setup 0.5.15?** Check for updates.\r\n\r\n**Turf**\n[New feature](https://example.invalid)"})
+    updates()
+    sees("Update available") sees("0.5.100 Alpha") sees("Turf New feature")
+    assert(table.concat(drawn," "):find("run the Perpetuity installer again to update.",1,true))
+    assert(view.primary=="Check again" and #checks==1)
+    enter("ENTER")
+    respond({id=checks[1],tag="v9.0.0"})
+    assert(view.update.waiting)
+    respond({id=checks[2],tag="v"..view.installed.."-alpha",notes=string.rep("Release text ",74)})
+    repeated=true
+    for _,res in ipairs({{1280,720},{1920,1080},{2560,1440},{3440,1440},{3840,2160}}) do
+        sw,sh=res[1],res[2]
+        advance(2)
+        sees("Up to date") sees("Release notes")
+    end
+    repeated=false sw,sh=1280,720
+    enter("A")
+    respond({id=checks[3],tag="v0.5.9-alpha"})
+    advance(2) sees("Newer build")
+    enter("ENTER")
+    respond({id=checks[4],error="package"})
+    advance(2) sees("Unavailable")
+    assert(view.update.hint:find("isn't ready",1,true) and not view.update.latest)
+    enter("ENTER")
+    realTime+=19000
+    advance(2) sees("Unavailable")
+    respond({id=checks[5],tag="v9.0.0"})
+    assert(view.update.hint:find("No response",1,true))
+    enter("A")
+    respond({id=checks[6],error="offline"})
+    advance(2) sees("Unavailable")
+    assert(view.update.hint:find("offline",1,true) and not store.updates and #checks==6)
+    enter("F3")
+    print("PASS manual release lookup, menu close, version order, notes, stale responses, timeout and offline retry")
+end
+do
+    gameplay()
+    enter("DOWN") enter("A")
+    assert(view.settings[2][2]=="Off" and store.features.contracts==false)
+    enter("B")
+    assert(view.settings and not view.featureGroups and view.selected==1)
+    enter("F3") enter("F3") enter("DOWN")
+    assert(view.row.status=="Paused" and not view.primary)
+    enter("RIGHT") enter("ENTER")
+    assert(w.job==j and not j.active and w.dogSent==1)
+    enter("F3")
+    gameplay() enter("DOWN") enter("ENTER")
+    assert(view.settings[2][2]=="On" and w.job==j)
+    enter("BACKSPACE") enter("F3")
+    print("PASS hold and resume the exact same unanswered letter with keyboard and controller")
+end
 enter("F3")
 enter("DOWN")
 assert(view.pane=="list")
@@ -3268,19 +3346,27 @@ if not lethal then
     local journal=w.sightings
     enter("F3") enter("Q")
     if view.tabs then enter("DOWN") end
-    for _=1,10 do enter("DOWN") end
-    assert(view.selected==11 and #view.settings==16 and view.settings[11][1]=="Easy contract mode")
-    assert(view.settings[11][2]=="Off" and not w.options.easy and view.settings[14][1]=="Map Key")
-    assert(view.settings[15][1]=="Menu hotkey" and view.settings[16][1]=="Restart mod")
+    for _=1,11 do enter("DOWN") end
+    assert(view.selected==12 and #view.settings==18 and view.settings[12][1]=="Easy contract mode")
+    assert(view.settings[12][2]=="Off" and not w.options.easy and view.settings[15][1]=="Map Key")
+    assert(view.settings[16][1]=="Menu hotkey" and view.settings[17][1]=="Check for updates" and view.settings[18][1]=="Restart mod")
     enter("ENTER")
     local pin=assert(findMarker("Target - "..j.name))
-    assert(w.options.easy and store.options.easy and view.settings[11][2]=="On")
+    assert(w.options.easy and store.options.easy and view.settings[12][2]=="On")
     assert(pin.x==row.x and pin.y==row.y and not findMarker("Search area - "))
     assert(not h.found and not h.lastX and w.sightings==journal and not w.options.diagnostics)
     enter("A")
     assert(not w.options.easy and not store.options.easy and findMarker("Search area - "))
     assert(not findMarker("Target - "..j.name) and not h.found and not h.lastX and w.sightings==journal)
     enter("F3")
+    gameplay() enter("A")
+    assert(store.features.only and view.settings[2][2]=="On" and view.settings[3][2]=="Off")
+    enter("DOWN") enter("DOWN") enter("ENTER")
+    assert(view.featureNote and store.features.only and not S.enabled(w,"sites"))
+    enter("F3")
+    assert(w.job==j and not h.found and ids==count and findMarker("Search area - "))
+    for id,actor in pairs(party) do assert(entities[id]==actor,"preset replaced a live actor") end
+    print("PASS Contracts only keeps the original live search, party and settings")
 end
 if lethal then
     row.hurt=p row.dead=true
@@ -3362,3 +3448,21 @@ assert(w.pending==earned and w.jobs==1)
 for _,id in ipairs(guards) do assert(not entities[id]) end
 assert(entities[lead]==row,"contract victim deleted with the surviving detail")
 print("PASS release defaults, mail, area GPS, distinct party, buff, LOS, lens, crosshairs, retaliation, receipt and cleanup")
+
+-- At an actual operation in Contracts only, leave population and controls to GTA.
+local spawned=ids
+player.x,player.y,player.z=site.x,site.y,site.z
+cfg.encounters=true cfg.wars=true w.warAt=w.t w.encounterAt=w.t w.tension=100
+advance(60)
+assert(S.enabled(w,"only") and ids==spawned and not w.war and not w.event and not view.siteCard)
+assert(not findMarker(site.label),"operation marker leaked into Contracts only")
+local model=World.groups[site.owner].models[1]
+assert(not hook({source="game_hook",x=site.x,y=site.y,z=site.z,model=model}))
+enter("U")
+assert(not view.ask and not view.talk and not table.find(drawn,"Questioning"))
+gameplay() enter("A")
+assert(not S.enabled(w,"only") and S.enabled(w,"sites") and S.enabled(w,"questions"))
+enter("B") enter("F3")
+advance(30)
+assert(findMarker(site.label),"site markers did not return")
+print("PASS Contracts only leaves operations alone and restores the original campaign")

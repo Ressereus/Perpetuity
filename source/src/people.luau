@@ -881,6 +881,7 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
         end
     end
     local function check(h,held)
+        if w.features and not S.enabled(w,"ambient") then return end
         if not h or h==rt.me or managed(h) or not exists(h) then return end
         if not call("ENTITY::IS_ENTITY_A_PED","h->b",h) or call("PED::IS_PED_A_PLAYER","h->b",h) then return end
         local human=call("PED::IS_PED_HUMAN","h->b",h)
@@ -1425,6 +1426,7 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
             for _,p in ipairs(rt.actors) do if p.h==h then a=p break end end
         end
         if not a then
+            if w.features and not S.enabled(w,"ambient") then return end
             a=transient[h]
             if not a or a.model~=model then
                 local spec=affiliation(h,model)
@@ -1478,7 +1480,7 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
     function P.contact()
         local h=locked
         if not h or h==rt.me then return end
-        local a=transient[h]
+        local a=if not w.features or S.enabled(w,"ambient") then transient[h] else nil
         if rt.guard and rt.guard.h==h then a=rt.guard end
         for _,p in ipairs(rt.actors) do if p.h==h then a=p break end end
         if rt.visit then for _,p in ipairs(rt.visit.actors) do if p.h==h then a=p break end end end
@@ -1568,7 +1570,9 @@ local function people(C,S,w,journal,rt,call,exists,dead,pos,hit,closest,modelRol
             add(rt.enc.h,rt.enc)
             if rt.enc.contact then add(rt.enc.peer,rt.enc.contact) end
         end
-        for h,a in pairs(transient) do if not managed(h) then add(h,a) end end
+        if not w.features or S.enabled(w,"ambient") then
+            for h,a in pairs(transient) do if not managed(h) then add(h,a) end end
+        end
         table.sort(tags,function(a,b)
             if a==leader or b==leader then return a==leader and b~=leader end
             return a.uid<b.uid

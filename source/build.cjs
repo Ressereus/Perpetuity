@@ -1,5 +1,6 @@
 // Edit correspondence directly in src/dispatches.luau.
 const fs=require("node:fs"),path=require("node:path");
+const buildVersion="0.5.16";
 const base=path.resolve(__dirname,'release/Perpetuity');
 const read=file=>fs.readFileSync(path.join(__dirname,'src',file+'.luau'),'utf8').replace(/^\uFEFF/,'').trim();
 const portrait=fs.readFileSync(path.join(__dirname,'art','JohnDog.spans'),'ascii');
@@ -29,14 +30,15 @@ end
 }
 const source=file=>file==='residents'?residentSource():file==='species'?read(file).replace(/, +-- [^\n]+-- vise-validate: model-hash\r?\n *(?=\[")/g,','):read(file);
 const section=(name,file)=>'\nlocal '+name+' = (function()\n'+source(file).replace('"__CONTACT_SPANS__"',()=>portrait)
+  .replace('__PERPETUITY_VERSION__',buildVersion)
   // The VISE menu's first 50 entries are firearms, ending with the two MGs.
   .replace('-- PERPETUITY_FIREARMS',()=>captions.slice(0,50).map(row=>row.split('=')[0]+'=true').join(','))
   .replace('-- VISE_ITEM_CAPTIONS',()=>captions.join(',')+'\n')+'\nend)()\n';
-let s='-- Perpetuity 0.5.15 | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
+let s='-- Perpetuity '+buildVersion+' | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
 section('Settings','config')+'\nlocal cliModule=require\nlocal personnel=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./lib/inperpetuity_crew")\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./lib/inperpetuity_people")\nlocal content=if type(vise)=="table" then require("inperpetuity_content") else cliModule("./lib/inperpetuity_content")\nlocal World,Notices=personnel.world,personnel.notices\nlocal Controller,Mail,ControlPass=content.controller,content.mail,content.control\n'+'local Neighborhoods=components.neighborhoods\n'+section('Systems','sim')+'\nlocal MapMarkers=content.mapMarkers\nlocal Figure,People=components.figure,components.people\n'+'\nlocal Team=content.team\n'+section('Interface','display')+'\nlocal Journal,Ambient=personnel.journal,components.ambient\n' +section('Start','runtime')+
 '\nif type(vise)~="table" then return {Systems,World,Settings,Start,Interface,Mail} end -- Luau CLI tests\nStart(vise, World, Settings, Systems(World, Settings), Interface, require("world_nav"), require("npc_director"), require("ui_kit_input"), require("ui_kit_game"))\n';
 fs.mkdirSync(path.join(base,'scripts/lib'),{recursive:true});
-const librarySource='local cliModule=require\nlocal Figure=(if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")).figure\n'+section("SiteView","siteview")+section("Funds","funds")+section("Orders","orders")+section("Species","species")+section("Reports","reports")+section("Anatomy","anatomy")+section("Injuries","injuries")+section("Connections","connections")+section("Replies","replies")+section("Voices","voices")+section("Reactions","reactions")+section("validLabel","labeltext")+section("Names","names")+section("Rivals","rivals")+section("Ambient","ambient")+section("People","people")+section('Anchors','anchors')+section('Residents','residents')+section('Workers','workers')+section('Kennels','kennels')+section('LocalSpawns','localspawns')+section('Neighborhoods','neighborhoods')+'\nreturn {neighborhoods=Neighborhoods,siteView=SiteView,funds=Funds,orders=Orders,injuries=Injuries,figure=Figure,people=People,ambient=Ambient,localSpawns=LocalSpawns}\n';
+const librarySource='local cliModule=require\nlocal Figure=(if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")).figure\n'+section('Features','features')+section('Options','options')+section("SiteView","siteview")+section("Funds","funds")+section("Orders","orders")+section("Species","species")+section("Reports","reports")+section("Anatomy","anatomy")+section("Injuries","injuries")+section("Connections","connections")+section("Replies","replies")+section("Voices","voices")+section("Reactions","reactions")+section("validLabel","labeltext")+section("Names","names")+section("Rivals","rivals")+section("Ambient","ambient")+section("People","people")+section('Anchors','anchors')+section('Residents','residents')+section('Workers','workers')+section('Kennels','kennels')+section('LocalSpawns','localspawns')+section('Neighborhoods','neighborhoods')+'\nreturn {features=Features,options=Options,neighborhoods=Neighborhoods,siteView=SiteView,funds=Funds,orders=Orders,injuries=Injuries,figure=Figure,people=People,ambient=Ambient,localSpawns=LocalSpawns}\n';
 // Keep descriptive model and site notes in work/src. Retain the VISE
 // validation annotations and only strip known catalog comment forms.
 // VISE limits each source file to 256 KiB. Keep the source, literals, validation comments and line

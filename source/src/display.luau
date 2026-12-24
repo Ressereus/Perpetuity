@@ -978,53 +978,81 @@ function Display.draw(ui,v,angle)
 
     if v.settings then
         local s,k=v.settings,v.selected
-        local groups={[1]="Map and names",[8]="Alerts and contracts",[12]="System"}
+        local groups=v.featureGroups or {[1]="Gameplay and display",[9]="Alerts and contracts",[13]="System"}
         local switches=Display.switches or {}
         Display.switches=switches
-        local y=114
+        local y=if v.featureGroups then 119 else 106
+        local group,selectedGroup
         for i,opt in ipairs(s) do
             if groups[i] then
+                group=groups[i]
                 label(groups[i],57,y+7,370,muted,face(20,true))
-                if i==12 then
-                    label("Updates via Install Perpetuity.exe",151,y+8,306,muted,face(17))
+                if not v.featureGroups and i==13 then
                     label(v.slot,461,y+8,194,muted,face(19),1)
-                    label("v0.5.15",662,y+8,98,muted,face(19),1)
+                    label("v"..v.installed,662,y+8,98,muted,face(19),1)
                 end
-                y+=30
+                y+=if v.featureGroups then 30 else 27
             end
-            if i==k then listRow(i,k,y,738,35)
+            local danger=not v.featureGroups and i==#s
+            if i==k then selectedGroup=group listRow(i,k,y,738,if v.featureGroups then 34 else 33)
             elseif not groups[i] and i~=k+1 then line(58,y-2,760,y-2,rule) end
-            label(opt[1],58,y+5,363,if i==#s then red else white,face(24,i==k))
+            label(opt[1],58,y+5,363,if danger then red elseif v.featureGroups and opt[4] then muted else white,face(24,i==k))
             local value=opt[2]
-            if i>=8 and (value=="On" or value=="Off") then
+            if (v.featureGroups or i>=9) and (value=="On" or value=="Off") then
                 local target=if value=="On" then 1 else 0
-                local p=if onBlue then target+((switches[i] or target)-target)*.68 else target
-                switches[i]=p
+                local channel=if v.featureGroups then -i else i
+                local p=if onBlue then target+((switches[channel] or target)-target)*.68 else target
+                switches[channel]=p
                 rect(702,y+3,58,31,{.29-.1*p,.3+.49*p,.33+.05*p},16)
                 dot(718+26*p,y+18.5,12.5,white)
-            elseif i==14 then
+            elseif i==1 or i==15 then
                 local ink=if i==k then white else muted
                 line(748,y+12,754,y+18,ink,2)
                 line(754,y+18,748,y+24,ink,2)
             else
                 local editing=i==k and v.editing
-                label(if editing then "<   "..value.."   >" else value,420,y+6,340,if i==#s then red else body,small,1)
+                label(if editing then "<   "..value.."   >" else value,420,y+6,340,if danger then red else body,small,1)
             end
             onBlue=false
-            y+=36
+            y+=if v.featureGroups then 36 else 33
         end
         local opt=s[k]
-        label(groups[if k>=12 then 12 elseif k>=8 then 8 else 1],853,140,530,pink,face(20,true))
+        label(selectedGroup,853,140,530,pink,face(20,true))
         label(opt[1],852,175,536,white,if width(opt[1],big)>536 then strong else big)
-        local nextY=paragraph(opt[3],853,231,534,body,small,29,7)
+        local nextY=paragraph(opt[3],853,231,534,if v.update and v.update.state=="Update available" then gold else body,small,29,7)
+        if v.update then
+            local u=v.update
+            line(853,nextY+16,1387,nextY+16,rule)
+            label("Installed",853,nextY+36,196,muted,small)
+            label(v.installed.." Alpha",1050,nextY+36,337,white,small,1)
+            label("Latest release",853,nextY+75,196,muted,small)
+            label(u.latest or "Unknown",1050,nextY+75,337,if u.latest then mint else muted,small,1)
+            if u.notes then
+                label("Release notes",853,nextY+141,534,pink,face(24,true))
+                paragraph(u.notes,853,nextY+185,534,body,small,29,8)
+            end
+            return
+        end
+        if v.featureGroups then
+            line(853,nextY+16,1387,nextY+16,rule)
+            label(opt[2],853,nextY+38,530,if opt[2]=="On" then mint else muted,face(28,true))
+            paragraph(v.featureNote or "Saved separately for each Story Mode slot.",853,nextY+92,531,if v.featureNote then gold else muted,small,29,4)
+            return
+        end
+        if k==1 then
+            line(853,nextY+16,1387,nextY+16,rule)
+            label("Contracts only",853,nextY+41,530,mint,face(25,true))
+            paragraph("Play John Dog's jobs without running territory, gang wars or street encounters. Switch back to restore your choices.",853,nextY+86,531,body,small,29,5)
+            return
+        end
         if k==#s then
             line(853,nextY+16,1387,nextY+16,rule)
             label("Campaign",853,nextY+33,230,muted,small)
             label(v.slot,1089,nextY+33,297,white,small,1)
             return
         end
-        if k==14 then return end
-        if k==15 then
+        if k==15 then return end
+        if k==16 then
             local x=853
             for _,key in ipairs(v.hotkeys) do
                 local span=if #key<3 then 72 else 140
@@ -1044,15 +1072,15 @@ function Display.draw(ui,v,angle)
         label(opt[2],1077,458,310,valueColor,face(24,true),1)
         line(853,498,1387,498,rule)
         local x=1120
-        if k>=2 and k<=7 then
+        if k>=3 and k<=8 then
             rect(853,520,534,165,panel,17)
-            if s[2][2]=="Off" and k<=5 then
+            if s[3][2]=="Off" and k<=6 then
                 label("Floating names are off",854,603,532,muted,small,.5)
             else
-                local who=s[3][2]
+                local who=s[4][2]
                 local all=who=="Everyone nearby"
                 local target=who=="Contract targets"
-                if k==7 then
+                if k==8 then
                     for _,d in ipairs({-1,1}) do line(x+188*d,650,x+235*d,650,muted,2) end
                 end
                 alpha=v.opacity
@@ -1062,23 +1090,23 @@ function Display.draw(ui,v,angle)
                     x=(left+x*scale)/sw,y=(top+650*scale)/sh}})
                 alpha=1
             end
-            if k>=4 then
-                local n=if k==4 then (v.opacity-.2)/.8 elseif k==5 then (tonumber(opt[2]:match("%d+"))-15)/45
-                    elseif k==6 then (v.nameSize-70)/60 else (v.nameHeight+20)/80
+            if k>=5 then
+                local n=if k==5 then (v.opacity-.2)/.8 elseif k==6 then (tonumber(opt[2]:match("%d+"))-15)/45
+                    elseif k==7 then (v.nameSize-70)/60 else (v.nameHeight+20)/80
                 rect(874,707,492,7,rule,4)
                 rect(874,707,492*n,7,pink,4)
                 dot(874+492*n,711,12,white)
-                label(({"20%","15 m","70%","-20"})[k-3],865,734,115,muted,face(18))
-                label(({"100%","60 m","130%","+60"})[k-3],1262,734,115,muted,face(18),1)
+                label(({"20%","15 m","70%","-20"})[k-4],865,734,115,muted,face(18))
+                label(({"100%","60 m","130%","+60"})[k-4],1262,734,115,muted,face(18),1)
             end
-        elseif k==1 or k==11 or opt[1]=="Contract sites" then
+        elseif k==2 or k==12 or opt[1]=="Contract sites" then
             rect(853,522,534,211,panel,17)
             for _,d in ipairs({-174,-75,35,151}) do line(x+d,526,x+d+44,729,rule,8) end
             line(857,652,1383,573,rule,11)
             line(857,725,1383,646,rule,7)
-            if k~=11 then
+            if k~=12 then
                 content.emblems.mask(955,660,19,{.32,.87,1},night,rect,dot,line)
-                if k==1 then badge("Planned",x,610,20) end
+                if k==2 then badge("Planned",x,610,20) end
                 if opt[2]:find("^All") then
                     content.emblems.draw("M7",1034,569,19,colors.M7,rect,dot,line)
                     content.emblems.draw("Crew",1280,650,19,mint,rect,dot,line)
@@ -1092,11 +1120,11 @@ function Display.draw(ui,v,angle)
             end
         else
             local sample=({
-                [9]={"BuckMe","Last credit   +$120"},[10]={"Search area","Look for the person in the letter."},
-                [13]={"Menu open","New message from John Dog","Promotion, loss or revenge"},
-                [12]={"Nova Auto Junkyard","GTA tasks 3   /   Regroup no","Defenders 8   /   Reassigned 0   /   Raiders 0"}})[k]
+                [10]={"BuckMe","Last credit   +$120"},[11]={"Search area","Look for the person in the letter."},
+                [14]={"Menu open","New message from John Dog","Promotion, loss or revenge"},
+                [13]={"Nova Auto Junkyard","GTA tasks 3   /   Regroup no","Defenders 8   /   Reassigned 0   /   Raiders 0"}})[k]
             if opt[2]=="Off" then label("Hidden during play",854,556,532,muted,small,.5)
-            elseif k==8 then
+            elseif k==9 then
                 left+=925*scale top+=522*scale
                 sites.draw({id="M7",owner="M7",title="Nova Auto Junkyard",action="Alerted",status="Leader active",remaining=8},
                     face,width,rect,dot,line,label,content.emblems,colors,night,white,body,mint,red,gold)

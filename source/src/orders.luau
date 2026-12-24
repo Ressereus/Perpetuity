@@ -18,6 +18,7 @@ local function blocked(q,w,S,C,rt)
     if not site or site.retired or not b or b.owner~=q.owner or b.head.uid~=q.uid or b.owner=="Vacant" or b.owner==C.player then
         return "The site changed hands or leadership. Select a site again."
     end
+    if not S.enabled(w,"wars") then return "Enable Gang wars in Options > Gameplay to order a raid." end
     if rt.noSave or rt.blocked then return "Crew funds are locked until your campaign can save." end
     if w.war or w.plan then return "A turf war is underway or planned. Wait for it to end." end
     if w.claim then return "Finish your current takeover first." end

@@ -3269,13 +3269,13 @@ if not lethal then
     local journal=w.sightings
     enter("F3") enter("Q")
     if view.tabs then enter("DOWN") end
-    for _=1,10 do enter("DOWN") end
-    assert(view.selected==11 and #view.settings==16 and view.settings[11][1]=="Easy contract mode")
-    assert(view.settings[11][2]=="Off" and not w.options.easy and view.settings[14][1]=="Map Key")
-    assert(view.settings[15][1]=="Menu hotkey" and view.settings[16][1]=="Restart mod")
+    for _=1,11 do enter("DOWN") end
+    assert(view.selected==12 and #view.settings==18 and view.settings[12][1]=="Easy contract mode")
+    assert(view.settings[12][2]=="Off" and not w.options.easy and view.settings[15][1]=="Map Key")
+    assert(view.settings[16][1]=="Menu hotkey" and view.settings[17][1]=="Check for updates" and view.settings[18][1]=="Restart mod")
     enter("ENTER")
     local pin=assert(findMarker("Target - "..j.name))
-    assert(w.options.easy and store.options.easy and view.settings[11][2]=="On")
+    assert(w.options.easy and store.options.easy and view.settings[12][2]=="On")
     assert(pin.x==row.x and pin.y==row.y and not findMarker("Search area - "))
     assert(not h.found and not h.lastX and w.sightings==journal and not w.options.diagnostics)
     enter("A")

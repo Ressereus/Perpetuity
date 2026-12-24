@@ -1,4 +1,4 @@
-PERPETUITY   /   0.5.15 ALPHA
+PERPETUITY   /   0.5.16 ALPHA
 GTA VI Story Mode   /   Windows x64   /   Game build 1.0.2.1
 
 This alpha is for playtesting. Expect bugs. Back up your saves and any
@@ -29,7 +29,15 @@ QUICK INSTALL AND UPDATES
    If you changed the hotkey, use your chosen key. Check Options for the
    installed version.
 
-For future updates, reopen the same EXE and click Check for updates.
+   In Options > Gameplay, choose Contracts only or turn individual
+   features on or off for this save slot.
+
+In the game, select Options > Check for updates to see the latest
+Windows release and a preview of its notes. Perpetuity contacts GitHub
+only when you select this option. You can keep playing offline.
+
+To update, close GTA and the runner. Reopen the same installer and
+click Check for updates.
 If prompted, Yes downloads the standalone EXE, checks the GitHub asset
 digest, tagged SHA-256 and assembly version, then restarts Setup. No keeps
 your current installer. A new package layout may require the new EXE.
@@ -58,6 +66,10 @@ Larp More Better
 AmericasLauncher with Vodka
   %LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release
   Choose vodka.exe. A custom sources directory or build may differ.
+
+Setup asks before installing to other recognized runners. You can
+continue after the warning. Setup identifies LARP More Better by its
+folder name, so a custom installation may also prompt you.
 
 Use the directory containing the executable that runs the game. Skip the
 launcher, game content, cache and build dependency folders. Detection checks

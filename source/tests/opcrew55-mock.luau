@@ -3023,13 +3023,14 @@ assert(view.siteAction==4 and not table.find(drawn,"Assign Crew"))
 sees("Order raid")
 tap("UP") assert(view.siteAction==3) sees("Territory history")
 tab(7) tap("DOWN")
-for _=1,13 do tap("DOWN") end
-assert(view.selected==14 and view.settings[view.selected][1]=="Map Key" and view.primary=="Open")
+for _=1,14 do tap("DOWN") end
+assert(view.selected==15 and view.settings[view.selected][1]=="Map Key" and view.primary=="Open")
 tap("A") assert(view.legend and not view.tabs and view.back=="Options" and view.primary=="Done")
 sees("Map Key") sees("Turf war") sees("Takeover") sees("Contract area")
-tap("B") assert(view.settings and view.selected==14)
-tap("ENTER") tap("ENTER") assert(view.settings and view.selected==14)
+tap("B") assert(view.settings and view.selected==15)
+tap("ENTER") tap("ENTER") assert(view.settings and view.selected==15)
 tap("DOWN") assert(view.settings[view.selected][1]=="Menu hotkey" and view.primary=="Choose")
+tap("DOWN") assert(view.primary=="Check" and view.update.state=="Not checked")
 tap("DOWN") assert(view.primary=="Restart" and gpsCalls==0)
 print("PASS operation assignment, confirmation, transfer, recall, rival-site actions and Options Map Key")
 

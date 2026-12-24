@@ -14,8 +14,8 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Perpetuity Setup")]
 [assembly: AssemblyProduct("Perpetuity")]
-[assembly: AssemblyVersion("0.5.15.0")]
-[assembly: AssemblyFileVersion("0.5.15.0")]
+[assembly: AssemblyVersion("0.5.16.0")]
+[assembly: AssemblyFileVersion("0.5.16.0")]
 namespace Perpetuity {
 internal static class Runners {
     internal static readonly StringComparer IC = StringComparer.OrdinalIgnoreCase;
@@ -26,6 +26,13 @@ internal static class Runners {
     internal static bool IsRunner(string name) {
         return !Match(name,@"launcher|setup|installer|updater|helper|crash|unins|fixer|server")
           && Match(name,@"^((cnf-)?larp|vodka|victory|revictory|nvictory|vesper|jaxe|minixs|minivi|aura|scarlett|thanos|kittygasm|dilih|sousa|gimzzy|gimmzy|darner|oceandrive|pengvin|flint-vi|bandaid|clancy|ctavi|darlinglucia|fatality|justcity|kestrel-next|kovak|leila|leonida|palmline|port|ravana|revive-runtime|sixmoon|vivid|xcl|whiskey|vice-tay|foxhound|ditto|xmem|vice)([-_. ][a-z0-9_. +()-]+)?\.exe$");
+    }
+    // Setup installs into a directory shared by every runner in it. A plain
+    // larp.exe can be any fork. Only identify LMB by its own folder name.
+    internal static bool NeedsRunnerWarning(string folder,IEnumerable<string> names) {
+        bool lmb=Match(folder,@"(^|[\\/])larp-more-better([\\/]|$)");
+        return names.Any(name=>!IC.Equals(name,"vodka.exe") &&
+            !(lmb && (IC.Equals(name,"larp.exe") || IC.Equals(name,"larp-znver5.exe"))));
     }
     internal static string[] Names(string path) {
         try { return Directory.GetFiles(path,"*.exe").Select(Path.GetFileName).Where(IsRunner).OrderBy(a=>a.Length).ToArray(); }
@@ -241,7 +248,7 @@ internal sealed class Setup {
         if(Hash(before)==Hash(after))return;
         Changes.Add(new Item{Rel=rel,Before=before,After=after});
     }
-    internal static readonly Version Bundled=new Version("0.5.15");
+    internal static readonly Version Bundled=new Version("0.5.16");
     // Presence is sufficient only for leaving the entire shared runtime alone.
     // Never treat this as permission to upgrade or replace a loader.
     internal static string MissingVise(string root){
@@ -664,6 +671,10 @@ internal sealed class Window : Form {
         Busy(true);
         try{
             Runners.Closed(folder);
+            if(Runners.NeedsRunnerWarning(folder,Runners.Names(folder)) &&
+                MessageBox.Show(this,
+                    "Perpetuity has been tested primarily with Vodka and LARP More Better. Other runners may work, but compatibility is unverified. You may experience issues with menus, controls or other features.\r\n\r\nContinue with installation?",
+                    "Runner compatibility",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             Dictionary<string,byte[]> files=null;
             if(release!=null){
                 summary.Text="Downloading and verifying "+release.Tag+" from GitHub\u2026";

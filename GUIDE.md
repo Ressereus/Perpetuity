@@ -1,4 +1,4 @@
-# Perpetuity 0.5.15 Alpha
+# Perpetuity 0.5.16 Alpha
 
 GTA VI Story Mode · Windows x64 · VISE 0.9.7
 
@@ -14,6 +14,33 @@ See INSTALL.txt for setup. The game keeps running with the menu open.
 | Question a downed person | U | L2 or LT + D-pad Right |
 
 In **Options → Menu hotkey**, press Enter, choose F3, F1, F2, Page Up or Page Down with Left and Right, then press Enter to apply. Backspace cancels the change. Each campaign slot remembers its own key. The controller shortcut always works.
+
+In **Options → Check for updates**, press Enter or the controller confirm button to compare your version with the latest public Windows release and preview its notes. You can keep playing while it checks GitHub. If an update is available, close GTA and your runner, then run the Perpetuity installer again.
+
+## Choose what runs
+
+Open **Options → Gameplay**. Use Up and Down to highlight a feature and Enter or the controller confirm button to switch it on or off. Each Story Mode slot keeps its own choices. Existing campaigns start with every feature enabled.
+
+**Contracts only** keeps John Dog’s letters, searches, targets, guards, bonuses and BuckMe payments. Other automatic activity pauses and only targets get name labels. Turn the preset off to restore your previous choices. Your crew, site ownership and history stay saved.
+
+For a custom setup, leave Contracts only off and choose individual features.
+
+| Setting | What changes when you switch it off |
+|---|---|
+| Hitman contracts | John Dog holds an unanswered offer. You can finish an accepted job. New letters wait until you switch it back on. |
+| Operations | GTA handles the sites. Perpetuity pauses operation spawns, site income, leadership changes, handoffs, takeovers and wars. |
+| Site takeovers | Killing a leader leaves the family in control. Existing claims and handoffs can finish. Turf wars can still change ownership. |
+| Gang wars | No new automatic wars, raid tips or crew raid orders. An active battle plays out. |
+| Raids on your crew | Rivals can still attack one another. Your crew gets no new attacks. |
+| Operation income | Your sites pause pay and Trust cycles. Pending payments still arrive. Missed cycles earn no back pay. |
+| Leadership challenges | Veterans stop ousting living leaders. Vacancies can still be filled. |
+| Street encounters | Random street scenes end. Contract parties stay in place. |
+| Reprisals, Drive-bys, Funerals | Turn off each type of future encounter separately. Funerals also controls tips and markers for gatherings. |
+| Questioning | The prompt and both input shortcuts turn off. |
+| Bystander records | People stops recording new bystanders and wildlife. Characters involved in jobs, crew and encounters still keep their records. |
+| News feed | New stories stop. Earlier reports stay in the archive. |
+
+Turning off a parent setting keeps the choices beneath it. Switching off wars, disabling operations or enabling Contracts only cancels scheduled attacks. Switching off raids on your crew cancels only scheduled attacks against you. Finish an active battle or resolve a takeover claim before pausing operations or enabling Contracts only.
 
 ## Read the map
 

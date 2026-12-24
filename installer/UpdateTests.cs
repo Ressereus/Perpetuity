@@ -43,6 +43,13 @@ internal static class UpdateTests {
     static void ModOnlyTests(){
         string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"Perpetuity-"+Guid.NewGuid().ToString("N"))).FullName;
         try{
+            string lmb=Path.Combine(root,"LARP-More-Better","bin");
+            Assert(!Runners.NeedsRunnerWarning(lmb,new[]{"larp.exe","larp-znver5.exe"}),"standard LMB");
+            Assert(!Runners.NeedsRunnerWarning(root,new[]{"VODKA.EXE"}),"Vodka in a custom directory");
+            Assert(Runners.NeedsRunnerWarning(root,new[]{"cnf-larp.exe"}),"other LARP builds");
+            Assert(Runners.NeedsRunnerWarning(root+"-larp-more-better",new[]{"larp.exe"}),"ambiguous LARP build");
+            Assert(Runners.NeedsRunnerWarning(lmb,new[]{"larp.exe","victory.exe"}),"shared runner folder");
+            Assert(Runners.NeedsRunnerWarning(root,new[]{"vodka.exe","vesper.exe"}),"mixed runner installs");
             File.WriteAllText(Path.Combine(root,"vodka.exe"),"mock");
             File.WriteAllText(Path.Combine(root,"vise.ini"),"custom");
             string loader=Path.Combine(root,"xinput1_4.dll");

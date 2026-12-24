@@ -2,8 +2,14 @@
 local function campaign(C, cfg)
     local S = {}
     local E=if personnel then personnel.encounters else require("./encounters")
-    S.loss=E.loss
-    S.memorial=E.memorial
+    local enabled=(if components then components.features else require("./features")).on
+    S.enabled=enabled
+    function S.loss(w,...)
+        if enabled(w,"funerals") then return E.loss(w,...) end
+    end
+    function S.memorial(w,...)
+        if enabled(w,"funerals") then return E.memorial(w,...) end
+    end
     local bank=(if personnel then personnel.economy else require("./economy"))(C,cfg)
     S.bank=bank
     local city=(if content then content.chronicle else require("./chronicle"))(C,S)
@@ -86,11 +92,12 @@ local function campaign(C, cfg)
         return list
     end
     function S.fileReport(w,e)
+        if not enabled(w,"news") then return end
         table.insert(w.news,1,e)
         if #w.news>100 then table.remove(w.news) end
     end
     function S.news(w,from,body,site,context,facts)
-        if not w.news then return end
+        if not w.news or not enabled(w,"news") then return end
         local e={who=from,text=body,time=math.floor(w.t)}
         if site and S.public(e) then
             local b=w.bases[site]
@@ -560,7 +567,7 @@ local function campaign(C, cfg)
     end
 
     function S.pass(w)
-        if not w.job then return end
+        if not w.job or (not w.job.active and not enabled(w,"contracts")) then return end
         local j=w.job
         if not j.hunt and not j.active and S.contractChoice and S.live(w,j) then S.contractChoice(w.bases[j.site].head,j.site,"pass") end
         retire(w, if j.active then "Contract closed." else "I'll check back in two hours.",if j.active then "Abandoned" else "Passed")
@@ -629,7 +636,7 @@ local function campaign(C, cfg)
         if cfg.autoAccept then S.accept(w) end
     end
     function S.offer(w, _x, _y,prior)
-        if w.job or (w.offerWorld and w.world<w.offerWorld) then return end
+        if not enabled(w,"contracts") or w.job or (w.offerWorld and w.world<w.offerWorld) then return end
         w.offerWorld=nil w.offerInterval=nil
         if cfg.hunts then
             local j=w.retired
@@ -713,7 +720,7 @@ local function campaign(C, cfg)
 
     function S.accept(w)
         local j=w.job
-        if not S.live(w,j) or j.active then return false end
+        if not enabled(w,"contracts") or not S.live(w,j) or j.active then return false end
         if (w.claim and w.claim.site==j.site) or (w.war and w.war.site==j.site) then return false end
         if j.hunt then
             j.active=true
@@ -1053,6 +1060,7 @@ local function campaign(C, cfg)
         return "Takeover "..odds..(if odds==100 then "% guaranteed" else "% likely").."   /   "..n.." of "..total.." cleared"
     end
     function S.takedown(w,i,uid,guards,tasks)
+        if not enabled(w,"claims") then return false end
         local b=w.bases[i]
         if b.vacantUntil or b.head.due or b.owner==CREW or b.head.uid~=uid or w.claim then return false end
         if w.war and w.war.site==i then w.war=nil w.warAt=w.t+cfg.warGap end
@@ -1209,7 +1217,7 @@ local function campaign(C, cfg)
     end
     local function raidTarget(w,id,source,k,b)
         if b.vacantUntil or b.head.due or b.owner==id then return false end
-        if b.owner==CREW and (not cfg.allowRaids or crew.protected(w,k) or w.t-b.since<cfg.safeTime) then return false end
+        if b.owner==CREW and (not enabled(w,"raids") or not cfg.allowRaids or crew.protected(w,k) or w.t-b.since<cfg.safeTime) then return false end
         if w.job and w.job.site==k and (w.job.active or source) then return false end
         return not w.claim or w.claim.site~=k
     end
@@ -1222,6 +1230,7 @@ local function campaign(C, cfg)
         return math.round(cfg.warWindow*(300+math.min(120,d*.015))/180)
     end
     function S.contest(w,source,x,y)
+        if not enabled(w,"wars") then return end
         if w.war or w.plan then clearHomeRaid(w) return end
         if not source then w.warAt=w.t+cfg.warGap end
         local options={}
@@ -1312,13 +1321,13 @@ local function campaign(C, cfg)
     end
     local function knowsPlan(w,id)
         local event=w.war or w.plan
-        if cfg.wars and event and not homeRaid(w,event) and (event.attacker==id or w.bases[event.site].owner==id) then return true end
+        if cfg.wars and enabled(w,"wars") and event and not homeRaid(w,event) and (event.attacker==id or w.bases[event.site].owner==id) then return true end
         -- A real gathering takes precedence over rolling a new raid.
         if S.memorial then
             local loss,spot=S.memorial(w,id)
             if loss and spot and not loss.revealed then return true,loss,spot end
         end
-        if not cfg.wars or event or not activeSite(w,id) then return false end
+        if not cfg.wars or not enabled(w,"wars") or event or not activeSite(w,id) then return false end
         for k,b in ipairs(w.bases) do
             if raidTarget(w,id,true,k,b) then return true end
         end
@@ -1327,7 +1336,7 @@ local function campaign(C, cfg)
     -- The HUD and the actual roll share this read-only check. Never roll a
     -- plan, consume random numbers or register a refusal while browsing.
     function S.questionChance(w,person,id,role,topic,score,r)
-        if not person or not w.families[id] or id==CREW then return 0,"unknown" end
+        if not enabled(w,"questions") or not person or not w.families[id] or id==CREW then return 0,"unknown" end
         local q=subject[topic] or 1
         local answers,due=S.answers(r)
         if answers[q]==-1 then return 0,"told" end
@@ -1672,7 +1681,7 @@ local function campaign(C, cfg)
         end
     end
     function S.event(w,x,y,z,owner,model,meeting,visiting,quietOnly,defer,mystery,service)
-        if w.event or w.claim or S.nearWar(w,x,y) then return end
+        if not enabled(w,"street") or w.event or w.claim or S.nearWar(w,x,y) then return end
         local job=w.job and not w.job.hunt and w.job.active and w.job
         if job then
             local home=C.sites[job.site]
@@ -1714,7 +1723,7 @@ local function campaign(C, cfg)
         if service then
             if not mystery or not visiting or job or quietOnly or meeting then return end
             local place
-            loss,place,funeral=E.memorial(w,service.owner,x,y)
+            loss,place,funeral=S.memorial(w,service.owner,x,y)
             if not loss or loss~=service or not available(funeral,w.bases[funeral])
                 or (x-place.x)^2+(y-place.y)^2>20^2 then return end
             remembered=nil
@@ -1798,6 +1807,13 @@ local function campaign(C, cfg)
         if quiet then w.event.quiet=true w.event.friend=friend end
         w.event.visiting=visiting or nil
         if mystery and visiting and not reprisal and not quiet and not job then E.choose(w,w.event,person,remembered,pick,S,loss) end
+        -- Pick a quiet alternative before charging the family or creating actors.
+        local kind=w.event.kind
+        if (kind=="DriveBy" and not enabled(w,"drive")) or
+            ((kind=="Ambush" or kind=="Reprisal" or (kind=="DriveBy" and w.event.personal)) and not enabled(w,"revenge")) then
+            w.event.kind=if w.event.rival then "Skirmish" else "Patrol"
+            w.event.personal=nil
+        end
         bank.plan(w,w.event)
         -- The visitor director reserves the slot while its cast streams.
         -- Native encounters already have a living lead and commit now.
@@ -1893,16 +1909,19 @@ local function campaign(C, cfg)
             w.raidClock=1
             if not w.war then w.warAt=w.t+cfg.warGap end
         end
+        if not enabled(w,"wars") and not w.war then w.warAt+=dt end
         if w.plan and not w.plan.at then
             w.plan.starts=nil
             w.plan.at=raidDate(w)
         end
-        if cfg.hunts and cfg.encounters and not fighting then S.intrigue(w,x,y) end
-        if not fighting and not w.event then
+        if cfg.hunts and cfg.encounters and enabled(w,"intrigue") and not fighting then S.intrigue(w,x,y) end
+        if enabled(w,"street") and not fighting and not w.event then
             w.tension=math.min(100,w.tension+dt*(cfg.tensionRise+(if night then 2 else 0)+math.min(w.rep/5,3))/60)
         end
         local receipts
+        local sites,income=enabled(w,"sites"),enabled(w,"income")
         for i,b in ipairs(w.bases) do
+            if not sites then b.paidAt+=dt continue end
             if C.sites[i].retired or b.tasks then continue end
             if b.vacantUntil then
                 if w.world>=b.vacantUntil then
@@ -1917,6 +1936,7 @@ local function campaign(C, cfg)
                 continue
             end
             if b.head.due or b.head.rankAt then staff(w,i,b) end
+            if b.owner==CREW and not income then b.paidAt+=dt continue end
             local elapsed=math.floor((w.t-b.paidAt)/cfg.payEvery)
             if elapsed>=1 then
                 local amount=C.sites[i].rate*elapsed
@@ -1943,7 +1963,7 @@ local function campaign(C, cfg)
         if w.war and w.t>=w.war.ends and not liveRaid then S.resolve(w,nil) end
         if w.job and not S.live(w,w.job) then unavailable(w,w.job.site,w.job.uid) end
         if w.plan then updatePlan(w,x,y) end
-        if cfg.wars and not w.war and not w.plan and w.t>=w.warAt then S.contest(w,nil,x,y) end
+        if cfg.wars and enabled(w,"wars") and not w.war and not w.plan and w.t>=w.warAt then S.contest(w,nil,x,y) end
         if not w.job and w.t>=w.offerAt then S.offer(w,x,y) end
     end
 
