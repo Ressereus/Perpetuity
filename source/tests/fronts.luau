@@ -1742,7 +1742,8 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     assert(a.filterMode)
     F.view(v,ui,w,S2,C,rt,cfg)
     psText=render(v,ui)
-    assert(psText:find("Enter or Cross: apply and close",1,true) and psText:find("Backspace or Circle: cancel",1,true))
+    assert(psText:find("D-pad up/down: choose criterion",1,true) and psText:find("Cross: apply and close",1,true) and psText:find("Circle: cancel",1,true))
+    assert(not psText:find("Enter:",1,true) and not psText:find("Backspace:",1,true),"controller mode must not show keyboard keys")
     assert(F.back(ui)==true and not a.filterMode)
     ui.gamepad=false
     -- F enters filter mode on criterion 1 (Status).
@@ -1751,9 +1752,10 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.primary=="Done" and v.nav=="Filters" and v.back=="Cancel")
     local text=render(v,ui)
-    for _,needle in ipairs({"FILTER 1 / 5","Status:  < All >","FILTER HOMES","Up/Down or D-pad: choose criterion","Enter or A: apply and close","128 homes match"}) do
+    for _,needle in ipairs({"FILTER 1 / 5","Status:  < All >","FILTER HOMES","Up / Down: choose criterion","Left / Right: change value","Enter: apply and close","Backspace: cancel","128 homes match"}) do
         assert(text:find(needle,1,true),needle.." missing from filter mode")
     end
+    assert(not text:find("D-pad up/down",1,true) and not text:find("Cross:",1,true),"keyboard mode must not show controller keys")
     -- Criterion 2 Type: cycle to Mansion.
     input(0,1,false)
     assert(a.filterField==2)

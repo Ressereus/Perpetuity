@@ -94,7 +94,7 @@ The **Homes** page lists **128 residential properties** adapted from Vice Living
 
 ### Filtering the Homes list
 
-Press **F** on the Homes page to open the filters. With a controller, use the button shown in the filter bar: **X** on Xbox, **Square** on PlayStation, or **Y** on Nintendo and generic controllers. Prompts follow the detected pad: for example **A / B** become **Cross / Circle** on PlayStation. **Up / Down** or the **D-pad / left stick** chooses a criterion, **Left / Right** changes its value, **Enter / A** applies and closes the filter mode, and **Backspace / B** cancels without clearing what you selected. The five criteria combine (all active criteria must match):
+Press **F** on the Homes page to open the filters. With a controller, use the button shown in the filter bar: **X** on Xbox, **Square** on PlayStation, **Y** on Nintendo, or **X / Square** on an unidentified generic pad. Prompts follow the detected pad: **A / B** become **Cross / Circle** on PlayStation. Pads that Vodka's GameInput fallback reports as generic use PlayStation prompts by default, since a PS5 pad on that path reports Square in the X position. **Up / Down** or the **D-pad / left stick** chooses a criterion, **Left / Right** changes its value, **Enter / A** applies and closes the filter mode, and **Backspace / B** cancels without clearing what you selected. The five criteria combine (all active criteria must match):
 
 - **Status**: All, For sale, Owned vacant, Rented out;
 - **Type**: All, House, Mansion, Trailer, Houseboat;

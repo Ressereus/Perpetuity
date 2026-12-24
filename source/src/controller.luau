@@ -1,12 +1,13 @@
 -- GTA and VISE can report the same physical press on different ticks.
 return function(input,cfg,call,log,events)
     local c={key=cfg.key,keyName=cfg.key,hotkeys={cfg.key,"F1","F2","Page Up","Page Down"}}
+    local loggedPad=false
     local held,wait,neutral,first,age=nil,0,false,nil,0
     local directions={"DPAD_LEFT","DPAD_RIGHT","DPAD_UP","DPAD_DOWN"}
-    local xbox={accept="A",back="B",tabs="LB / RB",ask="X",stick="RS"}
-    local playstation={accept="Cross",back="Circle",tabs="L1 / R1",ask="Square",stick="R3"}
-    local nintendo={accept="B",back="A",tabs="L / R",ask="Y",stick="RS"}
-    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",ask="Y",stick="R3"}
+    local xbox={accept="A",back="B",tabs="LB / RB",ask="X",filter="X",stick="RS"}
+    local playstation={accept="Cross",back="Circle",tabs="L1 / R1",ask="Square",filter="X",stick="R3"}
+    local nintendo={accept="B",back="A",tabs="L / R",ask="Y",filter="Y",stick="RS"}
+    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",ask="X / Square",filter="X",stick="R3"}
     -- VISE ui_kit_game menu, script pad and frontend bindings, plus the
     -- script/menu right-stick click and dedicated left-stick controls.
     local aliases={
@@ -171,9 +172,26 @@ return function(input,cfg,call,log,events)
     function c.down(b) return down[b] or input.pad_is_down(b) end
     function c.labels()
         local kind=if input.pad_type then input.pad_type() else nil
-        if ttl>0 or kind=="dualsense" or kind=="dualshock" then return playstation end
-        if kind=="none" or kind=="unknown" or not kind then return generic end
-        return if kind=="nintendo" then nintendo else xbox
+        local name=if input.pad_name then input.pad_name() else nil
+        if not loggedPad then
+            loggedPad=true
+            if log then log("Pad identity / type="..tostring(kind).." / name="..tostring(name).." / backend="..tostring(input.pad_backend and input.pad_backend())) end
+        end
+        if type(name)=="string" then
+            local n=name:lower()
+            if n:find("dualsense",1,true) or n:find("dualshock",1,true) or n:find("playstation",1,true) or n:find("ps5",1,true) or n:find("ps4",1,true) or n:find("wireless controller",1,true) or n:find("sony",1,true) then return playstation end
+            if n:find("xbox",1,true) or n:find("xinput",1,true) then return xbox end
+            if n:find("nintendo",1,true) or n:find("switch",1,true) or n:find("joy-con",1,true) then return nintendo end
+        end
+        if kind=="dualsense" or kind=="dualshock" then return playstation end
+        if kind=="nintendo" then return nintendo end
+        if kind=="xbox" then return xbox end
+        -- Vodka's GameInput fallback reports a PS5 pad as a generic
+        -- "GameInput Controller". Its face buttons arrive in PlayStation
+        -- positions (Square is reported as X), so use PlayStation prompts.
+        if kind=="generic" and input.pad_backend and input.pad_backend()=="gameinput" then return playstation end
+        if ttl>0 then return playstation end
+        return generic
     end
     function c.opener()
         if not cfg.padOpen then return c.keyName end

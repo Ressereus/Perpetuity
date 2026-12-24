@@ -1759,7 +1759,8 @@ function F.view(v,ui,w,S,C,rt,cfg)
         homesOwned=homesOwned,homesRented=homesRented,homesRent=homesRent,
         ownedHomes=f.homes,rentedHomes=f.rented,
         filters=a.filters,filterMode=a.filterMode,filterField=a.filterField or 1,
-        filterKey=if ui.gamepad then (ui.padFilter or "Y") else "F",
+        filterKey=if ui.gamepad then (ui.padFilter or "X / Square") else "F",
+        padMode=ui.gamepad==true,
         padAccept=if ui.gamepad then (ui.padAccept or "A") else "A",
         padBack=if ui.gamepad then (ui.padBack or "B") else "B",
         selGarage=selGarage,selGarageOwned=selGarage~=nil and f.garages[selGarage]==true,
@@ -1828,7 +1829,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 label(d.label..":  < "..d.values[a.filters[d.key] or 1].." >",198,209,440,mint,face(20,true))
             else
                 label("Reset all filters",53,209,360,amber,bold)
-                label("Enter to clear",470,209,168,mint,sm,1)
+                label(if a.padMode then (a.padAccept or "A").." to clear" else "Enter to clear",470,209,168,mint,sm,1)
             end
         else
             local active=0
@@ -2057,11 +2058,20 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 rect(720,508,676,112,fill,18)
                 label("Current value",741,523,300,muted,sm)
                 label(d.values[a.filters[d.key] or 1],741,548,634,mint,face(32,true))
-                label("Up/Down or D-pad: choose criterion     Left/Right: change value",723,638,660,lilac,sm)
-                label("Enter or "..(a.padAccept or "A")..": apply and close     Backspace or "..(a.padBack or "B")..": cancel",723,664,660,lilac,sm)
+                if a.padMode then
+                    label("D-pad up/down: choose criterion     D-pad left/right: change value",723,638,660,lilac,sm)
+                    label((a.padAccept or "A")..": apply and close     "..(a.padBack or "B")..": cancel",723,664,660,lilac,sm)
+                else
+                    label("Up / Down: choose criterion     Left / Right: change value",723,638,660,lilac,sm)
+                    label("Enter: apply and close     Backspace: cancel",723,664,660,lilac,sm)
+                end
             else
                 label("Reset all filters",722,458,665,white,face(32,true))
-                paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)
+                if a.padMode then
+                    paragraph("Press "..(a.padAccept or "A").." to clear all five criteria and show all 128 homes again. "..(a.padBack or "B").." cancels.",724,520,660,lilac,base,30,4)
+                else
+                    paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)
+                end
             end
             label(#a.rows..(if #a.rows==1 then " home matches" else " homes match").." the current filters.",723,706,660,mint,bold)
             return
