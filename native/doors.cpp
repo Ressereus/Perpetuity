@@ -51,6 +51,10 @@ constexpr uint64_t kIsEntityAMissionEntity = 0xB24B442EEC7E6F09ull;  // handle -
 constexpr uint64_t kHasEntityBeenDamagedByEntity = 0xEEBC537984918413ull;  // handle, handle, bool, bool -> bool
 constexpr uint64_t kClearPedTasks = 0xE9500D321E10C3EDull;         // handle, bool, bool
 constexpr uint64_t kSetBlockingOfNonTemporaryEvents = 0x9268240B607556B2ull;  // handle, bool
+constexpr uint64_t kGetBlockingOfNonTemporaryEvents = 0x0FCD5772D974C514ull;  // handle -> bool
+constexpr uint64_t kGetPedGroupIndex = 0x4B18598A0E9D1ECCull;      // handle -> group handle
+constexpr uint64_t kIsPedGroupMember = 0xCB98EE6E644FE1C7ull;      // handle, group, bool -> bool
+constexpr uint64_t kIsPedInAnyVehicle = 0xE2DA35F466854298ull;     // handle, bool, bool, bool -> bool
 
 constexpr std::string_view kStateEvent = "inperpetuity.doors.state";
 
@@ -141,6 +145,10 @@ bool enumerate(uintptr_t base, std::vector<Door>& out) noexcept {
 }
 
 struct Service {
+    struct Calmed {
+        vise::NativeHandle ped{};
+        bool original = false;  // blocking state before Perpetuity changed it
+    };
     vise::Host host{};
     Keeper keeper{};
     Trespass trespass{};
@@ -150,7 +158,7 @@ struct Service {
     bool disabled = false;
     uint64_t lastClearLog = 0, lastWarn = 0;
     uint64_t calmNext = 0, lastCalmLog = 0;
-    std::vector<vise::NativeHandle> calmed;
+    std::vector<Calmed> calmed;
     int loggedOwned = -1;
     bool loggedExpired = false;
 };
@@ -286,6 +294,24 @@ bool damagedBy(const vise::NativeHandle& who, const vise::NativeHandle& by) noex
            call.return_bool();
 }
 
+bool inPlayerGroup(const vise::NativeHandle& p, const vise::NativeHandle& group) noexcept {
+    if (!group.valid()) return false;
+    vise::NativeCall call;
+    call.push_handle(p);
+    call.push_handle(group);
+    call.push_bool(true);
+    return service.host.invoke_native(kIsPedGroupMember, call) == VISE_OK && call.return_bool();
+}
+
+bool inAnyVehicle(const vise::NativeHandle& p) noexcept {
+    vise::NativeCall call;
+    call.push_handle(p);
+    call.push_bool(false);
+    call.push_bool(false);
+    call.push_bool(false);
+    return service.host.invoke_native(kIsPedInAnyVehicle, call) == VISE_OK && call.return_bool();
+}
+
 bool entityPosition(const vise::NativeHandle& h, Vec3& out) noexcept {
     vise::NativeCall call;
     call.push_handle(h);
@@ -362,22 +388,25 @@ void nearbyPeds(const vise::NativeHandle& self, const Vec3& me, float radius, si
 }
 
 void releaseCalmed() noexcept {
-    for (const auto& p : service.calmed) {
+    for (const auto& entry : service.calmed) {
+        const auto& p = entry.ped;
         if (!handleBool(kDoesEntityExist, p)) continue;
         vise::NativeCall call;
         call.push_handle(p);
-        call.push_bool(false);
+        call.push_bool(entry.original);
         service.host.invoke_native(kSetBlockingOfNonTemporaryEvents, call);
     }
     service.calmed.clear();
 }
 
-// Vice Living's calmGuards: private security and residents who go after the
-// player at an owned home are called off as long as the player did not start
-// it (no recent crime, no wanted level). Peds are only touched while actively
-// fighting the player, never mission entities or anyone already hurt by the
-// player. Blocking is undone when leaving, when a crime/wanted level starts, or
-// on shutdown.
+// Vice Living's calmGuards, extended one step earlier: private security and
+// residents on the lot of an owned home have their non-temporary events blocked
+// as soon as they are near the owner, so they no longer decide to expel or
+// report the owner in the first place. Anyone already fighting the player within
+// 60 m is also called off (tasks cleared). Never mission entities, party
+// members, other players, downed peds or anyone already hurt by the player.
+// Blocking is undone when leaving, when a crime/wanted level starts, or on
+// shutdown.
 void tickCalm(const vise::NativeHandle& ped, const Vec3& me, uint64_t now, int wanted) noexcept {
     if (now < service.calmNext) return;
     service.calmNext = now + 500;
@@ -388,10 +417,20 @@ void tickCalm(const vise::NativeHandle& ped, const Vec3& me, uint64_t now, int w
     }
     std::vector<vise::NativeHandle> peds;
     nearbyPeds(ped, me, 60.0f, 40, peds);
-    int added = 0;
+    vise::NativeCall groupCall;
+    groupCall.push_handle(ped);
+    vise::NativeHandle group{};
+    if (service.host.invoke_native(kGetPedGroupIndex, groupCall) == VISE_OK)
+        group = groupCall.return_handle();
+    int added = 0, fighters = 0;
     for (const auto& p : peds) {
         if (p == ped) continue;
+        if (inPlayerGroup(p, group)) continue;
         const bool inCombat = callBool2(kIsPedInCombat, p, ped);
+        Vec3 at{};
+        const bool havePos = entityPosition(p, at);
+        const bool onLot = havePos && service.keeper.onOwnedLot(at, 8.0f);
+        if (!inCombat && (!onLot || inAnyVehicle(p))) continue;
         const bool isPlayer = handleBool(kIsPedAPlayer, p);
         const bool human = handleBool(kIsPedHuman, p);
         const bool dead = handleBool(kIsEntityDead, p);
@@ -401,29 +440,39 @@ void tickCalm(const vise::NativeHandle& ped, const Vec3& me, uint64_t now, int w
         const bool mission = handleBool(kIsEntityAMissionEntity, p);
         const bool damaged = damagedBy(p, ped);
         if (!haveHealth ||
-            !shouldCalm(inCombat, isPlayer, human, dead, hp, ragdoll, mission, damaged))
+            !shouldCalm(true, isPlayer, human, dead, hp, ragdoll, mission, damaged))
             continue;
-        vise::NativeCall clear;
-        clear.push_handle(p);
-        clear.push_bool(false);
-        clear.push_bool(false);
-        service.host.invoke_native(kClearPedTasks, clear);
+        if (inCombat) {
+            vise::NativeCall clear;
+            clear.push_handle(p);
+            clear.push_bool(false);
+            clear.push_bool(false);
+            service.host.invoke_native(kClearPedTasks, clear);
+        }
+        bool original = false;
+        const auto known = std::find_if(service.calmed.begin(), service.calmed.end(),
+                                        [&](const Service::Calmed& c) { return c.ped == p; });
+        if (known != service.calmed.end())
+            original = known->original;
+        else
+            original = handleBool(kGetBlockingOfNonTemporaryEvents, p);
         vise::NativeCall block;
         block.push_handle(p);
         block.push_bool(true);
         service.host.invoke_native(kSetBlockingOfNonTemporaryEvents, block);
-        if (std::find(service.calmed.begin(), service.calmed.end(), p) == service.calmed.end()) {
+        if (known == service.calmed.end()) {
             if (service.calmed.size() >= 40) service.calmed.erase(service.calmed.begin());
-            service.calmed.push_back(p);
+            service.calmed.push_back({p, original});
             ++added;
+            if (inCombat) ++fighters;
         }
     }
     if (added > 0 && (service.lastCalmLog == 0 || now - service.lastCalmLog > 2000)) {
         service.lastCalmLog = now;
-        char line[160]{};
+        char line[192]{};
         std::snprintf(line, sizeof(line),
-                      "InPerpetuityDoors: called off %d aggressive NPC%s near an owned home", added,
-                      added == 1 ? "" : "s");
+                      "InPerpetuityDoors: calmed %d NPC%s near an owned home (%d in combat)",
+                      added, added == 1 ? "" : "s", fighters);
         service.host.log(VISE_LOG_INFO, line);
     }
 }

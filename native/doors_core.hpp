@@ -277,6 +277,21 @@ public:
     }
     bool around(const Vec3& p) const noexcept { return here(p) || nearOwned(p, 120.0f); }
 
+    // A point on an owned home's lot, with a generous yard margin. Used to
+    // recognise the residents/guards standing next to the house before they
+    // decide to expel or report the owner.
+    bool onOwnedLot(const Vec3& p, float margin) const noexcept {
+        if (!active_) return false;
+        for (int i = 0; i < kHomeCount; ++i) {
+            if (!owned_[size_t(i)]) continue;
+            const data::Home& h = data::homes[i];
+            const Vec3 origin{h.ox, h.oy, h.oz};
+            if (dist2(p, origin) >= 60.0 * 60.0) continue;
+            if (onFootprint(h, signOf(i), p, margin)) return true;
+        }
+        return false;
+    }
+
     // A door on the lot of an owned home: within 80 m of its origin and on its
     // footprint with 2 m of margin.
     bool doorIsYours(const Vec3& p) const noexcept {

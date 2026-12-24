@@ -122,6 +122,10 @@ void keeperTests() {
     check(place.here(ownPorch) && place.doorIsYours(ownPorch), "own porch counts as home");
     check(!place.here(neighbourPorch) && !place.doorIsYours(neighbourPorch),
           "neighbour's porch is not your home");
+    check(place.onOwnedLot(ownPorch, 8.0f) && !place.onOwnedLot(neighbourPorch, 8.0f),
+          "proactive calming only covers your own lot, not the neighbour's");
+    check(place.onOwnedLot(floorPoint(kTrailer5, 0.12f, -8.0f), 8.0f),
+          "yard inside the generous lot margin is covered");
     check(place.nearOwned(neighbourPorch, 120.0f) && !place.nearOwned(neighbourPorch, 10.0f),
           "neighbour is nearby for arrival tracking but not at home");
 }
