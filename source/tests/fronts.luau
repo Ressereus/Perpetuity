@@ -937,9 +937,30 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     f.owned[idOf("Drip Drops")]=true
     f.estate[shoe]="M7"
     f.attacks[shop]={gang="M7",deadline=99999,stolen=0}
-    f.homes[1]=true
-    f.homes[2]=true f.rented[2]=true
+    local plain,withGarage,forSalePlain,forSaleGarage
+    for id=1,#F.homes do
+        local has=#F.homeGarages(id)>0
+        if has and not withGarage then withGarage=id elseif not has and not plain then plain=id end
+    end
+    for id=1,#F.homes do
+        if id~=plain and id~=withGarage then
+            local has=#F.homeGarages(id)>0
+            if has and not forSaleGarage then forSaleGarage=id elseif not has and not forSalePlain then forSalePlain=id end
+        end
+    end
+    local rentedHome=forSaleGarage or forSalePlain
+    local garageId,forSaleGarageId
+    for id,g in ipairs(F.garages) do
+        if g[8]==0 then
+            if not garageId then garageId=id elseif not forSaleGarageId then forSaleGarageId=id end
+        end
+    end
+    f.homes[plain]=true
+    f.homes[withGarage]=true
+    f.homes[rentedHome]=true f.rented[rentedHome]=true
+    f.garages[garageId]=true
     local added,removed,labels,styles,scaled,shortRange,lastScale={},0,{},{} ,0,0,0
+    local sprites,spriteCount={},0
     local nextId=1
     local vise={
         native={call=function(name,sig,...)
@@ -965,24 +986,45 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
         gameui={map={
             style_add=function(name,opts)
                 local handle=501+#styles
-                table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent,h=handle})
+                table.insert(styles,{name=name,color=opts.sprite_color,parent=opts.parent,h=handle,sprite=opts.sprite})
                 return handle
+            end,
+            sprite_add=function(name,opts)
+                spriteCount+=1
+                local id=700+spriteCount
+                sprites[name]={id=id,opts=opts}
+                return id
             end,
             text_key=function(text) return #text end,
         }},
     }
     F.syncPins(w,C,vise)
-    local totalPins=3+#F.homes
-    assert(#added==totalPins,"three tracked fronts plus one tiny pin for each of the 128 homes")
-    assert(#styles==6,"front styles plus for-sale, owned and rented home styles")
+    local standaloneGarages=0
+    for _,g in ipairs(F.garages) do if g[8]==0 then standaloneGarages+=1 end end
+    local propertyPins=#F.homes+standaloneGarages
+    local totalPins=3+propertyPins
+    assert(#added==totalPins,"three tracked fronts plus one tiny pin for each home and standalone garage")
+    assert(#styles==10,"front styles plus five home icons and two garage icons")
+    assert(spriteCount==7,"seven distinct custom sprites are registered once")
     local byStyle={}
     for _,s in ipairs(styles) do byStyle[s.name]=s end
     assert(byStyle.fronts_owned.color==0x5EF5C4 and byStyle.fronts_attacked.color==0xD52D41)
     assert(byStyle.fronts_rival.color==0xFF75BA)
     assert(byStyle.fronts_owned.parent==0xFA79D23F)
-    assert(byStyle.fronts_home_for_sale.color==0x4ADE80)
-    assert(byStyle.fronts_home_owned.color==0x45C4FF)
-    assert(byStyle.fronts_home_rented.color==0xFFB347)
+    for _,name in ipairs({"fronts_home_house_for_sale","fronts_home_house_owned","fronts_home_house_garage_for_sale",
+        "fronts_home_house_garage_owned","fronts_home_rented","fronts_garage_for_sale","fronts_garage_owned"}) do
+        local st=byStyle[name]
+        assert(st and sprites["fronts_pin_"..name:sub(8)],name.." should use its own custom sprite")
+        assert(st.sprite==sprites["fronts_pin_"..name:sub(8)].id and st.color==0xFFFFFF)
+    end
+    local function art(name) return sprites["fronts_pin_"..name].opts end
+    assert(art("home_house_for_sale").ground==0x4ADE80 and art("home_house_for_sale").rim_color==0x4ADE80)
+    assert(art("home_house_owned").ground==0x45C4FF and art("home_house_garage_for_sale").ground==0x4ADE80)
+    assert(art("home_house_garage_owned").ground==0x45C4FF and art("home_rented").ground==0xFFB347)
+    assert(art("garage_for_sale").ground==0x4ADE80 and art("garage_owned").ground==0x45C4FF)
+    assert(art("home_house_for_sale").rgba~=art("home_house_garage_for_sale").rgba,"house and house-with-garage silhouettes differ")
+    assert(art("garage_for_sale").rgba~=art("home_house_for_sale").rgba,"garage and house silhouettes differ")
+    assert(art("home_rented").rgba~=art("home_house_garage_for_sale").rgba,"rented homes use a key silhouette")
     -- The attacked shop and rival shoe use their dedicated style; others use available.
     local function pin(id)
         for i=#added,1,-1 do
@@ -998,11 +1040,29 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
             if a.x==h[4] and a.y==h[5] and a.z==h[6] then return a end
         end
     end
-    assert(homePin(1).style==byStyle.fronts_home_owned.h,"owned vacant home is marked as sold")
-    assert(homePin(2).style==byStyle.fronts_home_rented.h,"rented home has its own indicator")
-    assert(homePin(3).style==byStyle.fronts_home_for_sale.h,"unowned home is marked available")
+    assert(homePin(plain).style==byStyle.fronts_home_house_owned.h,"owned vacant house without garage uses the blue house icon")
+    assert(homePin(withGarage).style==byStyle.fronts_home_house_garage_owned.h,"owned home with garage uses the blue house-plus-garage icon")
+    assert(homePin(rentedHome).style==byStyle.fronts_home_rented.h,"rented home uses the amber key icon")
+    local unownedPlain,unownedGarage
+    for id=1,#F.homes do
+        if not f.homes[id] then
+            local has=#F.homeGarages(id)>0
+            if has and not unownedGarage then unownedGarage=id elseif not has and not unownedPlain then unownedPlain=id end
+        end
+    end
+    assert(unownedPlain and homePin(unownedPlain).style==byStyle.fronts_home_house_for_sale.h)
+    assert(unownedGarage and homePin(unownedGarage).style==byStyle.fronts_home_house_garage_for_sale.h)
+    local function garagePin(id)
+        local g=F.garages[id]
+        for i=#added,1,-1 do
+            local a=added[i]
+            if a.x==g[3] and a.y==g[4] and a.z==g[5] then return a end
+        end
+    end
+    assert(garagePin(garageId).style==byStyle.fronts_garage_owned.h,"owned standalone garage uses the blue garage icon")
+    assert(garagePin(forSaleGarageId).style==byStyle.fronts_garage_for_sale.h,"unowned standalone garage uses the green garage icon")
     assert(#labels==totalPins,"every pin should get a text label")
-    assert(scaled==#F.homes and shortRange==#F.homes,"every home pin is tiny and hidden from the far radar")
+    assert(scaled==propertyPins and shortRange==propertyPins,"every property pin is tiny and hidden from the far radar")
     assert(lastScale==0.32,"home pins use the smallest readable scale")
     -- No rebuild when nothing changed (one-second throttle also passes).
     w.t=2
@@ -1027,7 +1087,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     end},
         gameui={map={style_add=function() error("no custom styles") end}}}
     F.syncPins(w2,C,vise2)
-    assert(fallbackAdded==1+#F.homes)
+    assert(fallbackAdded==1+#F.homes+standaloneGarages)
     assert(fallbackRemoved==totalPins,"switching campaign world must remove the previous campaign's pins")
 end)
 
@@ -1612,6 +1672,113 @@ test("QA: laundering preview ignores attacked fronts, halves on arrears and uses
     f3.stock[1]=15000 w3.t=cfg.payEvery
     F.accrue(w3,C,cfg)
     assert(f3.laundered==1350 and f3.fees==249 and f3.clean==1101)
+end)
+
+test("Homes filters combine status, type, garage, price and district with F, arrows, reset and cancel",function()
+    local w=quietWorld(740)
+    local f=w.fronts
+    local b=bank(3000000)
+    local S2=dummyS()
+    local ui={tabs=false,tab=9}
+    local rt={x=0,y=0,frontBank=3000000}
+    local v={tabs=false}
+    local function input(dx,dy,enter,filter) F.input(ui,w,S2,C,rt,dx,dy,enter or false,function() return true end,b.call,filter) end
+    input(0,0,false)
+    local a=ui.fronts
+    assert(a.mode==4 and #F.rows(w,C,4,a.filters)==128)
+    -- F enters filter mode on criterion 1 (Status).
+    input(0,0,false,true)
+    assert(a.filterMode and a.filterField==1)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    assert(v.primary=="Done" and v.nav=="Filters" and v.back=="Cancel")
+    local text=render(v,ui)
+    for _,needle in ipairs({"FILTER 1 / 5","Status:  < All >","FILTER HOMES","Up / Down: choose criterion","128 homes match"}) do
+        assert(text:find(needle,1,true),needle.." missing from filter mode")
+    end
+    -- Criterion 2 Type: cycle to Mansion.
+    input(0,1,false)
+    assert(a.filterField==2)
+    input(1,0,false) input(1,0,false)
+    assert(a.filters.type==3 and #F.rows(w,C,4,a.filters)==13)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(text:find("FILTER 2 / 5",1,true) and text:find("Type:  < Mansion >",1,true) and text:find("13 homes match",1,true))
+    -- Criterion 1 Status: For sale. Criterion 3 Garage: With garage.
+    input(0,-1,false)
+    input(1,0,false)
+    input(0,1,false) input(0,1,false)
+    assert(a.filterField==3)
+    input(1,0,false)
+    assert(a.filters.status==2 and a.filters.garage==2)
+    local ids=F.rows(w,C,4,a.filters)
+    assert(#ids>0 and #ids<13)
+    for _,id in ipairs(ids) do
+        assert(F.homes[id][2]=="Mansion" and not f.homes[id] and #F.homeGarages(id)>0)
+    end
+    local combined=#ids
+    -- Criterion 4 Price: Under $100k leaves no matching mansion.
+    input(0,1,false)
+    input(1,0,false)
+    assert(a.filters.price==2 and #F.rows(w,C,4,a.filters)==0)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(text:find("No homes match these filters",1,true) and text:find("0 homes match",1,true))
+    assert(v.primary=="Done")
+    -- Backspace cancels filter mode without clearing the chosen criteria.
+    assert(F.back(ui)==true and a.filterMode==nil and a.filters.price==2)
+    -- F reopens on criterion 4; move to Reset all filters and confirm.
+    input(0,0,false,true)
+    input(0,1,false) input(0,1,false)
+    assert(a.filterField==6)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    text=render(v,ui)
+    assert(text:find("Reset all filters",1,true) and text:find("Enter to clear",1,true))
+    input(0,0,true)
+    assert(not a.filterMode and #F.rows(w,C,4,a.filters)==128)
+    for _,d in ipairs(F.homeFilterDefs) do assert(a.filters[d.key]==1) end
+    -- District criterion: Key Lento keeps only its 19 homes.
+    local defs=F.homeFilterDefs
+    local keyIndex
+    for i,name in ipairs(defs[5].values) do if name=="Key Lento" then keyIndex=i end end
+    assert(keyIndex and keyIndex>1)
+    a.filters.district=keyIndex
+    local districtRows=F.rows(w,C,4,a.filters)
+    assert(#districtRows==19)
+    for _,id in ipairs(districtRows) do assert(F.homes[id][3]=="Key Lento") end
+    a.filters={status=1,type=1,garage=1,price=1,district=1}
+    -- Ownership criteria: one owned vacant home and one rented home.
+    assert(F.buyHome(w,1,b.call))
+    assert(F.buyHome(w,2,b.call)) assert(F.toggleRent(w,2))
+    a.filters.status=3
+    local vacant=F.rows(w,C,4,a.filters)
+    assert(#vacant==1 and vacant[1]==1 and not f.rented[1])
+    a.filters.status=4
+    local rented=F.rows(w,C,4,a.filters)
+    assert(#rented==1 and rented[1]==2 and f.rented[2])
+    a.filters.status=2
+    local forSale=F.rows(w,C,4,a.filters)
+    assert(#forSale==126 and not table.find(forSale,1) and not table.find(forSale,2))
+    -- Type and price ranges use the exact catalogue boundaries.
+    local trailerCount,houseboatCount=0,0
+    for _,h in ipairs(F.homes) do
+        if h[2]=="Trailer" then trailerCount+=1 elseif h[2]=="Houseboat" then houseboatCount+=1 end
+    end
+    a.filters={status=1,type=4,garage=1,price=1,district=1}
+    assert(#F.rows(w,C,4,a.filters)==trailerCount)
+    a.filters.type=5
+    assert(#F.rows(w,C,4,a.filters)==houseboatCount)
+    local withGarageHomes=0
+    for id=1,#F.homes do if #F.homeGarages(id)>0 then withGarageHomes+=1 end end
+    assert(withGarageHomes==15)
+    a.filters={status=1,type=1,garage=3,price=1,district=1}
+    assert(#F.rows(w,C,4,a.filters)==128-withGarageHomes)
+    for _,id in ipairs(F.rows(w,C,4,a.filters)) do assert(#F.homeGarages(id)==0) end
+    a.filters={status=1,type=1,garage=1,price=2,district=1}
+    for _,id in ipairs(F.rows(w,C,4,a.filters)) do assert(F.homes[id][7]<100000) end
+    a.filters={status=1,type=1,garage=1,price=5,district=1}
+    local luxury=F.rows(w,C,4,a.filters)
+    assert(#luxury>0)
+    for _,id in ipairs(luxury) do assert(F.homes[id][7]>1500000) end
 end)
 
 print(string.format("All %d business-front tests passed",passed))

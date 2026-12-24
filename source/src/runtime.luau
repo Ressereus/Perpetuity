@@ -2557,9 +2557,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if enter then rt.gpsSite=operations[ui.ops] end
             elseif enter or dx>0 then ui.siteAction=1 ui.routeWarning=nil padInput.gate() end
         elseif ui.tab==8 then
-            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
+            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
         elseif ui.tab==9 then
-            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call)
+            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
         elseif ui.tab==7 then
             if dy~=0 then ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil end
             if ui.setting then

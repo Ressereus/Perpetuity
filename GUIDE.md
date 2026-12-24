@@ -92,6 +92,18 @@ The clean net from washing is held as **Clean due at noon**. Every game day at *
 
 The **Homes** page lists **128 residential properties** adapted from Vice Living v1.20: **55 houses, 13 mansions, 59 trailers and 1 houseboat**, from **$8,500 to $4,240,000**. Each entry shows its kind, district, number of rooms, floor area and purchase price.
 
+### Filtering the Homes list
+
+Press **F** on the Homes page to open the filters. **Up / Down** chooses a criterion, **Left / Right** changes its value, **Enter** applies and closes the filter mode, and **Backspace** cancels without clearing what you selected. The five criteria combine (all active criteria must match):
+
+- **Status**: All, For sale, Owned vacant, Rented out;
+- **Type**: All, House, Mansion, Trailer, Houseboat;
+- **Garage**: All, With garage (an attached garage comes with the home), Without garage;
+- **Price**: All, Under $100k, $100k - $500k, $500k - $1.5M, Over $1.5M;
+- **District**: All or any district present in the catalogue.
+
+The bar above the list shows how many criteria are active. The last filter row, **Reset all filters**, clears all five at once. Filters only change which homes are listed; they never sell, buy or rent anything, and the full map still shows every home.
+
 You **buy homes outright** from your story bank account; you never rent your own home as a tenant. A newly bought home is vacant and earns nothing until you put it on the rental market:
 
 1. Open **Rentals** and select one of your homes.
@@ -103,7 +115,14 @@ Clean rent is paid every game day at **noon** into your pending BuckMe payout, a
 
 Standing within about 28 metres of a home shows a HUD card with its status: for sale with price and rent, owned and vacant, or rented out with its daily rent.
 
-Every home also has a **tiny house indicator on the pause-map**, colour-coded by status: **green** for a home available to buy, **blue** for a home you own and keep vacant, and **amber** for a home you own and rent out. Home indicators are kept off the radar at long range so they do not clutter it; they stay visible on the full map. The Homes page repeats this colour key.
+Every home and standalone garage also has a **tiny indicator on the pause-map**. The **colour** gives the status: **green** for something available to buy, **blue** for something you own and keep vacant, and **amber** for a home you rent out. The **shape** gives the kind of property:
+
+- **house silhouette** (green or blue): a home without an attached garage;
+- **house with garage door silhouette** (green or blue): a home that comes with an attached garage;
+- **key silhouette** (amber): a home you rent out, whether or not it has a garage;
+- **garage-door silhouette** (green or blue): a standalone garage for sale or already owned. Attached garages do not get a second pin; their home uses the house-plus-garage icon.
+
+Property indicators are kept off the radar at long range so they do not clutter it; they stay visible on the full map. The Homes page repeats the colour key.
 
 ## Garages
 

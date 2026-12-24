@@ -122,6 +122,28 @@ F.homes=Homes
 F.garages=Garages
 F.rentRate=RENT_RATE
 F.kinds=KINDS
+local HOME_HAS_GARAGE={}
+for _,g in ipairs(Garages) do if g[8]>0 then HOME_HAS_GARAGE[g[8]]=true end end
+local districtSet,districts={},{}
+for _,h in ipairs(Homes) do
+    if not districtSet[h[3]] then districtSet[h[3]]=true table.insert(districts,h[3]) end
+end
+table.sort(districts)
+local districtValues={"All"}
+for _,d in ipairs(districts) do table.insert(districtValues,d) end
+local FILTER_DEFS={
+    {key="status",label="Status",values={"All","For sale","Owned vacant","Rented out"}},
+    {key="type",label="Type",values={"All","House","Mansion","Trailer","Houseboat"}},
+    {key="garage",label="Garage",values={"All","With garage","Without garage"}},
+    {key="price",label="Price",values={"All","Under $100k","$100k - $500k","$500k - $1.5M","Over $1.5M"}},
+    {key="district",label="District",values=districtValues},
+}
+local function defaultFilters()
+    local t={}
+    for _,d in ipairs(FILTER_DEFS) do t[d.key]=1 end
+    return t
+end
+F.homeFilterDefs=FILTER_DEFS
 local function nextNoon(now)
     return (math.floor((now-NOON)/86400)+1)*86400+NOON
 end
@@ -854,10 +876,37 @@ function F.card(w,C,rt)
 end
 -- Pause-map and radar pins for every front, colour-coded by ownership.
 local BLIP_STYLE=0xFA79D23F
-local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF,
-    home_for_sale=0x4ADE80,home_owned=0x45C4FF,home_rented=0xFFB347}
+local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
+local HOME_GREEN,HOME_BLUE,HOME_AMBER=0x4ADE80,0x45C4FF,0xFFB347
+local HOME_ART={
+    house={0x18,0x3C,0x7E,0xFF,0xDB,0xDB,0xFF,0xDB},
+    house_garage={0x18,0x3C,0x7E,0xFF,0xCF,0xC7,0xFF,0xC7},
+    garage={0x7E,0xFF,0xC3,0xDB,0xC3,0xDB,0xC3,0xFF},
+    rented={0x00,0x78,0xCF,0xCF,0x79,0x01,0x01,0x00},
+}
+local HOME_STYLES={
+    home_house_for_sale={art="house",color=HOME_GREEN},
+    home_house_owned={art="house",color=HOME_BLUE},
+    home_house_garage_for_sale={art="house_garage",color=HOME_GREEN},
+    home_house_garage_owned={art="house_garage",color=HOME_BLUE},
+    home_rented={art="rented",color=HOME_AMBER},
+    garage_for_sale={art="garage",color=HOME_GREEN},
+    garage_owned={art="garage",color=HOME_BLUE},
+}
+for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
 local HOME_PIN_SCALE=0.32
-local pins={ids={},styles={},sig=nil,at=0,world=nil}
+local pins={ids={},styles={},sprites={},sig=nil,at=0,world=nil}
+local function pinRgba(rows,color)
+    local function rgba(c) return string.char(bit32.rshift(c,16),bit32.extract(c,8,8),bit32.band(c,255),255) end
+    local bg,fg=rgba(color),rgba(0x101926)
+    local pixels=table.create(8)
+    for y=1,8 do
+        local line=""
+        for x=7,0,-1 do line..=string.rep(if bit32.extract(rows[y],x)==1 then fg else bg,3) end
+        pixels[y]=string.rep(line,3)
+    end
+    return table.concat(pixels)
+end
 local function removeBlip(vise,id)
     local b=buffer.create(4)
     buffer.writei32(b,0,id)
@@ -885,6 +934,9 @@ function F.syncPins(w,C,vise)
     for id=1,#Homes do
         parts[#parts+1]=if f.homes[id] then (if f.rented[id] then "T" else "O") else "H"
     end
+    for id,g in ipairs(Garages) do
+        parts[#parts+1]=if g[8]>0 then "X" elseif f.garages[id] then "O" else "F"
+    end
     local sig=table.concat(parts,",")
     if sig==pins.sig then return end
     for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
@@ -895,12 +947,39 @@ function F.syncPins(w,C,vise)
         if pins.styles[key] then return pins.styles[key] end
         local h
         if gm and type(gm.style_add)=="function" then
-            local ok,r=pcall(gm.style_add,"fronts_"..key,{parent=BLIP_STYLE,sprite_color=BLIP_COLORS[key]})
+            local opts={parent=BLIP_STYLE,sprite_color=BLIP_COLORS[key]}
+            local spec=HOME_STYLES[key]
+            if spec then
+                local icon=pins.sprites[key]
+                if icon==nil then
+                    icon=false
+                    if type(gm.sprite_add)=="function" then
+                        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..key,{shape="rounded",fit="inside",width=24,height=24,
+                            rgba=pinRgba(HOME_ART[spec.art],spec.color),rim=4,rim_color=spec.color,ground=spec.color})
+                        if oks and type(id)=="number" and id>0 then icon=id end
+                    end
+                    pins.sprites[key]=icon
+                end
+                if icon then opts.sprite=icon opts.sprite_color=0xFFFFFF opts.frame_color=0x15242E end
+            end
+            local ok,r=pcall(gm.style_add,"fronts_"..key,opts)
             if ok and type(r)=="number" and r>0 then h=r end
         end
         h=h or BLIP_STYLE
         pins.styles[key]=h
         return h
+    end
+    local function addPin(key,label,x,y,z)
+        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),x,y,z)
+        if ok and type(blip)=="number" and blip>0 then
+            pcall(vise.native.call,"MAP::SET_BLIP_SCALE","i32,f32->",blip,HOME_PIN_SCALE)
+            pcall(vise.native.call,"MAP::SET_BLIP_AS_SHORT_RANGE","i32,b->",blip,true)
+            if gm and type(gm.text_key)=="function" then
+                local okh,hsh=pcall(gm.text_key,label)
+                if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end
+            end
+            table.insert(pins.ids,blip)
+        end
     end
     for id,p in ipairs(PROPS) do
         local key,label
@@ -924,21 +1003,24 @@ function F.syncPins(w,C,vise)
         if f.homes[id] then
             if f.rented[id] then
                 key,label="home_rented",h[1].." - Rented out "..F.money(F.homeRent(id)).." per day"
+            elseif HOME_HAS_GARAGE[id] then
+                key,label="home_house_garage_owned",h[1].." - Owned with garage, vacant"
             else
-                key,label="home_owned",h[1].." - Owned, vacant"
+                key,label="home_house_owned",h[1].." - Owned, vacant"
             end
+        elseif HOME_HAS_GARAGE[id] then
+            key,label="home_house_garage_for_sale",h[1].." - For sale with garage "..F.money(h[7])
         else
-            key,label="home_for_sale",h[1].." - For sale "..F.money(h[7])
+            key,label="home_house_for_sale",h[1].." - For sale "..F.money(h[7])
         end
-        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),h[4],h[5],h[6])
-        if ok and type(blip)=="number" and blip>0 then
-            pcall(vise.native.call,"MAP::SET_BLIP_SCALE","i32,f32->",blip,HOME_PIN_SCALE)
-            pcall(vise.native.call,"MAP::SET_BLIP_AS_SHORT_RANGE","i32,b->",blip,true)
-            if gm and type(gm.text_key)=="function" then
-                local okh,hsh=pcall(gm.text_key,label)
-                if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end
-            end
-            table.insert(pins.ids,blip)
+        addPin(key,label,h[4],h[5],h[6])
+    end
+    for id,g in ipairs(Garages) do
+        if g[8]==0 then
+            local key,label
+            if f.garages[id] then key,label="garage_owned",g[1].." - Owned"
+            else key,label="garage_for_sale",g[1].." - For sale "..F.money(g[6]) end
+            addPin(key,label,g[3],g[4],g[5])
         end
     end
     if #pins.ids==0 then pins.sig=nil end
@@ -976,7 +1058,7 @@ function F.credit(call,amount)
     local now=F.balance(call)
     return now~=nil and now>before
 end
-function F.rows(w,C,mode)
+function F.rows(w,C,mode,filters)
     local f=F.ensure(w)
     local ids={}
     if mode==3 then
@@ -1001,7 +1083,31 @@ function F.rows(w,C,mode)
     end
     if mode==4 or mode==5 then
         if mode==4 then
-            for id=1,#Homes do table.insert(ids,id) end
+            local fl=filters or {}
+            for id=1,#Homes do
+                local h=Homes[id]
+                local keep=true
+                local st=fl.status or 1
+                if st==2 and f.homes[id] then keep=false
+                elseif st==3 and (not f.homes[id] or f.rented[id]) then keep=false
+                elseif st==4 and not f.rented[id] then keep=false end
+                local ty=fl.type or 1
+                if keep and ty>1 and h[2]~=FILTER_DEFS[2].values[ty] then keep=false end
+                local ga=fl.garage or 1
+                if keep and ga==2 and not HOME_HAS_GARAGE[id] then keep=false end
+                if keep and ga==3 and HOME_HAS_GARAGE[id] then keep=false end
+                local pr=fl.price or 1
+                if keep and pr>1 then
+                    local p=h[7]
+                    if pr==2 then keep=p<100000
+                    elseif pr==3 then keep=p>=100000 and p<=500000
+                    elseif pr==4 then keep=p>500000 and p<=1500000
+                    elseif pr==5 then keep=p>1500000 end
+                end
+                local di=fl.district or 1
+                if keep and di>1 and h[3]~=districtValues[di] then keep=false end
+                if keep then table.insert(ids,id) end
+            end
         else
             for id in pairs(f.homes) do if Homes[id] then table.insert(ids,id) end end
         end
@@ -1214,6 +1320,7 @@ end
 function F.back(ui)
     local a=ui.fronts
     if not a then return false end
+    if a.filterMode then a.filterMode=nil a.msg=nil return true end
     if a.manage then a.manage=nil a.msg=nil return true end
     if a.homeManage then a.homeManage=nil a.msg=nil return true end
     if a.garageManage then a.garageManage=nil a.msg=nil return true end
@@ -1222,7 +1329,7 @@ function F.back(ui)
     if not ui.tabs then ui.tabs=true return true end
     return false
 end
-function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
+function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
     local f=F.ensure(w,C)
     local a=ui.fronts
     if not a then
@@ -1232,10 +1339,31 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
     end
     if ui.tab==9 and a.mode<4 then a.mode=4 a.at=1
     elseif ui.tab~=9 and a.mode>3 then a.mode=2 a.at=1 end
+    if not a.filters then a.filters=defaultFilters() end
+    if filterKey and a.mode==4 then
+        a.filterMode=not a.filterMode
+        if a.filterMode then a.filterField=math.clamp(a.filterField or 1,1,#FILTER_DEFS+1) end
+        a.msg=nil a.good=nil a.confirm=nil
+    end
+    if a.filterMode then
+        local field=a.filterField or 1
+        if dx~=0 and field<=#FILTER_DEFS then
+            local d=FILTER_DEFS[field]
+            a.filters[d.key]=((a.filters[d.key] or 1)-1+(if dx>0 then 1 else -1))%#d.values+1
+            a.at=1 a.confirm=nil a.msg=nil a.good=nil
+        elseif dy~=0 then
+            a.filterField=math.clamp(field+dy,1,#FILTER_DEFS+1)
+            a.msg=nil a.good=nil
+        elseif enter then
+            if field>#FILTER_DEFS then a.filters=defaultFilters() a.at=1 end
+            a.filterMode=nil a.msg=nil a.good=nil
+        end
+        return
+    end
     if dx~=0 then
         if ui.tab==9 then a.mode=4+((a.mode-4+(if dx>0 then 1 else -1))%3)
         else a.mode=1+((a.mode-1+(if dx>0 then 1 else -1))%3) end
-        a.at=1 a.confirm=nil a.msg=nil a.good=nil a.manage=nil a.choice=1 a.homeManage=nil a.homeChoice=1 a.garageManage=nil a.garageChoice=1
+        a.at=1 a.confirm=nil a.msg=nil a.good=nil a.manage=nil a.choice=1 a.homeManage=nil a.homeChoice=1 a.garageManage=nil a.garageChoice=1 a.filterMode=nil
     elseif a.manage then
         local id=a.manage
         if not f.owned[id] then a.manage=nil return end
@@ -1314,12 +1442,12 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call)
             end
         end
     elseif dy~=0 then
-        local ids=F.rows(w,C,a.mode)
+        local ids=F.rows(w,C,a.mode,a.filters)
         a.at=math.clamp(a.at+dy,1,math.max(1,#ids))
         a.confirm=nil a.msg=nil a.good=nil
     elseif enter then
         if a.mode==3 then return end
-        local ids=F.rows(w,C,a.mode)
+        local ids=F.rows(w,C,a.mode,a.filters)
         local id=ids[a.at]
         if not id then return end
         if a.mode==6 then
@@ -1428,7 +1556,8 @@ function F.view(v,ui,w,S,C,rt,cfg)
     end
     if ui.tab==9 and a.mode<4 then a.mode=4 a.at=1
     elseif ui.tab~=9 and a.mode>3 then a.mode=2 a.at=1 end
-    local ids=F.rows(w,C,a.mode)
+    if not a.filters then a.filters=defaultFilters() end
+    local ids=F.rows(w,C,a.mode,a.filters)
     a.at=math.clamp(a.at,1,math.max(1,#ids))
     local s=F.summary(w,C)
     local id=ids[a.at]
@@ -1502,6 +1631,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
         homeManage=a.homeManage,homeChoice=a.homeChoice or 1,
         homesOwned=homesOwned,homesRented=homesRented,homesRent=homesRent,
         ownedHomes=f.homes,rentedHomes=f.rented,
+        filters=a.filters,filterMode=a.filterMode,filterField=a.filterField or 1,
         selGarage=selGarage,selGarageOwned=selGarage~=nil and f.garages[selGarage]==true,
         selGarageHome=if selGarage then Garages[selGarage][8] else 0,
         selGarageSpaces=if selGarage then Garages[selGarage][7] else 0,
@@ -1510,10 +1640,11 @@ function F.view(v,ui,w,S,C,rt,cfg)
         garageManage=a.garageManage,garageChoice=a.garageChoice or 1,
         garagesOwned=garagesOwned,garageSpaces=garageSpaces,garageUsed=garageUsed,ownedGarages=f.garages,garageCars=f.garageCars,
     }
-    v.back=(if a.manage or a.homeManage or a.garageManage or a.confirm or a.msg then "Cancel" elseif not v.tabs then "Tabs" else "Close")
+    v.back=(if a.filterMode or a.manage or a.homeManage or a.garageManage or a.confirm or a.msg then "Cancel" elseif not v.tabs then "Tabs" else "Close")
     if not v.tabs then
-        v.nav=if isBase then "Base" elseif a.manage or a.homeManage or a.garageManage then "Action" elseif isHome then "Home" elseif isGarage then "Garage" else "Business"
-        if a.manage or a.homeManage or a.garageManage then v.primary="Choose"
+        v.nav=if a.filterMode then "Filters" elseif isBase then "Base" elseif a.manage or a.homeManage or a.garageManage then "Action" elseif isHome then "Home" elseif isGarage then "Garage" else "Business"
+        if a.filterMode then v.primary="Done"
+        elseif a.manage or a.homeManage or a.garageManage then v.primary="Choose"
         elseif a.confirm then v.primary="Confirm"
         elseif isBase or not id then v.primary=nil
         elseif a.mode==2 then
@@ -1557,10 +1688,34 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         elseif k>1 and k-1~=activeIndex then line(pickX[k],150,pickX[k],174,rule) end
         label(s,pickX[k],150,pickW[k],if active then white else lilac,face(20,true),.5)
     end
+    if a.mode==4 then
+        rect(40,199,610,37,{.09,.105,.14},12)
+        if a.filterMode then
+            local field=a.filterField or 1
+            if field<=#FILTER_DEFS then
+                local d=FILTER_DEFS[field]
+                label("FILTER "..field.." / "..#FILTER_DEFS,53,209,148,amber,bold)
+                label(d.label..":  < "..d.values[a.filters[d.key] or 1].." >",198,209,440,mint,face(20,true))
+            else
+                label("Reset all filters",53,209,360,amber,bold)
+                label("Enter to clear",470,209,168,mint,sm,1)
+            end
+        else
+            local active=0
+            for _,d in ipairs(FILTER_DEFS) do if (a.filters[d.key] or 1)>1 then active+=1 end end
+            label(if active==0 then "No filters  -  all 128 homes" else active..(if active==1 then " filter active" else " filters active"),53,209,470,lilac,sm)
+            label("F  Filter",548,209,90,mint,sm,1)
+        end
+    end
     if #a.rows==0 then
         if homesMode then
-            label("No homes owned yet",62,240,560,muted,base)
-            paragraph("Switch to Homes and buy a house, mansion, trailer or houseboat. Open Rentals to rent it out for clean daily income.",62,282,550,lilac,base,29,4)
+            if a.mode==4 then
+                label("No homes match these filters",62,240,560,muted,base)
+                paragraph("Press F to change or clear the filters. All 128 homes are still available in the full catalogue.",62,282,550,lilac,base,29,4)
+            else
+                label("No homes owned yet",62,240,560,muted,base)
+                paragraph("Switch to Homes and buy a house, mansion, trailer or houseboat. Open Rentals to rent it out for clean daily income.",62,282,550,lilac,base,29,4)
+            end
         elseif books then
             label("No bases owned yet",62,240,560,muted,base)
             paragraph("Take over an illicit operation in Perpetuity. Its income becomes dirty money held at that base until your fronts wash it.",62,282,550,lilac,base,29,4)
@@ -1575,8 +1730,10 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             label("Garage",62,209,390,muted,sm)
             label("Price",470,209,160,muted,sm,1)
         elseif homesMode then
-            label(if a.mode==4 then "Home" else "Your home",62,209,390,muted,sm)
-            label(if a.mode==4 then "Price" else "Rent / day",470,209,160,muted,sm,1)
+            if a.mode==5 then
+                label("Your home",62,209,390,muted,sm)
+                label("Rent / day",470,209,160,muted,sm,1)
+            end
         elseif books then
             label("Base",62,209,390,muted,sm)
             label("Dirty stock",470,209,160,muted,sm,1)
@@ -1760,6 +1917,25 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         return
     end
     if homesMode then
+        if a.mode==4 and a.filterMode then
+            local field=a.filterField or 1
+            label("FILTER HOMES",723,398,660,pink,bold)
+            if field<=#FILTER_DEFS then
+                local d=FILTER_DEFS[field]
+                label("Criterion "..field.." of "..#FILTER_DEFS,722,428,665,muted,sm)
+                label(d.label,722,458,665,white,face(32,true))
+                rect(720,508,676,112,fill,18)
+                label("Current value",741,523,300,muted,sm)
+                label(d.values[a.filters[d.key] or 1],741,548,634,mint,face(32,true))
+                label("Up / Down: choose criterion     Left / Right: change value",723,638,660,lilac,sm)
+                label("Enter: apply and close     Backspace: cancel",723,664,660,lilac,sm)
+            else
+                label("Reset all filters",722,458,665,white,face(32,true))
+                paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)
+            end
+            label(#a.rows..(if #a.rows==1 then " home matches" else " homes match").." the current filters.",723,706,660,mint,bold)
+            return
+        end
         local hid=a.selHome
         if not hid then
             if a.msg then
