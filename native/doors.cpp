@@ -187,10 +187,19 @@ bool requestDoor(uint64_t id, bool locked) noexcept {
     vise::NativeCall call;
     call.push_u64(id);
     call.push_bool(true);
-    call.push_i32(1);
+    // Unlock: the scripts' mask 1, value 0. Lock (restore): the scripts' lock
+    // mask also carries 0x200000; with mask 1 alone the door could stay usable.
+    call.push_i32(locked ? (1 | 0x200000) : 1);
     call.push_i32(locked ? 1 : 0);
     call.push_i32(0);
-    return service.host.invoke_native(kRequestDoorFlags, call) == VISE_OK;
+    const bool ok = service.host.invoke_native(kRequestDoorFlags, call) == VISE_OK;
+    if (ok && locked) {
+        char line[96]{};
+        std::snprintf(line, sizeof(line), "InPerpetuityDoors: restored lock on door %016llX",
+                      static_cast<unsigned long long>(id));
+        service.host.log(VISE_LOG_INFO, line);
+    }
+    return ok;
 }
 
 void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t data) noexcept {
