@@ -311,8 +311,8 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
     -- One reusable hash per site, leader, contract and bodyguard. text_set
     -- refuses stock words, unlike text_override. Older hosts still get the
     -- bounded vocabulary, even if text_set exists but its backing hook fails.
-    local function caption(row,title,fallback,detail)
-        if fixed then
+    local function caption(row,title,fallback,detail,preferKey)
+        if fixed and not preferKey and not row.preferKey then
             local n=row.index
             if fixed[n]==nil then
                 local ok,key=pcall(vise.joaat,"perpetuity_map_site_"..n)
@@ -354,11 +354,11 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         warn("label","Map text unavailable. Check the VISE text bridge.")
         return false
     end
-    local function create(x,y,z,title,opts,fallback,index,detail)
+    local function create(x,y,z,title,opts,fallback,index,detail,preferKey)
         local id=tracker:add_coord_blip(x,y,z,opts)
         if not id then warn("marker","Map declined a marker: "..title) return nil end
-        local row={id=id,x=x,y=y,z=z,title=title,index=index}
-        caption(row,title,fallback,detail)
+        local row={id=id,x=x,y=y,z=z,title=title,index=index,preferKey=preferKey}
+        caption(row,title,fallback,detail,preferKey)
         return row
     end
     function m.timing(w,i,kind)
@@ -482,7 +482,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
             end
         end
         local fallback=if old and old.kind=="Operation" and old.owner==b.owner then old.title else plain
-        local row=if opts then create(p.x,p.y,p.z,title,opts,fallback,i,detail) else nil
+        local row=if opts then create(p.x,p.y,p.z,title,opts,fallback,i,detail,not timed) else nil
         if not row then
             row={title=title,retry=w.t+(if job then 2 else 15)}
             if w.options.sites and not opts then row.retry=w.t+30 end

@@ -1047,6 +1047,24 @@ function F.syncPins(w,C,vise)
     -- from the map left every property blip with its parent's stock name.
     local textKey=if vise.gameui and type(vise.gameui.text_key)=="function" then vise.gameui.text_key
         elseif gm and type(gm.text_key)=="function" then gm.text_key else nil
+    local function note(msg) if type(warn)=="function" then warn("pins",msg) end end
+    local function labelBlip(blip,label)
+        if not textKey then
+            if not pins.warnedText then pins.warnedText=true note("No text_key on vise.gameui; map captions unavailable.") end
+            return
+        end
+        local okh,hsh=pcall(textKey,label)
+        if not okh or type(hsh)~="number" or hsh==0 then
+            if not pins.warnedText then pins.warnedText=true note("text_key failed: "..tostring(hsh)) end
+            return
+        end
+        local okr,res=pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh)
+        if not okr then
+            if not pins.warnedText then pins.warnedText=true note("Blip text call failed: "..tostring(res)) end
+            return
+        end
+        if not pins.loggedLabel then pins.loggedLabel=true note("First map caption applied: "..label) end
+    end
     if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
     if pins.world~=w then
         for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
@@ -1107,10 +1125,7 @@ function F.syncPins(w,C,vise)
         if not h then return end
         local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",h,x,y,z)
         if ok and type(blip)=="number" and blip>0 then
-            if textKey then
-                local okh,hsh=pcall(textKey,label)
-                if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end
-            end
+            labelBlip(blip,label)
             table.insert(pins.ids,blip)
         end
     end
@@ -1123,10 +1138,7 @@ function F.syncPins(w,C,vise)
         if key then
             local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
             if ok and type(blip)=="number" and blip>0 then
-                if textKey then
-                    local okh,h=pcall(textKey,label)
-                    if okh and h then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,h) end
-                end
+                labelBlip(blip,label)
                 table.insert(pins.ids,blip)
             end
         end
