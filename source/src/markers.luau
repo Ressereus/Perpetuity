@@ -30,6 +30,11 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
     local colors={S4S=0xFF75BA,M7=0xFF9E42,Kingfishers=0x45C4FF,FinalChapter=0xBD99FF,
         Kolt=0xEDDE5E,Polilla=0x42D9DB,PTT=0xA3DB54,Guardia=0x8A9EFF,Independent=0xDEDBD6,
         Crew=0x5EF5C4,Vacant=0x738596,Contract=0x15242E,Target=0xFFFFFF}
+    -- Hand-redrawn gold gang tiles, baked from PNG assets under scripts/perpetuity/gangicons.
+    local gangTiles={
+        S4S="s4s",M7="m7",Kingfishers="kingfishers",FinalChapter="finalchapter",Kolt="kolt",
+        Polilla="polilla",PTT="ptt",Guardia="guardia",Independent="independent",
+    }
     -- Stock symbols and plates. Keep the red reticle exclusive to a live contract.
     local hideout,unknown=0x944E8C34,0x84BA40CC
     local looks={
@@ -105,6 +110,16 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         return if crests[id] and id~="Planned" and id~="War" then property else objective
     end
     local function artwork(id)
+        local owner=if id:sub(1,6)=="Intel_" then id:sub(7) else id
+        local tile=gangTiles[owner]
+        if tile then
+            if type(api.sprite_add)~="function" then return nil end
+            if sprites[id]~=nil then return sprites[id] or nil end
+            sprites[id]=acquire(api.sprite_add,"gang_tile_v1_"..owner,{image="perpetuity/gangicons/"..tile..".png",
+                shape="rounded",fit="inside",rim=6,rim_color=0xE6C36A,ground=0xCFA95A})
+            if not sprites[id] then warn("gangtile","Custom gang tile unavailable for "..owner..". Using the stock symbol.") end
+            return sprites[id] or nil
+        end
         local art=crests[id]
         if not art or not api.style_remove or not api.sprite_add or not api.sprite_remove then return nil end
         if sprites[id]~=nil then return sprites[id] or nil end
@@ -139,7 +154,8 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if type(api.style_add)~="function" then return nil end
         -- One leased style per faction, never a style per officer or per frame.
         local spec=looks[id]
-        local name,group,icon="operation_"..id,category(id),artwork(id)
+        local gangStyle=gangTiles[id] or (id:sub(1,6)=="Intel_" and gangTiles[id:sub(7)])
+        local name,group,icon=(if gangStyle then "gang_tile_v1_"..id else "operation_"..id),category(id),artwork(id)
         local stock=if spec then spec[1] else warehouse
         local tint=if spec then spec[2] else colors[id]
         -- VISE limits a categorized style with no explicit parent to its
