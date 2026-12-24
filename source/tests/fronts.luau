@@ -998,7 +998,14 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
             text_key=function(text) return #text end,
         }},
     }
+    -- Textures are painted four rows per tick; let all seven finish on this world first.
+    for _=1,160 do F.syncPins(w,C,vise) end
+    assert(spriteCount==7,"all seven textures should finish painting across ticks")
+    -- A fresh world table forces one clean rebuild with all cached icons ready.
+    w=quietWorld(716) w.fronts=f w.t=1
+    table.clear(added) table.clear(labels) removed=0 scaled=0 shortRange=0 lastScale=0
     F.syncPins(w,C,vise)
+    removed=0
     local standaloneGarages=0
     for _,g in ipairs(F.garages) do if g[8]==0 then standaloneGarages+=1 end end
     local propertyPins=#F.homes+standaloneGarages
@@ -1064,7 +1071,9 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     end
     assert(garagePin(garageId).style==byStyle.fronts_garage_owned.h,"owned standalone garage uses the blue garage icon")
     assert(garagePin(forSaleGarageId).style==byStyle.fronts_garage_for_sale.h,"unowned standalone garage uses the green garage icon")
-    assert(#labels==totalPins,"every pin should get a text label")
+    local labelCount=0
+    for _ in pairs(labels) do labelCount+=1 end
+    assert(labelCount==totalPins,"every pin should get a text label")
     assert(scaled==propertyPins and shortRange==propertyPins,"every property pin is tiny and hidden from the far radar")
     assert(lastScale==0.32,"home pins use the smallest readable scale")
     -- No rebuild when nothing changed (one-second throttle also passes).

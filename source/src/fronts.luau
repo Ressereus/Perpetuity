@@ -890,10 +890,10 @@ local HOME_STYLES={
 for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
 local HOME_PIN_SCALE=0.32
 local PIN_TEX=64
-local pins={ids={},styles={},sprites={},sig=nil,at=0,world=nil}
+local pins={ids={},styles={},sprites={},queue={},job=nil,sig=nil,at=0,world=nil}
 -- Smooth vector-style badges drawn at 64x64 with signed-distance shapes and
 -- supersampling, instead of upscaled 8x8 pixel art. One texture per style.
-local function pinRgba(art,color)
+local function newPinPainter(art,color)
     local function sdCircle(x,y,cx,cy,r)
         local dx,dy=x-cx,y-cy
         return math.sqrt(dx*dx+dy*dy)-r
@@ -951,8 +951,7 @@ local function pinRgba(art,color)
     local tr,tg,tb=r0+(255-r0)*.24,g0+(255-g0)*.24,b0+(255-b0)*.24
     local br,bg,bb=r0*.78,g0*.78,b0*.78
     local W=PIN_TEX
-    local out=table.create(W)
-    for py=0,W-1 do
+    return function(py)
         local line=table.create(W)
         for px=0,W-1 do
             local cov=0
@@ -974,9 +973,36 @@ local function pinRgba(art,color)
             end
             line[px+1]=string.char(math.floor(r+.5),math.floor(g+.5),math.floor(b+.5),255)
         end
-        out[py+1]=table.concat(line)
+        return table.concat(line)
     end
-    return table.concat(out)
+end
+local function queuePin(key)
+    for _,k in ipairs(pins.queue) do if k==key then return end end
+    table.insert(pins.queue,key)
+end
+-- Rendering one 64x64 texture takes more VM steps than one VISE tick allows.
+-- Paint four rows per tick, then rebuild the pins as each icon becomes ready.
+local function pumpSprites(gm)
+    if not pins.job and #pins.queue>0 then
+        local key=table.remove(pins.queue,1)
+        local spec=HOME_STYLES[key]
+        pins.job={key=key,painter=newPinPainter(spec.art,spec.color),rows=table.create(PIN_TEX),py=0}
+    end
+    local job=pins.job
+    if not job then return end
+    for _=1,4 do
+        if job.py>=PIN_TEX then break end
+        job.rows[job.py+1]=job.painter(job.py)
+        job.py+=1
+    end
+    if job.py>=PIN_TEX then
+        local spec=HOME_STYLES[job.key]
+        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..job.key,{shape="rounded",fit="inside",width=PIN_TEX,height=PIN_TEX,
+            rgba=table.concat(job.rows),rim=5,rim_color=spec.color,ground=spec.color})
+        pins.sprites[job.key]=if oks and type(id)=="number" and id>0 then id else false
+        pins.job=nil
+        pins.sig=nil pins.at=0
+    end
 end
 local function removeBlip(vise,id)
     local b=buffer.create(4)
@@ -985,6 +1011,8 @@ local function removeBlip(vise,id)
 end
 function F.syncPins(w,C,vise)
     if type(vise)~="table" then return end
+    local gm=vise.gameui and vise.gameui.map
+    if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
     if pins.world~=w then
         for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
         table.clear(pins.ids)
@@ -1013,7 +1041,6 @@ function F.syncPins(w,C,vise)
     for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
     table.clear(pins.ids)
     pins.sig=sig
-    local gm=vise.gameui and vise.gameui.map
     local function style(key)
         if pins.styles[key] then return pins.styles[key] end
         local h
@@ -1023,13 +1050,11 @@ function F.syncPins(w,C,vise)
             if spec then
                 local icon=pins.sprites[key]
                 if icon==nil then
-                    icon=false
                     if type(gm.sprite_add)=="function" then
-                        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..key,{shape="rounded",fit="inside",width=PIN_TEX,height=PIN_TEX,
-                            rgba=pinRgba(spec.art,spec.color),rim=5,rim_color=spec.color,ground=spec.color})
-                        if oks and type(id)=="number" and id>0 then icon=id end
+                        queuePin(key)
+                        return nil
                     end
-                    pins.sprites[key]=icon
+                    icon=false pins.sprites[key]=false
                 end
                 if icon then opts.sprite=icon opts.sprite_color=0xFFFFFF opts.frame_color=0x15242E end
             end
@@ -1041,7 +1066,9 @@ function F.syncPins(w,C,vise)
         return h
     end
     local function addPin(key,label,x,y,z)
-        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),x,y,z)
+        local h=style(key)
+        if not h then return end
+        local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",h,x,y,z)
         if ok and type(blip)=="number" and blip>0 then
             pcall(vise.native.call,"MAP::SET_BLIP_SCALE","i32,f32->",blip,HOME_PIN_SCALE)
             pcall(vise.native.call,"MAP::SET_BLIP_AS_SHORT_RANGE","i32,b->",blip,true)
