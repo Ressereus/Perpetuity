@@ -878,12 +878,6 @@ end
 local BLIP_STYLE=0xFA79D23F
 local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
 local HOME_GREEN,HOME_BLUE,HOME_AMBER=0x4ADE80,0x45C4FF,0xFFB347
-local HOME_ART={
-    house={0x18,0x3C,0x7E,0xFF,0xDB,0xDB,0xFF,0xDB},
-    house_garage={0x18,0x3C,0x7E,0xFF,0xCF,0xC7,0xFF,0xC7},
-    garage={0x7E,0xFF,0xC3,0xDB,0xC3,0xDB,0xC3,0xFF},
-    rented={0x00,0x78,0xCF,0xCF,0x79,0x01,0x01,0x00},
-}
 local HOME_STYLES={
     home_house_for_sale={art="house",color=HOME_GREEN},
     home_house_owned={art="house",color=HOME_BLUE},
@@ -895,17 +889,94 @@ local HOME_STYLES={
 }
 for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
 local HOME_PIN_SCALE=0.32
+local PIN_TEX=64
 local pins={ids={},styles={},sprites={},sig=nil,at=0,world=nil}
-local function pinRgba(rows,color)
-    local function rgba(c) return string.char(bit32.rshift(c,16),bit32.extract(c,8,8),bit32.band(c,255),255) end
-    local bg,fg=rgba(color),rgba(0x101926)
-    local pixels=table.create(8)
-    for y=1,8 do
-        local line=""
-        for x=7,0,-1 do line..=string.rep(if bit32.extract(rows[y],x)==1 then fg else bg,3) end
-        pixels[y]=string.rep(line,3)
+-- Smooth vector-style badges drawn at 64x64 with signed-distance shapes and
+-- supersampling, instead of upscaled 8x8 pixel art. One texture per style.
+local function pinRgba(art,color)
+    local function sdCircle(x,y,cx,cy,r)
+        local dx,dy=x-cx,y-cy
+        return math.sqrt(dx*dx+dy*dy)-r
     end
-    return table.concat(pixels)
+    local function sdBox(x,y,cx,cy,hx,hy,r)
+        local qx,qy=math.abs(x-cx)-hx+r,math.abs(y-cy)-hy+r
+        return math.sqrt(math.max(qx,0)^2+math.max(qy,0)^2)+math.min(math.max(qx,qy),0)-r
+    end
+    local function sdSegment(x,y,ax,ay,bx,by,r)
+        local pax,pay=x-ax,y-ay
+        local bax,bay=bx-ax,by-ay
+        local h=math.clamp((pax*bax+pay*bay)/(bax*bax+bay*bay),0,1)
+        local dx,dy=pax-bax*h,pay-bay*h
+        return math.sqrt(dx*dx+dy*dy)-r
+    end
+    local glyph
+    if art=="house" then
+        glyph=function(x,y)
+            local body=sdBox(x,y,0,.16,.50,.46,.10)
+            local roof=math.min(sdSegment(x,y,-.68,-.10,0,-.68,.11),sdSegment(x,y,0,-.68,.68,-.10,.11))
+            local door=sdBox(x,y,0,.36,.14,.26,.06)
+            return math.max(math.min(body,roof),-door)
+        end
+    elseif art=="house_garage" then
+        glyph=function(x,y)
+            local body=sdBox(x,y,-.34,.14,.34,.44,.08)
+            local roof=math.min(sdSegment(x,y,-.82,-.12,-.34,-.66,.095),sdSegment(x,y,-.34,-.66,.14,-.12,.095))
+            local door=sdBox(x,y,-.34,.34,.105,.24,.05)
+            local house=math.max(math.min(body,roof),-door)
+            local gx=.50
+            local frame=math.max(sdBox(x,y,gx,.24,.37,.36,.08),-sdBox(x,y,gx,.28,.26,.25,.035))
+            local slat1=sdSegment(x,y,gx-.25,.17,gx+.25,.17,.032)
+            local slat2=sdSegment(x,y,gx-.25,.31,gx+.25,.31,.032)
+            return math.min(house,frame,slat1,slat2)
+        end
+    elseif art=="garage" then
+        glyph=function(x,y)
+            local frame=math.max(sdBox(x,y,0,.08,.64,.58,.12),-sdBox(x,y,0,.12,.47,.42,.05))
+            local roof=sdSegment(x,y,-.62,-.56,.62,-.56,.055)
+            local s1=sdSegment(x,y,-.45,-.06,.45,-.06,.048)
+            local s2=sdSegment(x,y,-.45,.13,.45,.13,.048)
+            local s3=sdSegment(x,y,-.45,.32,.45,.32,.048)
+            return math.min(frame,roof,s1,s2,s3)
+        end
+    else
+        glyph=function(x,y)
+            local ring=math.max(sdCircle(x,y,-.40,-.02,.34),-sdCircle(x,y,-.40,-.02,.16))
+            local shaft=sdSegment(x,y,-.08,-.02,.72,-.02,.095)
+            local tooth1=sdSegment(x,y,.40,-.02,.40,.26,.075)
+            local tooth2=sdSegment(x,y,.62,-.02,.62,.34,.075)
+            return math.min(ring,shaft,tooth1,tooth2)
+        end
+    end
+    local r0,g0,b0=bit32.rshift(color,16),bit32.extract(color,8,8),bit32.band(color,255)
+    local tr,tg,tb=r0+(255-r0)*.24,g0+(255-g0)*.24,b0+(255-b0)*.24
+    local br,bg,bb=r0*.78,g0*.78,b0*.78
+    local W=PIN_TEX
+    local out=table.create(W)
+    for py=0,W-1 do
+        local line=table.create(W)
+        for px=0,W-1 do
+            local cov=0
+            for sy=0,1 do
+                for sx=0,1 do
+                    local nx=((px+(sx+.5)*.5)/W)*2-1
+                    local ny=((py+(sy+.5)*.5)/W)*2-1
+                    if glyph(nx,ny)<=0 then cov+=.25 end
+                end
+            end
+            local nx,ny=((px+.5)/W)*2-1,((py+.5)/W)*2-1
+            local t=math.clamp((ny+1)*.5,0,1)
+            local r,g,b=tr+(br-tr)*t,tg+(bg-tg)*t,tb+(bb-tb)*t
+            local glow=math.max(0,1-((nx+.32)^2+(ny+.42)^2)/1.4)*.10
+            r=r+(255-r)*glow g=g+(255-g)*glow b=b+(255-b)*glow
+            if glyph(nx,ny-.045)<=0 then r=r*.82 g=g*.82 b=b*.82 end
+            if cov>0 then
+                r=r+(255-r)*cov g=g+(249-g)*cov b=b+(240-b)*cov
+            end
+            line[px+1]=string.char(math.floor(r+.5),math.floor(g+.5),math.floor(b+.5),255)
+        end
+        out[py+1]=table.concat(line)
+    end
+    return table.concat(out)
 end
 local function removeBlip(vise,id)
     local b=buffer.create(4)
@@ -954,8 +1025,8 @@ function F.syncPins(w,C,vise)
                 if icon==nil then
                     icon=false
                     if type(gm.sprite_add)=="function" then
-                        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..key,{shape="rounded",fit="inside",width=24,height=24,
-                            rgba=pinRgba(HOME_ART[spec.art],spec.color),rim=4,rim_color=spec.color,ground=spec.color})
+                        local oks,id=pcall(gm.sprite_add,"fronts_pin_"..key,{shape="rounded",fit="inside",width=PIN_TEX,height=PIN_TEX,
+                            rgba=pinRgba(spec.art,spec.color),rim=5,rim_color=spec.color,ground=spec.color})
                         if oks and type(id)=="number" and id>0 then icon=id end
                     end
                     pins.sprites[key]=icon
