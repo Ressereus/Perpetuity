@@ -5,6 +5,31 @@ return function(C,S)
     local function group(id)
         return C.groups[id].label
     end
+    -- Read-only fog of war shared by the map and every menu. A site is known
+    -- once the player has discovered it, holds it, or currently follows an
+    -- event that names it. Older runners without discovery data keep all sites.
+    function S.known(w,i)
+        if type(S.discovered)~="function" then return true end
+        local b=w.bases and w.bases[i]
+        if not b or not C.sites[i] or C.sites[i].retired then return false end
+        if S.discovered(w,i) or b.owner==C.player or b.vacantUntil or b.tasks or w.hq==i then return true end
+        local j=w.job
+        if j and j.site==i then return true end
+        if w.war and w.war.site==i then return true end
+        if w.plan and w.plan.site==i then return true end
+        if w.claim and w.claim.site==i then return true end
+        return S.informed and S.informed(w,i) or false
+    end
+    function S.explored(w)
+        local found,total=0,0
+        for i,p in ipairs(C.sites) do
+            if not p.retired then
+                total+=1
+                if S.known(w,i) then found+=1 end
+            end
+        end
+        return found,total-found,total
+    end
     local function post(b)
         local empty=b.owner=="Vacant" or b.head.due
         return table.concat({b.owner,if empty then 0 else b.head.uid,
@@ -122,9 +147,11 @@ return function(C,S)
             a.labels[id]=group(id)
             a.counts[id]=0
         end
-        for i,b in ipairs(w.bases) do if not C.sites[i].retired then a.owners[i]=b.owner end end
-        for k=1,n do a.owners[rows[k].i]=rows[k].old end
-        for _,id in pairs(a.owners) do a.counts[id]+=1 end
+        for i,b in ipairs(w.bases) do if not C.sites[i].retired and S.known(w,i) then a.owners[i]=b.owner end end
+        for k=1,n do local r=rows[k] if a.owners[r.i] then a.owners[r.i]=r.old end end
+        a.found=0
+        for _,id in pairs(a.owners) do a.counts[id]+=1 a.found+=1 end
+        a.hidden=C.siteCount-a.found
         -- Compare the selected map with the present. Multiple transfers of
         -- one site only count once, and taking it back cancels the change.
         a.changed={} a.gained=0 a.lost=0 a.different=0
@@ -146,7 +173,7 @@ return function(C,S)
         a.starting={} a.transfers=0 a.touched=0 a.peak=0
         for _,id in ipairs(a.order) do a.starting[id]=0 end
         for i,s in ipairs(C.sites) do
-            if s.retired then continue end
+            if s.retired or not a.owners[i] then continue end
             a.starting[s.owner]+=1
             local n=a.moves[i]
             if n>0 then a.transfers+=n a.touched+=1 end

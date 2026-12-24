@@ -2956,6 +2956,9 @@ assert(hook and w.job and w.job.site==(if cfg.hunts then 0 else 3))
 assert(not table.find(drawn,"New message from John Dog"),"resume replayed an old offer")
 local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
+-- Every site is discovered here so the map and family menus can be exercised
+-- in full. Fog-of-war behavior is covered by discovery.luau.
+for i,site in ipairs(World.sites) do if not site.retired then S.discover(w,i) end end
 local function tap(k) advance(1,k) advance(1) end
 tap("F3")
 for _,tab in ipairs({1,3,4,5,6,8,9,7}) do

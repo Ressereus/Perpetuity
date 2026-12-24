@@ -3073,7 +3073,7 @@ assert(motel and w.bases[motel].owner~=World.player)
 local owner=w.bases[motel].owner
 local price=S.bank.raidCost(crew)
 assert(price==390)
-tab(4) tap("DPAD_DOWN")
+S.discover(w,motel) tab(4) tap("DPAD_DOWN")
 for _=1,#view.atlas.order do
     if view.atlas.selectedOwner==owner then break end
     tap("DPAD_DOWN")

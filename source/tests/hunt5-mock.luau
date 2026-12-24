@@ -3286,7 +3286,7 @@ if not lethal then
     enter("F3") enter("Q")
     if view.tabs then enter("DOWN") end
     for _=1,10 do enter("DOWN") end
-    assert(view.selected==11 and #view.settings==16 and view.settings[11][1]=="Easy contract mode")
+    assert(view.selected==11 and #view.settings==17 and view.settings[11][1]=="Easy contract mode")
     assert(view.settings[11][2]=="Off" and not w.options.easy and view.settings[14][1]=="Map Key")
     assert(view.settings[15][1]=="Menu hotkey" and view.settings[16][1]=="Restart mod")
     enter("ENTER")

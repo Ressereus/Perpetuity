@@ -19,6 +19,10 @@ local intelLabel=allowance(48)
 local searchLabel=allowance(48)
 local function mapMarkers(vise,Nav,C,log,S,cfg)
     local m={}
+    local function known(w,i)
+        if type(S.known)=="function" then return S.known(w,i) end
+        return type(S.discovered)~="function" or S.discovered(w,i)
+    end
     local tracker=Nav.BlipTracker.new()
     local bridge=vise.gameui or {}
     local objective=0x1857A152 -- BLIP_STYLE_OBJECTIVE, drawn on the 1.0.2.1 radar
@@ -402,8 +406,13 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         local job=kind=="Contract"
         local war,planned=kind=="War",kind=="Planned"
         local officer=if kind=="Intel" then b.head.uid else nil
-        local show=w.options.sites or highlight or job or war or planned or officer~=nil or kind=="Objectives" or (w.claim~=nil and w.claim.site==i)
         local old=sites[i]
+        local show=(w.options.sites and known(w,i)) or highlight or job or war or planned or officer~=nil or kind=="Objectives" or (w.claim~=nil and w.claim.site==i)
+        if not show then
+            if old then remove(old) sites[i]=nil end
+            hidden[i]=nil arrivals[i]=nil
+            return
+        end
         -- The expanded HUD ignores the stock safehouse range. Only cull our
         -- untracked property icons. An actual GPS route owns its blip handle.
         if focusX and show and not highlight and not gps and not (w.claim and w.claim.site==i)
@@ -798,7 +807,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
             m.clearLeader() return
         end
         -- Streaming a distant hideout by itself never identifies its officer.
-        if not job and b.owner~=C.player and S and S.located and not S.located(w,i) then
+        if not job and (not known(w,i) or (S.located and b.owner~=C.player and not S.located(w,i))) then
             m.clearLeader()
             return
         end
@@ -881,6 +890,7 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
     end
     function m.siteGPS(w,i)
         if not C.sites[i] or C.sites[i].retired then return false,"Operation unavailable." end
+        if not known(w,i) then return false,"Operation unavailable." end
         site(w,i,not w.options.sites or tracked==i,nil,true)
         local ok,why=route(sites[i],"Operation",true,w.t)
         if ok then following=nil end

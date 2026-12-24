@@ -28,12 +28,12 @@ return function(C,cfg)
         f.men=math.min(36,f.men+n)
         f.supply=math.min(100,f.supply+n*4)
     end
-    function T.summary(w,t,budget)
+    function T.summary(w,t,budget,S)
         local f=w.families[t.id]
         local gross,cost,count=0,0,0
         for i,b in ipairs(w.bases) do
             local site=C.sites[i]
-            if b.owner==t.id and not b.vacantUntil and not b.tasks and not site.retired then
+            if b.owner==t.id and not b.vacantUntil and not b.tasks and not site.retired and (not S or not S.known or S.known(w,i)) then
                 gross+=site.rate+bonus(b)
                 cost+=overhead(site)
                 count+=1

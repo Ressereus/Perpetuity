@@ -46,35 +46,38 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local padInput=Controller(vise.input,cfg,call,log,vise.events)
     local operations={}
     for i,p in ipairs(C.sites) do if not p.retired then table.insert(operations,i) end end
-    local order,owners={},{}
+    local knownSites,owners={},{}
+    local order={}
     for n,id in ipairs(S.teams) do order[id]=n end
+    -- Only discovered operations enter the public map list. Active contracts,
+    -- disputes and takeovers remain visible because S.known includes them.
     local function groupSites()
-        local changed=false
+        local selected=if ui.sorted then knownSites[ui.ops] else nil
+        table.clear(knownSites) table.clear(owners)
         for i,b in ipairs(w.bases) do
-            if owners[i]~=b.owner then changed=true owners[i]=b.owner end
+            if not C.sites[i].retired and S.known(w,i) then owners[i]=b.owner table.insert(knownSites,i) end
         end
-        if changed then
-            local selected=if ui.sorted then operations[ui.ops] else nil
-            table.sort(operations,function(a,b)
-                local x,y=owners[a],owners[b]
-                if x==y then return C.sites[a].label<C.sites[b].label end
-                return (order[x] or 100)<(order[y] or 100)
-            end)
-            if selected then ui.ops=table.find(operations,selected) end
-        end
+        table.sort(knownSites,function(a,b)
+            local x,y=owners[a],owners[b]
+            if x==y then return C.sites[a].label<C.sites[b].label end
+            return (order[x] or 100)<(order[y] or 100)
+        end)
+        if selected then ui.ops=table.find(knownSites,selected) or 1 end
         -- Land on the contested site once on entry. Keep the cursor stable while browsing.
         if not ui.sorted then
             local event=w.war or w.plan or w.claim
-            if event then ui.ops=table.find(operations,event.site) or 1
+            if event then ui.ops=table.find(knownSites,event.site) or 1
             else
                 local earliest=math.huge
-                for k,i in ipairs(operations) do
+                for k,i in ipairs(knownSites) do
                     local due=if w.bases[i].tasks then 0 else w.bases[i].vacantUntil
                     if due and due<earliest then earliest=due ui.ops=k end
                 end
             end
         end
         ui.sorted=true
+        ui.ops=math.clamp(ui.ops or 1,1,math.max(1,#knownSites))
+        return knownSites
     end
     GameKit.install({hooks={},busy=function() return ui.open end})
     local map=MapMarkers(vise,Nav,C,log,S,cfg)
@@ -644,6 +647,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function openSite(i)
         flush()
         local b=w.bases[i]
+        S.discover(w,i)
         local a=w.war and w.war.site==i and w.war
         local guard=if not b.vacantUntil and b.vets then S.line(w,i)[1] else nil
         rt.scene={i=i,uid=b.head.uid,owner=if b.vacantUntil then CREW else b.owner,handoff=b.vacantUntil,center=C.sites[i],battle=a and a.attacker or nil,
@@ -2205,11 +2209,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     -- silently redirect the player to a different officer or operation.
     local function atlasInput(dx,dy,enter)
         local a=S.city.overview(w)
+        local sites=knownSites
         if ui.atlas=="sites" then
             if enter then ui.atlas=nil
             elseif dx>0 then ui.atlas="owners"
-            elseif dy~=0 then ui.ops=(ui.ops-1+dy)%#operations+1 end
-            ui.owner=a.owners[operations[ui.ops]]
+            elseif dy~=0 and #sites>0 then ui.ops=(ui.ops-1+dy)%#sites+1 end
+            if sites[ui.ops] then ui.owner=a.owners[sites[ui.ops]] end
             return
         end
         local id=ui.owner
@@ -2219,18 +2224,18 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local last=#a.order-(if a.counts.Vacant==0 then 1 else 0)
             ui.owner=a.order[math.clamp(index+dy,1,last)]
         elseif dx<0 or (enter and id=="Vacant") then
-            if a.owners[operations[ui.ops]]~=id then
-                for k,i in ipairs(operations) do
-                    if a.owners[i]==id then ui.ops=k break end
-                end
+            local pick
+            if a.owners[sites[ui.ops]]==id then pick=ui.ops
+            else
+                for k,i in ipairs(sites) do if a.owners[i]==id then pick=k break end end
             end
-            ui.owner=a.owners[operations[ui.ops]]
-            ui.atlas="sites"
+            if pick then ui.ops=pick ui.owner=a.owners[sites[ui.ops]] ui.atlas="sites" end
             if enter then ui.atlas=nil end
         elseif enter or dx>0 then
             ui.fam=table.find(S.teams,id)
             ui.branch=S.command(w,id)[1] ui.lastFamilySite=nil
-            ui.familySite=if a.owners[operations[ui.ops]]==id then operations[ui.ops] else nil
+            local current=sites[ui.ops]
+            ui.familySite=if current and a.owners[current]==id then current else nil
             ui.routeWarning=nil
             ui.treeFocus=false
             ui.atlas=nil
@@ -2407,7 +2412,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif ui.timeline then ui.timeline=nil
             elseif ui.siteAction then ui.siteAction=nil
             elseif ui.tab==4 and not ui.tabs then
-                ui.atlas="sites" ui.owner=w.bases[operations[ui.ops]].owner ui.routeWarning=nil
+                if knownSites[ui.ops] then ui.atlas="sites" ui.owner=w.bases[knownSites[ui.ops]].owner ui.routeWarning=nil
+                else ui.atlas="owners" ui.owner=CREW ui.routeWarning=nil end
             elseif ui.inspect then
                 local frames=ui.inspect.report and ui.inspect.report.frames
                 if not ui.selectHit and frames and #frames>1 then ui.selectHit=true ui.zoom=1
@@ -2529,8 +2535,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 end
             else components.siteView.familyInput(ui,w,S,C,rt,dx,dy,enter,action,leaveFamily) end
         elseif ui.tab==4 then
-            local site=operations[ui.ops]
-            local owned=w.bases[site].owner==CREW
+            local sites=groupSites()
+            local site=sites[ui.ops]
+            local owned=site~=nil and w.bases[site].owner==CREW
             if ui.team then
                 if not owned or site~=ui.team.manage then ui.team=nil ui.siteAction=nil
                 elseif Team.input(ui.team,w,S,C,journal,dx,dy,enter) then
@@ -2540,8 +2547,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif ui.atlas then
                 atlasInput(dx,dy,enter)
             elseif ui.siteAction then
-                if enter then
-                    if ui.siteAction==1 then rt.gpsSite=operations[ui.ops]
+                if not site then ui.siteAction=nil
+                elseif enter then
+                    if ui.siteAction==1 then rt.gpsSite=site
                     elseif ui.siteAction==2 then ui.timeline=true
                     elseif ui.siteAction==4 then
                         if owned then ui.team=Team.forSite(w,S,C,journal,site)
@@ -2551,10 +2559,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     ui.siteAction=nil ui.routeWarning=nil
                 elseif dx<0 then ui.siteAction=nil
                 elseif dy~=0 then ui.siteAction=math.clamp(ui.siteAction+dy,1,if w.bases[site].owner=="Vacant" and not w.bases[site].vacantUntil then 3 else 4) end
+            elseif not site then
+                if dy<0 and not ui.timeline then ui.atlas="owners" ui.owner=CREW ui.routeWarning=nil end
             elseif dy<0 and ui.ops==1 and not ui.timeline then ui.atlas="sites" ui.owner=w.bases[site].owner ui.routeWarning=nil
-            elseif dy~=0 then ui.ops=math.clamp(ui.ops+dy,1,#operations) ui.routeWarning=nil
+            elseif dy~=0 then ui.ops=math.clamp(ui.ops+dy,1,#sites) ui.routeWarning=nil
             elseif ui.timeline then
-                if enter then rt.gpsSite=operations[ui.ops] end
+                if enter then rt.gpsSite=site end
             elseif enter or dx>0 then ui.siteAction=1 ui.routeWarning=nil padInput.gate() end
         elseif ui.tab==8 then
             Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
@@ -2983,9 +2993,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             v.title="Options"
             v.slot=slot
             v.hotkeys,v.activeKey=padInput.hotkeys,padInput.keyName
-            local seen=0
+            local seen,found=0,S.explored(w)
             for _,i in ipairs(operations) do if S.discovered(w,i) then seen+=1 end end
-            v.settings=Fronts.options(ui,o,cfg,seen,#operations)
+            v.settings=Fronts.options(ui,o,cfg,seen,#operations,found)
             v.selected=ui.option
             v.nav="Setting"
             v.primary=if ui.option==#v.settings-1 then (if ui.restartConfirm then "Confirm" else "Restart") elseif ui.option==#v.settings then (if ui.resetConfirm then "Confirm" else "Reset") elseif ui.option==14 then "Open" elseif ui.option>=2 and ui.option<=7 or ui.option==15 then "Choose" else "Toggle"
@@ -3007,16 +3017,20 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         elseif ui.raidOrder then
             components.orders.view(v,ui.raidOrder,w,S,C,rt,dist)
         elseif v.tab==4 and not ui.fam then
-            groupSites()
-            v.sites=C.sites v.owners=owners
+            local sites=groupSites()
+            local count=#sites
+            local found,remaining,total=S.explored(w)
+            v.sites=C.sites v.owners=owners v.found=found v.remaining=remaining v.all=total
             if ui.team then
-                if ui.team.manage==operations[ui.ops] and w.bases[ui.team.manage].owner==CREW then
+                if ui.team.manage==sites[ui.ops] and w.bases[ui.team.manage].owner==CREW then
                     Team.view(v,ui.team,w,S,C,journal)
                     return v
                 end
                 ui.team=nil ui.siteAction=nil
             end
-            if ui.siteAction==4 and w.bases[operations[ui.ops]].owner=="Vacant" and not w.bases[operations[ui.ops]].vacantUntil then ui.siteAction=nil end
+            local site=sites[ui.ops]
+            if not site then ui.siteAction=nil ui.timeline=nil
+            elseif ui.siteAction==4 and w.bases[site].owner=="Vacant" and not w.bases[site].vacantUntil then ui.siteAction=nil end
             if ui.tabs or ui.atlas then
                 v.atlas=S.city.overview(w)
                 v.back=if ui.tabs then "Close" elseif ui.atlas=="sites" then "Owners" else "Tabs"
@@ -3024,9 +3038,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if ui.atlas then
                     local a=v.atlas
                     if ui.atlas=="sites" then
-                        a.selectedSite=operations[ui.ops]
-                        ui.owner=a.owners[a.selectedSite]
-                        v.primary="Browse sites"
+                        a.selectedSite=site
+                        if a.selectedSite then ui.owner=a.owners[a.selectedSite] end
+                        v.primary=if a.selectedSite then "Browse sites" else nil
                     else
                         if ui.owner=="Vacant" and a.counts.Vacant==0 then ui.owner=CREW end
                         v.primary=if ui.owner=="Vacant" then "Browse sites" else "Open family"
@@ -3043,35 +3057,35 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 v.exit=site.label.."   /   "..(if cl.tasks then "Finish site objectives ("..cl.tasks..")" else "Move "..left.." m farther away")
             end
             local rows=if cl then 7 else 8
-            local first=math.clamp(ui.ops-3,1,#operations-rows+1)
-            v.ops={} v.first=first v.total=#operations v.selected=ui.ops-first+1
-            v.nav="Operation" v.primary="Actions"
+            local first=if count==0 then 1 else math.clamp(ui.ops-3,1,math.max(1,count-rows+1))
+            v.ops={} v.first=first v.total=count v.selected=ui.ops-first+1
+            v.nav=if count>0 then "Operation" else nil
+            v.primary=if count>0 then "Actions" else nil
             v.siteAction=ui.siteAction
             if ui.siteAction then
                 v.nav="Action" v.primary="Select" v.back="List"
                 if ui.siteAction==2 then
-                    local old=S.city.timeline(w,operations[ui.ops])[2]
+                    local old=S.city.timeline(w,site)[2]
                     v.hint=if old then "Previous   /   "..(S.displayName(old) or old.label) else "No earlier leaders recorded."
                 elseif ui.siteAction==3 then
                     v.hint="Campaign totals and changes in ownership across Leonida."
-                elseif ui.siteAction==4 then v.hint=if w.bases[operations[ui.ops]].owner==CREW then "Choose a manager from your roster and compare income and defense." elseif w.bases[operations[ui.ops]].vacantUntil then "Pay from crew reserves to send a recruit from your reserve to take charge." else "Review the deployment cost before sending your crew."
+                elseif ui.siteAction==4 then v.hint=if w.bases[site].owner==CREW then "Choose a manager from your roster and compare income and defense." elseif w.bases[site].vacantUntil then "Pay from crew reserves to send a recruit from your reserve to take charge." else "Review the deployment cost before sending your crew."
                 end
             end
             if ui.timeline then
                 v.back="Sites"
                 v.primary="GPS site"
-                v.timeline=S.city.timeline(w,operations[ui.ops])
-                v.lastHit=S.contracts.last(w,operations[ui.ops])
+                v.timeline=S.city.timeline(w,site)
+                v.lastHit=S.contracts.last(w,site)
                 for _,entry in ipairs(v.timeline) do
-                    local site=operations[ui.ops]
                     local hidden=entry.uid~=0 and entry.uid==w.bases[site].head.uid and not S.located(w,site)
                     entry.name=if hidden then "Officer unidentified" else S.displayName(entry)
                     entry.age=S.city.age(w.world-entry.at)
                 end
             end
             v.warning=ui.routeWarning
-            for k=first,math.min(first+rows-1,#operations) do
-                local i=operations[k]
+            for k=first,math.min(first+rows-1,count) do
+                local i=sites[k]
                 table.insert(v.ops,components.siteView.operation(w,C,S,map,rt,i,dist,timeLeft))
             end
         elseif v.tab==3 then
@@ -3091,15 +3105,16 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local id=S.teams[ui.fam]
             local f=w.families[id]
             local land=S.command(w,id)
+            local located=S.command(w,id,true)
             if not table.find(land,ui.branch) then ui.branch=land[1] ui.treeFocus=false end
             v.kicker=string.format("FAMILY   %02d / %02d",ui.fam,#S.teams)
             v.title=C.groups[id].label
-            local tree={id=id,crew=id==CREW,lieutenants=S.lieutenants(#land),selected=table.find(land,ui.branch or 0),posts={},pinned=rt.pin==ui.branch}
+            local tree={id=id,crew=id==CREW,lieutenants=S.lieutenants(#land),siteCount=#located,selected=table.find(land,ui.branch or 0),posts={},pinned=rt.pin==ui.branch}
             v.tree=tree
             tree.profile=C.groups[id].profile
             tree.focus=ui.treeFocus
             tree.crewNote=if w.hq then "Home   /   "..C.sites[w.hq].label else "No home base selected"
-            S.bank.summary(w,tree,if id==CREW then S.crew.budget(w) else nil)
+            S.bank.summary(w,tree,if id==CREW then S.crew.budget(w) else nil,S)
             tree.results=f.wins..(if f.wins==1 then " win" else " wins").."   /   "..f.loss..(if f.loss==1 then " loss" else " losses")
             if id~=CREW then
                 local r=S.relation(w,id,CREW)
@@ -3113,7 +3128,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     site=if known then C.sites[i].label elseif sought then "Seeking lead" else "Location unknown",
                     down=known and cl and cl.site==i,job=known and j and j.site==i,war=known and a and a.site==i,planned=known and w.plan and w.plan.site==i})
             end
-            components.siteView.familySites(v,ui,w,S,C,rt,map,land,dist,timeLeft)
+            components.siteView.familySites(v,ui,w,S,C,rt,map,located,dist,timeLeft)
             if tree.selected then
                 local officer=w.bases[ui.branch].head
                 if officer.due then
@@ -3652,7 +3667,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 rt.pin=nil rt.leadPin=nil
             end
         end
-        local siteRequest=components.siteView.requestedSite(rt.gpsSite,ui,w,S,operations)
+        local siteRequest=components.siteView.requestedSite(rt.gpsSite,ui,w,S,knownSites)
         rt.gpsSite=nil
         if siteRequest then
             local ok,msg=map.siteGPS(w,siteRequest)

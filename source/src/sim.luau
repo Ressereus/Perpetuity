@@ -497,17 +497,17 @@ local function campaign(C, cfg)
         return true
     end
 
-    function S.land(w, id)
+    function S.land(w, id, known)
         local list, rate = {},0
         for i,b in ipairs(w.bases) do
-            if b.owner==id and not C.sites[i].retired then table.insert(list,i) rate+=if id==CREW then crew.rate(w,i) else C.sites[i].rate end
+            if b.owner==id and not C.sites[i].retired and (not known or S.known(w,i)) then table.insert(list,i) rate+=if id==CREW then crew.rate(w,i) else C.sites[i].rate end
         end
         return list,rate
     end
 
     -- A site is the stable branch identifier, even after a succession.
-    function S.command(w,id)
-        local list=S.land(w,id)
+    function S.command(w,id,known)
+        local list=S.land(w,id,known)
         table.sort(list,function(i,j)
             local a,b=C.sites[i].rate,C.sites[j].rate
             return if a==b then i<j else a>b
@@ -876,6 +876,7 @@ local function campaign(C, cfg)
         local old=b.owner
         if not Fronts.protect(w,C,S,old,winner,cfg) then return false end
         city.track(w,i)
+        if winner==CREW then S.discover(w,i) end
         b.tipUid=nil
         if w.seek==b.head.uid then w.seek=nil end
         if S.onDisplaced then S.onDisplaced(i) end

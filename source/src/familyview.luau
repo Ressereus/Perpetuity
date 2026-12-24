@@ -65,7 +65,7 @@ return function(v,rect,line,dot,label,paragraph,headingFit,face,width,badge,colo
         label(text,x,129,322,if active then white else body,face(26,true))
         if active then rect(x,165,48,4,accent,2) end
     end
-    title(x,"Territory",mapFocus and n>0)
+    title(x,"Territory",mapFocus and t.pins and #t.pins>0)
     title(left,if t.crew then "Crew assignments" else "Chain of command",not mapFocus and n>0)
     if locator then
         local project=locator(x,182,w,407,1)
@@ -113,6 +113,9 @@ return function(v,rect,line,dot,label,paragraph,headingFit,face,width,badge,colo
                 label("Income per cycle",x,752,250,muted,face(18))
                 label(dollars(op.rate),x+w-185,748,185,mint,bold,1)
             end
+        elseif t.pins and #t.pins==0 then
+            headingFit("No sites located",x,300,w,muted,28)
+            paragraph("Explore Leonida and approach local crews to reveal where this family operates.",x,344,w,muted,small,26,4)
         end
     end
     if n==0 then

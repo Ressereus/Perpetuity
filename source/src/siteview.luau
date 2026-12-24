@@ -135,7 +135,7 @@ function M.familyInput(ui,w,S,C,rt,dx,dy,enter,action,leave)
         if enter then action(true)
         else ui.branch=land[math.clamp((table.find(land,ui.branch) or 1)+dy,1,#land)] end
     else
-        local pins=M.pins(C,land)
+        local pins=M.pins(C,S.command(w,id,true))
         local k=findPin(pins,ui.familySite)
         if not k then return end -- never route a confirmation to a different site
         if enter then rt.gpsSite={id=ui.familySite,owner=id}

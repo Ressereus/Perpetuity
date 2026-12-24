@@ -8,7 +8,7 @@ local actions={"GPS site","Site history","Territory history","Assign Crew"}
 local selection={.086,.427,.859}
 local water={.078,.12,.134}
 return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,shore,landColor,night,rule,white,muted,pink,badge,
-    paragraph,width,rail,listRow,signalColor,mint,gold,text,locator)
+    paragraph,width,rail,listRow,signalColor,mint,gold,text,locator,Emblems)
     if v.ops then
         local function icon(p,x,y,r)
             if p.kind=="Operation" or p.kind=="Intel" then
@@ -17,6 +17,13 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             else badge(p.kind,x,y,r,colors[p.owner]) end
         end
         local row=v.ops[v.selected]
+        if not row then
+            label("Operations",54,137,360,white,face(28,true))
+            if v.all then label(v.found.." of "..v.all.." discovered   /   "..v.remaining.." remaining",54,168,560,muted,face(20)) end
+            label("No operations discovered yet",54,228,600,white,face(23))
+            paragraph("Explore Leonida and approach a local crew to reveal its operation on the map and in this list.",54,270,580,muted,face(20),28,3)
+            return
+        end
         local battle=v.conflict and v.conflict.site==row.id and v.conflict
         local kind=if battle then battle.kind else row.kind
         local tone=colors[row.owner] or text
@@ -119,7 +126,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             local project=locator(1072,270,320,411,1)
             local sx,sy,hx,hy
             for id,s in ipairs(v.sites) do
-                if s.retired then continue end
+                if s.retired or (v.owners and not v.owners[id]) then continue end
                 local x,y=project(s)
                 if id==row.id then sx,sy=x,y
                 elseif v.conflict and id==v.conflict.site then hx,hy=x,y
@@ -149,6 +156,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         -- next row, which must not affect the map or timeline.
         label("Operations",54,137,360,white,strong)
         label(v.first.." - "..(v.first+#v.ops-1).." of "..v.total,418,144,226,muted,small,1)
+        if v.all then label(v.found.." of "..v.all.." discovered   /   "..v.remaining.." remaining",54,168,560,muted,small) end
         local offset=if v.progress then 71 else 0
         if v.progress then
             label(v.progress,54,192,602,mint,face(22,true))
@@ -191,7 +199,8 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         for j=3,#p,2 do line(x(p[j-2]),y(p[j-1]),x(p[j]),y(p[j+1]),shore,1.6) end
     end
     label("Leonida",54,154,200,white,face(28,true))
-    label(a.sites.." operations",54,192,209,muted,small)
+    local found=if a.found then a.found else a.sites
+    label(if found>=a.sites then a.sites.." operations" else found.." of "..a.sites.." discovered   /   "..(a.sites-found).." remaining",54,192,340,muted,small)
     -- Place the key clear of the islands, including at smaller UI scales.
     dot(64,614,7,colors.Crew)
     label("Current owner",84,601,168,white,small)
@@ -209,7 +218,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
     line(606,726,606,734,muted,2)
     local raidX,raidY,siteX,siteY
     for i,s in ipairs(v.sites) do
-        if s.retired then continue end
+        if s.retired or not a.owners[i] then continue end
         local d=shift[i]
         local u=x(231+s.x*.022)+(if d then d[1] else 0)
         local z=y(204-s.y*.022)+(if d then d[2] else 0)
