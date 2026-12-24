@@ -130,7 +130,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return false
         end
         w=value or S.new(seed+tonumber(slot:sub(5))*1009)
-        if value then S.retireSites(w) S.recoverDiscovery(w,journal) end
+        if value then S.retireSites(w) end S.recoverDiscovery(w,journal)
         rt.takes=nil rt.arrivals=nil
         crewLabel()
         w.recordFrom=w.recordFrom or w.world

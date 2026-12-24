@@ -148,26 +148,44 @@ do
     assert(rows[1][3]:find("Undiscovered sites stay hidden",1,true))
 end
 
--- Older saves without seenSites recover only sites with durable traces of the
--- player's own encounters, never every site or unrelated families.
+-- Older saves recover only direct traces of the player's own presence. Family
+-- grudges, simulated wins, garrison survivors and nearby locals never count.
 do
     local w=world(303)
-    local a,b,c,d,e,f,g,h,k=active[15],active[16],active[17],active[18],active[19],active[20],active[21],active[22],active[23]
+    local a,b,c,d,e,f,g,h=active[15],active[16],active[17],active[18],active[19],active[20],active[21],active[22]
+    local p,q,r,s,k=active[23],active[24],active[25],active[26],active[27]
     assert(S.explored(w)==0)
-    w.bases[a].head.grudge=1
-    w.bases[b].head.wins=1
+    w.bases[a].head.hurtAt=10
+    w.bases[b].head.beat=1
     w.bases[c].vacantUntil=1234
-    w.bases[d].vets={{uid=9001,name="Survivor"}}
+    w.bases[d].tipUid=w.bases[d].head.uid
+    w.bases[h].owner=C.player
     w.losses={{site=e,name="Fallen",owner="Independent",uid=9002}}
-    w.locals={{site=f,name="Resident",owner="Independent",uid=9003}}
-    w.contacts="You fought them at "..C.sites[g].label.."."
-    local journal={blocks={{data="~1|GS|100|"..h.."|Independent|Witness|Member"}}}
+    w.contacts="You fought them at "..C.sites[f].label.."."
+    local journal={blocks={{data="~1|GS|100|"..g.."|Independent|Witness|Member"}}}
+    -- Simulated or inherited traces are decoys.
+    w.bases[p].head.grudge=1
+    w.bases[q].head.wins=2
+    w.bases[r].vets={{uid=9001,name="Survivor"}}
+    w.locals={{site=s,name="Resident",owner="Independent",uid=9003}}
+    -- The provisional dd477cd recovery is discarded, not trusted.
+    w.seenSites=","..p..","..q..","
     local added=S.recoverDiscovery(w,journal)
-    assert(added==8)
+    assert(added==8 and w.discoveryVersion==2)
     for _,i in ipairs({a,b,c,d,e,f,g,h}) do assert(S.discovered(w,i) and S.known(w,i)) end
-    assert(not S.discovered(w,k) and not S.known(w,k))
-    assert(S.recoverDiscovery(w,journal)==0,"recovery must be idempotent")
+    for _,i in ipairs({p,q,r,s,k}) do assert(not S.discovered(w,i) and not S.known(w,i)) end
     local found,remaining,total=S.explored(w)
     assert(found==8 and remaining==30 and total==38)
+    -- Once migrated, real discoveries made in play are preserved on later loads.
+    S.discover(w,k)
+    assert(S.recoverDiscovery(w,journal)==0,"recovery must be idempotent")
+    assert(S.discovered(w,k) and S.known(w,k))
+    found,remaining=S.explored(w)
+    assert(found==9 and remaining==29)
+    -- A brand-new campaign is stamped immediately so its first real finds persist.
+    local fresh=world(304)
+    assert(S.recoverDiscovery(fresh,nil)==0 and fresh.discoveryVersion==2 and S.explored(fresh)==0)
+    S.discover(fresh,a)
+    assert(S.recoverDiscovery(fresh,nil)==0 and S.discovered(fresh,a))
 end
 print("PASS discovered operations only on the map and menus, active events and owned sites visible, remaining count shared")

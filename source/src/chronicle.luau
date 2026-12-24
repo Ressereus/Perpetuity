@@ -31,11 +31,15 @@ return function(C,S)
         return found,total-found,total
     end
     -- Older campaigns were saved before every visit recorded seenSites. Rebuild
-    -- that list once from durable traces of the player's own encounters: held
-    -- or secured sites, identified officers, surviving defenders, grudges,
-    -- fights, losses, local residents, contacts and the encounter journal.
+    -- it once from direct evidence of the player's own presence: held or
+    -- secured sites, identified officers, fights involving the player, losses,
+    -- named contacts and the encounter journal. Family grudges, simulated
+    -- defence wins, garrison survivors and nearby locals are inherited or
+    -- assigned by the simulation and never prove that the player found a site.
+    -- Version 2 also discards the wider provisional recovery from dd477cd.
     function S.recoverDiscovery(w,journal)
         if type(w)~="table" or type(w.bases)~="table" or type(S.discover)~="function" then return 0 end
+        if w.discoveryVersion~=2 then w.seenSites=nil w.discoveryVersion=2 end
         local added={}
         local function mark(i)
             if type(i)=="number" and C.sites[i] and not C.sites[i].retired and not S.discovered(w,i) and not added[i] then
@@ -44,13 +48,12 @@ return function(C,S)
         end
         for i,b in ipairs(w.bases) do
             local h=b.head
-            if b.owner==C.player or b.vacantUntil or b.tasks or b.tipUid~=nil or (b.vets and #b.vets>0)
-                or (h and (h.hurtAt or (h.grudge or 0)>0 or (h.beat or 0)>0 or (h.wins or 0)>0 or h.tier)) then
+            if b.owner==C.player or b.vacantUntil or b.tasks or b.tipUid~=nil
+                or (h and (h.hurtAt or (h.beat or 0)>0 or h.tier)) then
                 mark(i)
             end
         end
         for _,loss in ipairs(w.losses or {}) do mark(loss.site) end
-        for _,resident in ipairs(w.locals or {}) do mark(resident.site) end
         if type(w.contacts)=="string" then
             for i,p in ipairs(C.sites) do
                 if not p.retired and string.find(w.contacts,p.label,1,true) then mark(i) end
