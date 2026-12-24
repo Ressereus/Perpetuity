@@ -912,6 +912,7 @@ local HOME_STYLES={
 }
 for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
 local PIN_TEX=64
+local PIN_BATCH=2
 -- VISE caches map sprites and styles by name across hot reloads. Keep a new
 -- versioned namespace whenever the artwork changes so old textures are not reused.
 local PIN_STYLE_PREFIX="living_v3_"
@@ -1003,6 +1004,7 @@ local function newPinPainter(art,color)
     end
 end
 local function queuePin(key)
+    if pins.job and pins.job.key==key then return end
     for _,k in ipairs(pins.queue) do if k==key then return end end
     table.insert(pins.queue,key)
 end
@@ -1032,7 +1034,7 @@ local function pumpSprites(gm)
             warn("Perpetuity fronts","Custom icon sprite unavailable for "..job.key.."; using stock coloured symbols.")
         end
         pins.job=nil
-        pins.sig=nil pins.at=0
+        if #pins.queue==0 then pins.sig=nil pins.at=0 end
     end
 end
 local function removeBlip(vise,id)
@@ -1043,11 +1045,21 @@ end
 function F.syncPins(w,C,vise)
     if type(vise)~="table" then return end
     local gm=vise.gameui and vise.gameui.map
-    -- text_key lives on vise.gameui, not on its map sub-table. Reading it
-    -- from the map left every property blip with its parent's stock name.
+    if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
+    if pins.world~=w then
+        for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
+        table.clear(pins.ids)
+        pins.sig,pins.at,pins.world=nil,0,w
+        pins.build=nil
+    end
+    if type(w.fronts)~="table" then return end
+    local f=F.ensure(w,C)
     local textKey=if vise.gameui and type(vise.gameui.text_key)=="function" then vise.gameui.text_key
         elseif gm and type(gm.text_key)=="function" then gm.text_key else nil
-    local function note(msg) if type(warn)=="function" then warn("pins",msg) end end
+    local function note(msg)
+        if type(vise.log)=="function" then pcall(vise.log,"Fronts pins: "..msg)
+        elseif type(warn)=="function" then warn("pins",msg) end
+    end
     local function labelBlip(blip,label)
         if not textKey then
             if not pins.warnedText then pins.warnedText=true note("No text_key on vise.gameui; map captions unavailable.") end
@@ -1055,45 +1067,19 @@ function F.syncPins(w,C,vise)
         end
         local okh,hsh=pcall(textKey,label)
         if not okh or type(hsh)~="number" or hsh==0 then
-            if not pins.warnedText then pins.warnedText=true note("text_key failed: "..tostring(hsh)) end
+            pins.warnCount+=1
+            if pins.warnCount<=4 then note("text_key failed ("..tostring(hsh)..") for: "..label) end
             return
         end
         local okr,res=pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh)
         if not okr then
-            if not pins.warnedText then pins.warnedText=true note("Blip text call failed: "..tostring(res)) end
+            pins.warnCount+=1
+            if pins.warnCount<=4 then note("Blip text call failed ("..tostring(res)..") for: "..label) end
             return
         end
+        pins.labelOk+=1
         if not pins.loggedLabel then pins.loggedLabel=true note("First map caption applied: "..label) end
     end
-    if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
-    if pins.world~=w then
-        for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
-        table.clear(pins.ids)
-        pins.sig,pins.at,pins.world=nil,0,w
-    end
-    if type(w.fronts)~="table" then return end
-    local f=F.ensure(w,C)
-    if w.t<pins.at then return end
-    pins.at=w.t+1
-    local parts={}
-    for id=1,#PROPS do
-        local tag="F"
-        if f.attacks[id] and f.owned[id] then tag="A"
-        elseif f.owned[id] then tag="O"
-        elseif f.estate[id] then tag="R"..f.estate[id] end
-        parts[id]=tag
-    end
-    for id=1,#Homes do
-        parts[#parts+1]=if f.homes[id] then (if f.rented[id] then "T" else "O") else "H"
-    end
-    for id,g in ipairs(Garages) do
-        parts[#parts+1]=if g[8]>0 then "X" elseif f.garages[id] then "O" else "F"
-    end
-    local sig=table.concat(parts,",")
-    if sig==pins.sig then return end
-    for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
-    table.clear(pins.ids)
-    pins.sig=sig
     local function style(key)
         if pins.styles[key] then return pins.styles[key] end
         local h
@@ -1120,53 +1106,100 @@ function F.syncPins(w,C,vise)
         pins.styles[key]=h
         return h
     end
-    local function addPin(key,label,x,y,z)
-        local h=style(key)
-        if not h then return end
+    -- Queue every property texture up front. No blip work happens until all
+    -- seven are painted, so there is no remove/add churn during startup.
+    for key in pairs(HOME_STYLES) do
+        if pins.sprites[key]==nil then style(key) end
+    end
+    if pins.job or #pins.queue>0 then return end
+    if not pins.build then
+        if w.t<pins.at then return end
+        local parts={}
+        for id=1,#PROPS do
+            local tag="F"
+            if f.attacks[id] and f.owned[id] then tag="A"
+            elseif f.owned[id] then tag="O"
+            elseif f.estate[id] then tag="R"..f.estate[id] end
+            parts[id]=tag
+        end
+        for id=1,#Homes do
+            parts[#parts+1]=if f.homes[id] then (if f.rented[id] then "T" else "O") else "H"
+        end
+        for id,g in ipairs(Garages) do
+            parts[#parts+1]=if g[8]>0 then "X" elseif f.garages[id] then "O" else "F"
+        end
+        local sig=table.concat(parts,",")
+        if sig==pins.sig then return end
+        pins.at=w.t+1
+        for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
+        table.clear(pins.ids)
+        local tasks={}
+        for id,p in ipairs(PROPS) do
+            local key,label
+            if f.attacks[id] and f.owned[id] then key,label="attacked",p[1].." - ATTACKED"
+            elseif f.owned[id] then key,label="owned",p[1].." - Yours"
+            elseif f.estate[id] then key,label="rival",p[1].." - "..(C.groups[f.estate[id]] and C.groups[f.estate[id]].label or f.estate[id]) end
+            if key then table.insert(tasks,{kind="front",id=id,key=key,label=label}) end
+        end
+        for id,h in ipairs(Homes) do
+            local key
+            if f.homes[id] then
+                if f.rented[id] then key="home_rented"
+                elseif HOME_HAS_GARAGE[id] then key="home_house_garage_owned"
+                else key="home_house_owned" end
+            elseif HOME_HAS_GARAGE[id] then key="home_house_garage_for_sale"
+            else key="home_house_for_sale" end
+            table.insert(tasks,{kind="property",key=key,label=F.homePinLabel(f,id),x=h[4],y=h[5],z=h[6]})
+        end
+        for id,g in ipairs(Garages) do
+            if g[8]==0 then
+                local key=if f.garages[id] then "garage_owned" else "garage_for_sale"
+                table.insert(tasks,{kind="property",key=key,label=F.garagePinLabel(f,id),x=g[3],y=g[4],z=g[5]})
+            end
+        end
+        pins.build={sig=sig,tasks=tasks,pos=1,retries=0,dropped=0,wait=1}
+        pins.labelOk,pins.warnCount,pins.addedProp,pins.attempts=0,0,0,0
+    end
+    local build=pins.build
+    if build.wait>0 then build.wait-=1 return end
+    local function addTask(task)
+        local h=style(task.key)
+        if not h then return false end
+        local x,y,z=task.x,task.y,task.z
+        if task.kind=="front" then
+            local p=PROPS[task.id]
+            x,y,z=p[4],p[5],p[6]
+        end
         local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",h,x,y,z)
         if ok and type(blip)=="number" and blip>0 then
-            labelBlip(blip,label)
+            if task.kind=="property" then pins.addedProp+=1 end
+            labelBlip(blip,task.label)
             table.insert(pins.ids,blip)
+            return true
         end
+        return false
     end
-    for id,p in ipairs(PROPS) do
-        local key,label
-        if f.attacks[id] and f.owned[id] then key,label="attacked",p[1].." - ATTACKED"
-        elseif f.owned[id] then key,label="owned",p[1].." - Yours"
-        elseif f.estate[id] then key,label="rival",p[1].." - "..(C.groups[f.estate[id]] and C.groups[f.estate[id]].label or f.estate[id])
-        end
-        if key then
-            local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style(key),p[4],p[5],p[6])
-            if ok and type(blip)=="number" and blip>0 then
-                labelBlip(blip,label)
-                table.insert(pins.ids,blip)
-            end
-        end
-    end
-    for id,h in ipairs(Homes) do
-        local key
-        if f.homes[id] then
-            if f.rented[id] then
-                key="home_rented"
-            elseif HOME_HAS_GARAGE[id] then
-                key="home_house_garage_owned"
-            else
-                key="home_house_owned"
-            end
-        elseif HOME_HAS_GARAGE[id] then
-            key="home_house_garage_for_sale"
+    local processed=0
+    while processed<PIN_BATCH and build.pos<=#build.tasks do
+        local task=build.tasks[build.pos]
+        pins.attempts+=1
+        if addTask(task) then
+            build.pos+=1
         else
-            key="home_house_for_sale"
+            build.retries+=1
+            task.tries=(task.tries or 0)+1
+            table.remove(build.tasks,build.pos)
+            if task.tries>=5 then build.dropped+=1
+            else table.insert(build.tasks,task) end
         end
-        addPin(key,F.homePinLabel(f,id),h[4],h[5],h[6])
+        processed+=1
     end
-    for id,g in ipairs(Garages) do
-        if g[8]==0 then
-            local key=if f.garages[id] then "garage_owned" else "garage_for_sale"
-            addPin(key,F.garagePinLabel(f,id),g[3],g[4],g[5])
-        end
+    if build.pos>#build.tasks then
+        pins.sig=build.sig pins.build=nil
+        note("Pins built: total="..#pins.ids.." property="..tostring(pins.addedProp).." labelled="..tostring(pins.labelOk).." warnings="..tostring(pins.warnCount).." retries="..tostring(build.retries).." dropped="..tostring(build.dropped))
+    elseif build.retries>0 and (build.retries<=2 or build.retries%100==0) then
+        note("Blip retry: attempts="..tostring(build.retries).." remaining="..tostring(#build.tasks-build.pos+1).." added="..#pins.ids)
     end
-    if #pins.ids==0 then pins.sig=nil end
 end
 function F.bank(call,delta)
     if type(call)~="function" then return nil end

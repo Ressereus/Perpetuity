@@ -1008,7 +1008,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     -- A fresh world table forces one clean rebuild with all cached icons ready.
     w=quietWorld(716) w.fronts=f w.t=1
     table.clear(added) table.clear(labels) removed=0 scaled=0 shortRange=0 lastScale=0
-    F.syncPins(w,C,vise)
+    for _=1,200 do F.syncPins(w,C,vise) end
     removed=0
     local standaloneGarages=0
     for _,g in ipairs(F.garages) do if g[8]==0 then standaloneGarages+=1 end end
@@ -1110,7 +1110,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     -- Ownership change rebuilds all pins and removes the previous ones.
     f.attacks[shop]=nil
     w.t=4
-    F.syncPins(w,C,vise)
+    for _=1,200 do F.syncPins(w,C,vise) end
     assert(removed==totalPins and #added==totalPins*2)
     assert(pin(shop).style==501) -- now owned style
     -- Fallback when custom styles are unavailable: stock safehouse style still makes pins.
@@ -1124,7 +1124,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
         elseif name=="MAP::REMOVE_BLIP" then fallbackRemoved+=1 end
     end},
         gameui={map={style_add=function() error("no custom styles") end}}}
-    F.syncPins(w2,C,vise2)
+    for _=1,200 do F.syncPins(w2,C,vise2) end
     assert(fallbackAdded==1+#F.homes+standaloneGarages)
     assert(fallbackRemoved==totalPins,"switching campaign world must remove the previous campaign's pins")
 end)
