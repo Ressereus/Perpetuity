@@ -124,6 +124,8 @@ Every home and standalone garage also has a **tiny indicator on the pause-map**.
 
 Property indicators are kept off the radar at long range so they do not clutter it; they stay visible on the full map. The Homes page repeats the colour key.
 
+Hovering a property indicator on the pause-map shows a one-line caption with its status, name and details. For a home it gives the kind (with **+ garage** when attached), number of rooms, floor area, price or value, and daily clean rent. For a garage it gives the number of spaces, vehicles stored when owned, purchase price or value, and resale value. The caption updates after a purchase, sale, rental change or vehicle being stored.
+
 ## Garages
 
 The **Garages** page lists **140 garages** adapted from Vice Living v1.20: **125 standalone garages** bought outright from your bank, and **15 garages attached to a house or mansion** which are included automatically when you buy that home. Prices run from **$10,500 to $131,000**. Each garage shows its district, purchase price and number of vehicle spaces (1 to 4 spaces; most have two).

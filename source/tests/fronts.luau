@@ -961,6 +961,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     f.garages[garageId]=true
     local added,removed,labels,styles,scaled,shortRange,lastScale={},0,{},{} ,0,0,0
     local sprites,spriteCount={},0
+    local labelTexts,nextTextHash={},1000
     local nextId=1
     local vise={
         native={call=function(name,sig,...)
@@ -995,7 +996,11 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
                 sprites[name]={id=id,opts=opts}
                 return id
             end,
-            text_key=function(text) return #text end,
+            text_key=function(text)
+                nextTextHash+=1
+                labelTexts[nextTextHash]=text
+                return nextTextHash
+            end,
         }},
     }
     -- Textures are painted four rows per tick; let all seven finish on this world first.
@@ -1075,6 +1080,28 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     local labelCount=0
     for _ in pairs(labels) do labelCount+=1 end
     assert(labelCount==totalPins,"every pin should get a text label")
+    -- Hover captions carry status, identity, price/rent, rooms and floor area.
+    local function caption(pinInfo)
+        local text=labelTexts[labels[pinInfo.id]]
+        assert(type(text)=="string" and #text>0 and #text<=255 and not text:find("[%z\1-\31]"))
+        return text
+    end
+    local hp=F.homes[unownedPlain]
+    local text=caption(homePin(unownedPlain))
+    assert(text=="For sale - "..hp[1].." | "..hp[2].." | "..hp[8].." rooms | "..hp[9].." m2 | Price "..F.money(hp[7]).." | Rent "..F.money(F.homeRent(unownedPlain)).."/day",text)
+    local hg=F.homes[withGarage]
+    text=caption(homePin(withGarage))
+    assert(text=="Owned vacant - "..hg[1].." | "..hg[2].." + garage | "..hg[8].." rooms | "..hg[9].." m2 | Rent "..F.money(F.homeRent(withGarage)).."/day | Value "..F.money(hg[7]),text)
+    local hr=F.homes[rentedHome]
+    text=caption(homePin(rentedHome))
+    assert(text=="Rented out - "..hr[1].." | "..hr[2].." + garage | "..hr[8].." rooms | "..hr[9].." m2 | Rent "..F.money(F.homeRent(rentedHome)).."/day | Value "..F.money(hr[7]),text)
+    local gg=F.garages[garageId]
+    text=caption(garagePin(garageId))
+    assert(text=="Owned garage - "..gg[1].." | "..gg[7].." spaces | 0 stored | Value "..F.money(gg[6]).." | Resale "..F.money(math.floor(gg[6]*.5)),text)
+    local gf=F.garages[forSaleGarageId]
+    text=caption(garagePin(forSaleGarageId))
+    assert(text=="Garage for sale - "..gf[1].." | "..gf[7].." vehicle spaces | Price "..F.money(gf[6]).." | Resale "..F.money(math.floor(gf[6]*.5)),text)
+    for _,text in pairs(labelTexts) do assert(#text<=255 and not text:find("[%z\1-\31]")) end
     assert(scaled==propertyPins and shortRange==propertyPins,"every property pin is tiny and hidden from the far radar")
     assert(lastScale==0.32,"home pins use the smallest readable scale")
     -- No rebuild when nothing changed (one-second throttle also passes).
