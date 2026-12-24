@@ -1087,19 +1087,19 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     end
     local hp=F.homes[unownedPlain]
     local text=caption(homePin(unownedPlain))
-    assert(text==string.upper(hp[1]).."~n~~g~FOR SALE~s~  |  "..hp[2].."~n~"..hp[8].." rooms  |  "..hp[9].." m2~n~PRICE  ~g~"..F.money(hp[7]).."~s~~n~RENT  ~g~"..F.money(F.homeRent(unownedPlain)).." / day~s~",text)
+    assert(text=="For sale - "..hp[1].." | "..hp[2].." | "..hp[8].." rooms | "..hp[9].." m2 | Price "..F.money(hp[7]).." | Rent "..F.money(F.homeRent(unownedPlain)).."/day",text)
     local hg=F.homes[withGarage]
     text=caption(homePin(withGarage))
-    assert(text==string.upper(hg[1]).."~n~~b~OWNED VACANT~s~  |  "..hg[2].." + garage~n~"..hg[8].." rooms  |  "..hg[9].." m2~n~RENT POTENTIAL  ~g~"..F.money(F.homeRent(withGarage)).." / day~s~~n~VALUE  ~g~"..F.money(hg[7]).."~s~",text)
+    assert(text=="Owned vacant - "..hg[1].." | "..hg[2].." + garage | "..hg[8].." rooms | "..hg[9].." m2 | Rent "..F.money(F.homeRent(withGarage)).."/day | Value "..F.money(hg[7]),text)
     local hr=F.homes[rentedHome]
     text=caption(homePin(rentedHome))
-    assert(text==string.upper(hr[1]).."~n~~y~RENTED OUT~s~  |  "..hr[2].." + garage~n~"..hr[8].." rooms  |  "..hr[9].." m2~n~CLEAN RENT  ~g~"..F.money(F.homeRent(rentedHome)).." / day~s~  at noon~n~VALUE  ~g~"..F.money(hr[7]).."~s~",text)
+    assert(text=="Rented out - "..hr[1].." | "..hr[2].." + garage | "..hr[8].." rooms | "..hr[9].." m2 | Rent "..F.money(F.homeRent(rentedHome)).."/day | Value "..F.money(hr[7]),text)
     local gg=F.garages[garageId]
     text=caption(garagePin(garageId))
-    assert(text==string.upper(gg[1]).."~n~~b~OWNED GARAGE~s~  |  "..gg[7].." spaces  |  0 stored~n~VALUE  ~g~"..F.money(gg[6]).."~s~~n~RESALE  ~g~"..F.money(math.floor(gg[6]*.5)).."~s~",text)
+    assert(text=="Owned garage - "..gg[1].." | "..gg[7].." spaces | 0 stored | Value "..F.money(gg[6]).." | Resale "..F.money(math.floor(gg[6]*.5)),text)
     local gf=F.garages[forSaleGarageId]
     text=caption(garagePin(forSaleGarageId))
-    assert(text==string.upper(gf[1]).."~n~~g~GARAGE FOR SALE~s~  |  "..gf[7].." vehicle spaces~n~PRICE  ~g~"..F.money(gf[6]).."~s~~n~RESALE  ~g~"..F.money(math.floor(gf[6]*.5)).."~s~",text)
+    assert(text=="Garage for sale - "..gf[1].." | "..gf[7].." vehicle spaces | Price "..F.money(gf[6]).." | Resale "..F.money(math.floor(gf[6]*.5)),text)
     for _,text in pairs(labelTexts) do assert(#text<=255 and not text:find("[%z\1-\31]")) end
     assert(scaled==0 and shortRange==0,"property size is applied by VISE style_add, not ignored native blip calls")
     -- No rebuild when nothing changed (one-second throttle also passes).
