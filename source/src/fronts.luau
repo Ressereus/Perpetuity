@@ -1760,6 +1760,8 @@ function F.view(v,ui,w,S,C,rt,cfg)
         ownedHomes=f.homes,rentedHomes=f.rented,
         filters=a.filters,filterMode=a.filterMode,filterField=a.filterField or 1,
         filterKey=if ui.gamepad then (ui.padFilter or "Y") else "F",
+        padAccept=if ui.gamepad then (ui.padAccept or "A") else "A",
+        padBack=if ui.gamepad then (ui.padBack or "B") else "B",
         selGarage=selGarage,selGarageOwned=selGarage~=nil and f.garages[selGarage]==true,
         selGarageHome=if selGarage then Garages[selGarage][8] else 0,
         selGarageSpaces=if selGarage then Garages[selGarage][7] else 0,
@@ -2056,7 +2058,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 label("Current value",741,523,300,muted,sm)
                 label(d.values[a.filters[d.key] or 1],741,548,634,mint,face(32,true))
                 label("Up/Down or D-pad: choose criterion     Left/Right: change value",723,638,660,lilac,sm)
-                label("Enter or A: apply and close     Backspace or B: cancel",723,664,660,lilac,sm)
+                label("Enter or "..(a.padAccept or "A")..": apply and close     Backspace or "..(a.padBack or "B")..": cancel",723,664,660,lilac,sm)
             else
                 label("Reset all filters",722,458,665,white,face(32,true))
                 paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)

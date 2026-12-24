@@ -1733,6 +1733,17 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     input(0,0,false,"X")
     assert(a.filterMode and a.filterField==1)
     assert(F.back(ui)==true and not a.filterMode)
+    -- PlayStation labels follow the detected pad, not the Xbox letters.
+    ui.padFilter="Square" ui.padAccept="Cross" ui.padBack="Circle"
+    F.view(v,ui,w,S2,C,rt,cfg)
+    local psText=render(v,ui)
+    assert(psText:find("Square  Filter",1,true) and not psText:find("X  Filter",1,true))
+    input(0,0,false,"X")
+    assert(a.filterMode)
+    F.view(v,ui,w,S2,C,rt,cfg)
+    psText=render(v,ui)
+    assert(psText:find("Enter or Cross: apply and close",1,true) and psText:find("Backspace or Circle: cancel",1,true))
+    assert(F.back(ui)==true and not a.filterMode)
     ui.gamepad=false
     -- F enters filter mode on criterion 1 (Status).
     input(0,0,false,true)

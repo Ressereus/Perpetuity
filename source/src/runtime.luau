@@ -2559,7 +2559,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         elseif ui.tab==8 then
             Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
         elseif ui.tab==9 then
-            local padAsk=padInput.labels().ask
+            local padAsk=padInput.labels().ask or "Y"
             Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F",if padAsk=="Y" then "Y" else "X"))
         elseif ui.tab==7 then
             if dy~=0 then ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil end
@@ -2995,7 +2995,10 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             Fronts.view(v,ui,w,S,C,rt,cfg)
             return v
         elseif v.tab==9 then
-            ui.padFilter=padInput.labels().ask
+            local padLabels=padInput.labels()
+            ui.padFilter=padLabels.ask or "Y"
+            ui.padAccept=padLabels.accept or "A"
+            ui.padBack=padLabels.back or "B"
             Fronts.view(v,ui,w,S,C,rt,cfg)
             return v
         elseif ui.raidOrder then

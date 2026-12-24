@@ -6,7 +6,7 @@ return function(input,cfg,call,log,events)
     local xbox={accept="A",back="B",tabs="LB / RB",ask="X",stick="RS"}
     local playstation={accept="Cross",back="Circle",tabs="L1 / R1",ask="Square",stick="R3"}
     local nintendo={accept="B",back="A",tabs="L / R",ask="Y",stick="RS"}
-    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",stick="R3"}
+    local generic={accept="A/Cross",back="B/Circle",tabs="L1/R1",ask="Y",stick="R3"}
     -- VISE ui_kit_game menu, script pad and frontend bindings, plus the
     -- script/menu right-stick click and dedicated left-stick controls.
     local aliases={
