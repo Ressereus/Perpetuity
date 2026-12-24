@@ -911,11 +911,10 @@ local HOME_STYLES={
     garage_owned={art="garage",color=HOME_BLUE},
 }
 for key,spec in pairs(HOME_STYLES) do BLIP_COLORS[key]=spec.color end
-local HOME_PIN_SCALE=0.32
 local PIN_TEX=64
 -- VISE caches map sprites and styles by name across hot reloads. Keep a new
 -- versioned namespace whenever the artwork changes so old textures are not reused.
-local PIN_STYLE_PREFIX="living_v2_"
+local PIN_STYLE_PREFIX="living_v3_"
 local PIN_SPRITE_PREFIX="living_v2_pin_"
 local pins={ids={},styles={},sprites={},queue={},job=nil,sig=nil,at=0,world=nil}
 -- Smooth vector-style badges drawn at 64x64 with signed-distance shapes and
@@ -1080,6 +1079,7 @@ function F.syncPins(w,C,vise)
             local opts={parent=BLIP_STYLE,sprite_color=BLIP_COLORS[key]}
             local spec=HOME_STYLES[key]
             if spec then
+                opts.size=0.5
                 local icon=pins.sprites[key]
                 if icon==nil then
                     if type(gm.sprite_add)=="function" then
@@ -1103,8 +1103,6 @@ function F.syncPins(w,C,vise)
         if not h then return end
         local ok,blip=pcall(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",h,x,y,z)
         if ok and type(blip)=="number" and blip>0 then
-            pcall(vise.native.call,"MAP::SET_BLIP_SCALE","i32,f32->",blip,HOME_PIN_SCALE)
-            pcall(vise.native.call,"MAP::SET_BLIP_AS_SHORT_RANGE","i32,b->",blip,true)
             if gm and type(gm.text_key)=="function" then
                 local okh,hsh=pcall(gm.text_key,label)
                 if okh and hsh then pcall(vise.native.call,"MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",blip,hsh) end

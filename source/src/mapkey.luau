@@ -1,6 +1,6 @@
 -- Use the same pixel rows as the pause map. Thin-walled HUD symbols
 -- are drawn at this scale so the strokes stay a whole pixel wide.
-local function drawKey(a,rect,dot,line,label,face,colors,night,white,body,muted,rule,badge)
+local function drawKey(Emblems,a,rect,dot,line,label,face,colors,night,white,body,muted,rule,badge)
     local heading,sub,text=face(32,true),face(20),face(22,true)
     label("Map Key",54,134,490,white,heading)
     label("Territory owners",56,184,430,muted,sub)

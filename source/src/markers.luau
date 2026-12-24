@@ -35,6 +35,8 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         S4S="s4s",M7="m7",Kingfishers="kingfishers",FinalChapter="finalchapter",Kolt="kolt",
         Polilla="polilla",PTT="ptt",Guardia="guardia",Independent="independent",
     }
+    local roleTiles={Crew="crew",Home="home",Takeover="takeover",Planned="planned",War="war",
+        Bodyguard="bodyguard",Aid="aid",Encounter="encounter",Vacant="vacant"}
     -- Stock symbols and plates. Keep the red reticle exclusive to a live contract.
     local hideout,unknown=0x944E8C34,0x84BA40CC
     local looks={
@@ -112,12 +114,18 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
     local function artwork(id)
         local owner=if id:sub(1,6)=="Intel_" then id:sub(7) else id
         local tile=gangTiles[owner]
-        if tile then
+        local role=roleTiles[id]
+        if tile or role then
             if type(api.sprite_add)~="function" then return nil end
             if sprites[id]~=nil then return sprites[id] or nil end
-            sprites[id]=acquire(api.sprite_add,"gang_tile_v1_"..owner,{image="perpetuity/gangicons/"..tile..".png",
-                shape="rounded",fit="inside",rim=6,rim_color=0xE6C36A,ground=0xCFA95A})
-            if not sprites[id] then warn("gangtile","Custom gang tile unavailable for "..owner..". Using the stock symbol.") end
+            local spriteName,path,rimColor,ground
+            if tile then
+                spriteName,path,rimColor,ground="gang_tile_v1_"..owner,"perpetuity/gangicons/"..tile..".png",0xE6C36A,0xCFA95A
+            else
+                spriteName,path,rimColor,ground="role_tile_v1_"..id,"perpetuity/roletiles/"..role..".png",0xE8EEF4,0x15202B
+            end
+            sprites[id]=acquire(api.sprite_add,spriteName,{image=path,shape="rounded",fit="inside",rim=5,rim_color=rimColor,ground=ground})
+            if not sprites[id] then warn("roletile","Custom map tile unavailable for "..(tile and owner or id)..". Using the old symbol.") end
             return sprites[id] or nil
         end
         local art=crests[id]
@@ -154,8 +162,9 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if type(api.style_add)~="function" then return nil end
         -- One leased style per faction, never a style per officer or per frame.
         local spec=looks[id]
-        local gangStyle=gangTiles[id] or (id:sub(1,6)=="Intel_" and gangTiles[id:sub(7)])
-        local name,group,icon=(if gangStyle then "gang_tile_v1_"..id else "operation_"..id),category(id),artwork(id)
+        local gangStyle=gangTiles[id] or (id:sub(1,6)=="Intel_" and gangTiles[id:sub(7)]) or roleTiles[id]
+        local name=if roleTiles[id] then "role_tile_v1_"..id elseif gangStyle then "gang_tile_v1_"..id else "operation_"..id
+        local group,icon=category(id),artwork(id)
         local stock=if spec then spec[1] else warehouse
         local tint=if spec then spec[2] else colors[id]
         -- VISE limits a categorized style with no explicit parent to its
