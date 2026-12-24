@@ -856,7 +856,7 @@ end
 local BLIP_STYLE=0xFA79D23F
 local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF,
     home_for_sale=0x4ADE80,home_owned=0x45C4FF,home_rented=0xFFB347}
-local HOME_PIN_SCALE=0.55
+local HOME_PIN_SCALE=0.32
 local pins={ids={},styles={},sig=nil,at=0,world=nil}
 local function removeBlip(vise,id)
     local b=buffer.create(4)

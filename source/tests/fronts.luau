@@ -939,7 +939,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     f.attacks[shop]={gang="M7",deadline=99999,stolen=0}
     f.homes[1]=true
     f.homes[2]=true f.rented[2]=true
-    local added,removed,labels,styles,scaled,shortRange={},0,{},{} ,0,0
+    local added,removed,labels,styles,scaled,shortRange,lastScale={},0,{},{} ,0,0,0
     local nextId=1
     local vise={
         native={call=function(name,sig,...)
@@ -956,6 +956,8 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
                 removed+=1
             elseif name=="MAP::SET_BLIP_SCALE" then
                 scaled+=1
+                local _,scale=...
+                lastScale=scale
             elseif name=="MAP::SET_BLIP_AS_SHORT_RANGE" then
                 shortRange+=1
             end
@@ -1001,6 +1003,7 @@ test("Map pins cover owned, attacked and rival fronts, recoloured by ownership a
     assert(homePin(3).style==byStyle.fronts_home_for_sale.h,"unowned home is marked available")
     assert(#labels==totalPins,"every pin should get a text label")
     assert(scaled==#F.homes and shortRange==#F.homes,"every home pin is tiny and hidden from the far radar")
+    assert(lastScale==0.32,"home pins use the smallest readable scale")
     -- No rebuild when nothing changed (one-second throttle also passes).
     w.t=2
     local count=#added
