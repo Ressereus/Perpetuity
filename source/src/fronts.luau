@@ -1042,6 +1042,27 @@ local function removeBlip(vise,id)
     buffer.writei32(b,0,id)
     pcall(vise.native.call,"MAP::REMOVE_BLIP","buf->",b)
 end
+-- Native blips survive a hot reload even though the old module state does not.
+-- Remember their ids so the next version removes the previous generation.
+local BLIP_STORE="perpetuity.fronts.blipIds"
+local function saveBlipIds()
+    local v=vise
+    local storage=type(v)=="table" and v.storage
+    if type(storage)=="table" and type(storage.set)=="function" then
+        pcall(storage.set,BLIP_STORE,table.clone(pins.ids))
+    end
+end
+local function clearOrphanBlips()
+    local v=vise
+    local storage=type(v)=="table" and v.storage
+    if type(storage)~="table" or type(storage.get)~="function" then return end
+    local ok,ids=pcall(storage.get,BLIP_STORE)
+    if ok and type(ids)=="table" and type(v.native)=="table" then
+        for _,id in ipairs(ids) do if type(id)=="number" then removeBlip(v,id) end end
+    end
+    if type(storage.remove)=="function" then pcall(storage.remove,BLIP_STORE) end
+end
+clearOrphanBlips()
 function F.syncPins(w,C,vise)
     if type(vise)~="table" then return end
     local gm=vise.gameui and vise.gameui.map
@@ -1049,6 +1070,7 @@ function F.syncPins(w,C,vise)
     if pins.world~=w then
         for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
         table.clear(pins.ids)
+        saveBlipIds()
         pins.sig,pins.at,pins.world=nil,0,w
         pins.build=nil
     end
@@ -1133,6 +1155,7 @@ function F.syncPins(w,C,vise)
         pins.at=w.t+1
         for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
         table.clear(pins.ids)
+        saveBlipIds()
         local tasks={}
         for id,p in ipairs(PROPS) do
             local key,label
@@ -1200,6 +1223,7 @@ function F.syncPins(w,C,vise)
     elseif build.retries>0 and (build.retries<=2 or build.retries%100==0) then
         note("Blip retry: attempts="..tostring(build.retries).." remaining="..tostring(#build.tasks-build.pos+1).." added="..#pins.ids)
     end
+    saveBlipIds()
 end
 function F.bank(call,delta)
     if type(call)~="function" then return nil end
