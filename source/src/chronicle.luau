@@ -30,6 +30,48 @@ return function(C,S)
         end
         return found,total-found,total
     end
+    -- Older campaigns were saved before every visit recorded seenSites. Rebuild
+    -- that list once from durable traces of the player's own encounters: held
+    -- or secured sites, identified officers, surviving defenders, grudges,
+    -- fights, losses, local residents, contacts and the encounter journal.
+    function S.recoverDiscovery(w,journal)
+        if type(w)~="table" or type(w.bases)~="table" or type(S.discover)~="function" then return 0 end
+        local added={}
+        local function mark(i)
+            if type(i)=="number" and C.sites[i] and not C.sites[i].retired and not S.discovered(w,i) and not added[i] then
+                added[i]=true
+            end
+        end
+        for i,b in ipairs(w.bases) do
+            local h=b.head
+            if b.owner==C.player or b.vacantUntil or b.tasks or b.tipUid~=nil or (b.vets and #b.vets>0)
+                or (h and (h.hurtAt or (h.grudge or 0)>0 or (h.beat or 0)>0 or (h.wins or 0)>0 or h.tier)) then
+                mark(i)
+            end
+        end
+        for _,loss in ipairs(w.losses or {}) do mark(loss.site) end
+        for _,resident in ipairs(w.locals or {}) do mark(resident.site) end
+        if type(w.contacts)=="string" then
+            for i,p in ipairs(C.sites) do
+                if not p.retired and string.find(w.contacts,p.label,1,true) then mark(i) end
+            end
+        end
+        if journal then
+            for _,block in ipairs(journal.blocks or {}) do
+                if type(block)=="table" and type(block.data)=="string" then
+                    for site in block.data:gmatch("|[GCA][SMWDPRX]|%d+|(%d+)|") do mark(tonumber(site)) end
+                end
+            end
+        end
+        if w.hq then mark(w.hq) end
+        for _,key in ipairs({"job","war","plan","claim"}) do
+            local event=w[key]
+            if type(event)=="table" and event.site and not event.hunt then mark(event.site) end
+        end
+        local count=0
+        for i in pairs(added) do S.discover(w,i) count+=1 end
+        return count
+    end
     local function post(b)
         local empty=b.owner=="Vacant" or b.head.due
         return table.concat({b.owner,if empty then 0 else b.head.uid,

@@ -147,4 +147,27 @@ do
     assert(rows[1][2]=="Tracked only")
     assert(rows[1][3]:find("Undiscovered sites stay hidden",1,true))
 end
+
+-- Older saves without seenSites recover only sites with durable traces of the
+-- player's own encounters, never every site or unrelated families.
+do
+    local w=world(303)
+    local a,b,c,d,e,f,g,h,k=active[15],active[16],active[17],active[18],active[19],active[20],active[21],active[22],active[23]
+    assert(S.explored(w)==0)
+    w.bases[a].head.grudge=1
+    w.bases[b].head.wins=1
+    w.bases[c].vacantUntil=1234
+    w.bases[d].vets={{uid=9001,name="Survivor"}}
+    w.losses={{site=e,name="Fallen",owner="Independent",uid=9002}}
+    w.locals={{site=f,name="Resident",owner="Independent",uid=9003}}
+    w.contacts="You fought them at "..C.sites[g].label.."."
+    local journal={blocks={{data="~1|GS|100|"..h.."|Independent|Witness|Member"}}}
+    local added=S.recoverDiscovery(w,journal)
+    assert(added==8)
+    for _,i in ipairs({a,b,c,d,e,f,g,h}) do assert(S.discovered(w,i) and S.known(w,i)) end
+    assert(not S.discovered(w,k) and not S.known(w,k))
+    assert(S.recoverDiscovery(w,journal)==0,"recovery must be idempotent")
+    local found,remaining,total=S.explored(w)
+    assert(found==8 and remaining==30 and total==38)
+end
 print("PASS discovered operations only on the map and menus, active events and owned sites visible, remaining count shared")
