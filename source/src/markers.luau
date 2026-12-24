@@ -105,6 +105,16 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
             groups[role]="Intel"
         end
     end
+    -- Red-tile duplicates of the clan crests. They are reserved for bases an
+    -- organization has taken from another owner, never for normal holdings.
+    local stolenTint=0xE86A6A
+    for owner in pairs(gangTiles) do
+        local role="Stolen_"..owner
+        crests[role]=crests[owner]
+        colors[role]=stolenTint
+        looks[role]={warehouse,stolenTint,0x5A1622,1.0}
+        groups[role]="Territory"
+    end
     local function rgba(c)
         return string.char(bit32.rshift(c,16),bit32.extract(c,8,8),bit32.band(c,255),255)
     end
@@ -116,7 +126,8 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         return if crests[id] and id~="Planned" and id~="War" then property else objective
     end
     local function artwork(id)
-        local owner=if id:sub(1,6)=="Intel_" then id:sub(7) else id
+        local stolen=id:sub(1,7)=="Stolen_"
+        local owner=if id:sub(1,6)=="Intel_" then id:sub(7) elseif stolen then id:sub(8) else id
         local tile=gangTiles[owner]
         local role=roleTiles[id]
         if tile or role then
@@ -124,12 +135,16 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
             if sprites[id]~=nil then return sprites[id] or nil end
             local spriteName,path,rimColor,ground
             if tile then
-                spriteName,path,rimColor,ground="gang_tile_v1_"..owner,"perpetuity/gangicons/"..tile..".png",0xE6C36A,0xCFA95A
+                if stolen then
+                    spriteName,path,rimColor,ground="gang_tile_stolen_v1_"..owner,"perpetuity/gangicons/stolen/"..tile..".png",0xFF8A7A,0xB63A48
+                else
+                    spriteName,path,rimColor,ground="gang_tile_v1_"..owner,"perpetuity/gangicons/"..tile..".png",0xE6C36A,0xCFA95A
+                end
             else
                 spriteName,path,rimColor,ground="role_tile_v1_"..id,"perpetuity/roletiles/"..role..".png",0xE8EEF4,0x15202B
             end
             sprites[id]=acquire(api.sprite_add,spriteName,{image=path,shape="rounded",fit="inside",rim=5,rim_color=rimColor,ground=ground})
-            if not sprites[id] then warn("roletile","Custom map tile unavailable for "..(tile and owner or id)..". Using the old symbol.") end
+            if not sprites[id] then warn("roletile","Custom map tile unavailable for "..(tile and (if stolen then "stolen "..owner else owner) or id)..". Using the old symbol.") end
             return sprites[id] or nil
         end
         local art=crests[id]
@@ -166,8 +181,10 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         if type(api.style_add)~="function" then return nil end
         -- One leased style per faction, never a style per officer or per frame.
         local spec=looks[id]
-        local gangStyle=gangTiles[id] or (id:sub(1,6)=="Intel_" and gangTiles[id:sub(7)]) or roleTiles[id]
-        local name=if roleTiles[id] then "role_tile_v1_"..id elseif gangStyle then "gang_tile_v1_"..id else "operation_"..id
+        local stolen=id:sub(1,7)=="Stolen_"
+        local owner=if id:sub(1,6)=="Intel_" then id:sub(7) elseif stolen then id:sub(8) else id
+        local gangStyle=gangTiles[id] or ((id:sub(1,6)=="Intel_" or stolen) and gangTiles[owner]) or roleTiles[id]
+        local name=if roleTiles[id] then "role_tile_v1_"..id elseif gangStyle then (if stolen then "gang_tile_stolen_v1_"..owner else "gang_tile_v1_"..id) else "operation_"..id
         local group,icon=category(id),artwork(id)
         local stock=if spec then spec[1] else warehouse
         local tint=if spec then spec[2] else colors[id]
@@ -486,7 +503,10 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         elseif show then
             if b.owner==C.player then opts=badge("Crew")
             else
-                local h=style(b.owner)
+                -- A rival holding a base it did not start with is shown with
+                -- the red stolen crest; normal holdings keep the gold tile.
+                local role=if b.owner~=p.owner and gangTiles[b.owner] then "Stolen_"..b.owner else b.owner
+                local h=style(role)
                 opts=if h then {style=h,scale=1} else {style=property,sprite=warehouse,scale=1}
             end
         end

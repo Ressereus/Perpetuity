@@ -41,6 +41,9 @@ for(const kind of ['gangicons','roletiles']){
   fs.mkdirSync(outDir,{recursive:true});
   for(const name of fs.readdirSync(srcDir)) if(name.endsWith('.png')) fs.copyFileSync(path.join(srcDir,name),path.join(outDir,name));
 }
+const stolenSrc=path.join(__dirname,'assets/gangicons/stolen'),stolenOut=path.join(base,'scripts/perpetuity/gangicons/stolen');
+fs.mkdirSync(stolenOut,{recursive:true});
+for(const name of fs.readdirSync(stolenSrc)) if(name.endsWith('.png')) fs.copyFileSync(path.join(stolenSrc,name),path.join(stolenOut,name));
 const librarySource='local cliModule=require\nlocal Figure=(if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")).figure\nlocal Fronts=(if type(vise)=="table" then require("inperpetuity_fronts") else cliModule("./inperpetuity_fronts")).fronts\n'+section("SiteView","siteview")+section("Funds","funds")+section("Brand","brand")+section("MapKey","mapkey")+section("Atlas","atlas")+section("Orders","orders")+section("Species","species")+section("Reports","reports")+section("Anatomy","anatomy")+section("Injuries","injuries")+section("Connections","connections")+section("Replies","replies")+section("Voices","voices")+section("Reactions","reactions")+section("validLabel","labeltext")+section("Names","names")+section("Armor","armor")+section("Rivals","rivals")+section("Ambient","ambient")+section("People","people")+section('Anchors','anchors')+section('Residents','residents')+section('Workers','workers')+section('Kennels','kennels')+section('LocalSpawns','localspawns')+section('Neighborhoods','neighborhoods')+'\nreturn {neighborhoods=Neighborhoods,siteView=SiteView,funds=Funds,brand=Brand,mapKey=MapKey,atlas=Atlas,fronts=Fronts,orders=Orders,injuries=Injuries,figure=Figure,people=People,ambient=Ambient,localSpawns=LocalSpawns}\n';
 // Keep descriptive model and site notes in work/src. Retain the VISE
 // validation annotations and only strip known catalog comment forms.

@@ -1,9 +1,11 @@
 """Generate Perpetuity's high-resolution gang tiles (256x256 PNG).
 
 The drawings are original vector-style redraws based on in-game references:
-gold tile + dark emblem. Run from the source directory:
+gold tile + dark emblem. The "stolen" variants keep the same emblem on a red
+tile and are only used when another organization has taken a base over.
+Run from the source directory:
     python art/gangicons.py
-Outputs to assets/gangicons/<id>.png.
+Outputs to assets/gangicons/<id>.png and assets/gangicons/stolen/<id>.png.
 """
 import json
 import math
@@ -22,16 +24,16 @@ TRACED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gangicon
 TRACED = json.load(open(TRACED_FILE, encoding="utf-8")) if os.path.exists(TRACED_FILE) else {}
 
 
-def background():
+def background(top=(224, 190, 108), bottom=(176, 145, 82), glow_color=(255, 226, 150)):
     yy, xx = np.mgrid[0:FINAL, 0:FINAL].astype(np.float32)
     u = (xx / (FINAL - 1)) * 2 - 1
     v = (yy / (FINAL - 1)) * 2 - 1
     t = np.clip((v + 1) * .5, 0, 1)
-    top = np.array([224, 190, 108], np.float32)
-    bot = np.array([176, 145, 82], np.float32)
+    top = np.array(top, np.float32)
+    bot = np.array(bottom, np.float32)
     rgb = top[None, None, :] + (bot - top)[None, None, :] * t[:, :, None]
     glow = np.clip(1 - ((u + .35) ** 2 + (v + .45) ** 2) / 1.7, 0, 1) * .10
-    rgb = rgb + (np.array([255, 226, 150], np.float32) - rgb) * glow[:, :, None]
+    rgb = rgb + (np.array(glow_color, np.float32) - rgb) * glow[:, :, None]
     edge = np.clip((np.maximum(np.abs(u), np.abs(v)) - .72) / .28, 0, 1) * .07
     rgb = rgb * (1 - edge[:, :, None])
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
@@ -217,9 +219,13 @@ ART = {
 }
 
 
-def build(kind, outdir=OUT):
+def stolen_background():
+    return background((216, 78, 84), (126, 28, 44), (255, 172, 148))
+
+
+def build(kind, outdir=OUT, stolen=False):
     os.makedirs(outdir, exist_ok=True)
-    image = background()
+    image = stolen_background() if stolen else background()
     image.alpha_composite(dark_layer(ART[kind]()))
     out = os.path.join(outdir, kind + ".png")
     image.convert("RGB").save(out, "PNG", optimize=True)
@@ -230,3 +236,6 @@ if __name__ == "__main__":
     outdir = sys.argv[1] if len(sys.argv) > 1 else OUT
     for gang in ART:
         print(build(gang, outdir))
+    stolen_out = os.path.join(outdir, "stolen")
+    for gang in ART:
+        print(build(gang, stolen_out, True))
