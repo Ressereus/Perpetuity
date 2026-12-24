@@ -20,9 +20,15 @@ The companion checks the host and build, checks function signatures, allows only
 
 If the transaction is refused or the bank is full, Perpetuity queues the unpaid amount. On a native fault or ambiguous result, check the in-game account before reconciling the held payment. The companion disables further credits until restart on those outcomes. An interrupted response also needs reconciliation. Do not reissue a request automatically. The plugin does not inject a stock bank notification. Perpetuity displays the receipt.
 
+## Home door helper
+
+The same plugin unlocks the real GTA doors on homes owned and kept vacant in the active Perpetuity campaign. It uses the build 1.0.2.1 door registry and `_REQUEST_DOOR_FLAGS` as documented by VISE's world-doors research and Vice Living v1.20. The Luau side sends `inperpetuity.doors.state` once a second as `{"v":1,"ids":"1,15,128"}`; the native side leases that state for 12 seconds, so a stopped script, sold home, campaign reset or slot change puts changed doors back to their original lock state. Only lockable doors on an owned home's footprint (the 128 generated footprints in `homedata.hpp`, from Vice Living's `homes.txt`) are touched, within 45 m of the player; no other door is changed. Rented-out homes are omitted by the Luau side.
+
+At an owned home the helper also mirrors Vice Living's trespass rule: a wanted level that starts while the player is at the owned home is cleared, unless stars were already present on arrival or a shot, carjacking or melee fight happened in the previous minute. It does not clear a wanted level earned elsewhere. This uses the same game build guard and code signatures as the bank adapter. `doors-tests.cpp` exercises the parser, the generated footprints (including two neighbouring trailers), unlock/restore/retry logic and the trespass rule offline; it never calls game code.
+
 ## Build and tests
 
-Run build.cmd from a Visual Studio 2022 x64 developer prompt or with MSVC Build Tools 2022 in its default location. The script builds InPerpetuity.asi in ../release/plugins with intermediate files and two test executables in ../build. It runs offline checks using synthetic balances and a mock VISE host. The official VISE SDK's vise-sdk-host.exe can separately check the lifecycle with the full absolute plugin path. Neither test starts the game. The static C++ runtime and bundled SDK headers avoid extra runtime dependencies.
+Run build.cmd from a Visual Studio 2022 x64 developer prompt or with MSVC Build Tools 2022 in its default location. The script builds InPerpetuity.asi in ../release/plugins with intermediate files and three test executables in ../build. It runs offline checks using synthetic balances and a mock VISE host. The official VISE SDK's vise-sdk-host.exe can separately check the lifecycle with the full absolute plugin path. Neither test starts the game. The static C++ runtime and bundled SDK headers avoid extra runtime dependencies.
 
 ## Event contract
 
@@ -38,3 +44,5 @@ Use VISE's script-thread event bridge. Only load trusted scripts in the same run
 The transaction adapter is adapted from [ACDevkit/Kerosene PR 125](https://github.com/ACDevkit/Kerosene/pull/125) by AC-Storm-YT, commit e5c6d78eec654e7460d17ddef6f27f00bee228b2, src/wallet.cpp. It uses the upstream bank transaction sequence and build checks. InPerpetuityBank omits the trainer, other buckets and direct-write fallback. The upstream project credits woxa99 and worldsmith contributors for earlier transaction research. See LICENSE-KEROSENE.txt.
 
 VISE public headers and build metadata are from [letilav0/VISE](https://github.com/letilav0/VISE) at 64e08a19a3322dfa526a4c59d3ff502d7c775131. See LICENSE-VISE.txt. No proprietary game files, textures, models or audio are included.
+
+The home-door footprint data in `homedata.hpp` and the layout offsets used by `doors.cpp` are adapted from [pictoe/vice-living](https://github.com/pictoe/vice-living) v1.20 (`homes.txt`, `src/doors.cpp`, `src/homes.cpp`), whose build 1.0.2.1 door registry notes in turn credit VISE's world-doors research. As with the Vice Living catalogue already used by Perpetuity, no general licence covers that project's own data; credit is kept here and the author's agreement is needed before any public redistribution.

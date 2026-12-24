@@ -2463,8 +2463,37 @@ function F.wipe(vise,prefix)
 end
 -- Menu notice ageing, shared with the main runtime to keep its source under
 -- VISE's per-module limit. Keeps the original staggering rules unchanged.
+-- Owned, vacant homes whose real doors the native companion may unlock.
+-- Rented-out homes stay locked for their tenants; sold homes drop out.
+function F.doorIds(w)
+    local f=type(w)=="table" and w.fronts or nil
+    local ids={}
+    if type(f)=="table" and type(f.homes)=="table" then
+        for id in pairs(f.homes) do
+            if type(id)=="number" and Homes[id] and not (type(f.rented)=="table" and f.rented[id]) then
+                ids[#ids+1]=id
+            end
+        end
+    end
+    table.sort(ids)
+    return table.concat(ids,",")
+end
+-- One-second heartbeat to InPerpetuity.asi. The native side leases this state
+-- for 12 seconds and restores any door it changed if the heartbeat stops.
+function F.syncDoors(rt,w,vise,dt)
+    local events=type(vise)=="table" and vise.events or nil
+    if type(events)~="table" or type(events.emit)~="function" then return end
+    local now=(rt.doorsClock or 0)+(dt or 0)
+    rt.doorsClock=now
+    local payload=F.doorIds(w)
+    if payload==rt.doorsSent and now<(rt.doorsAt or 0) then return end
+    rt.doorsAt=now+1
+    rt.doorsSent=payload
+    pcall(events.emit,"inperpetuity.doors.state",{v=1,ids=payload})
+end
 function F.advanceNotices(rt,w,ui,Display,dt,vise,C)
     if vise and C and w then F.syncPins(w,C,vise) end
+    if vise and w then F.syncDoors(rt,w,vise,dt) end
     local list=rt.notices
     if not list then return end
     for i=#list,1,-1 do

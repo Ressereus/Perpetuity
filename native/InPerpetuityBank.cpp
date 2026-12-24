@@ -1,6 +1,7 @@
 // InPerpetuityBank - VISE 0.5.0 ABI 1.5, offline story mode only.
 #include "game.hpp"
 #include "support.hpp"
+#include "doors.hpp"
 
 namespace {
 using namespace inperpetuity;
@@ -32,6 +33,7 @@ struct Plugin {
         if (vise_handle_valid(tick)) bank.host.unregister_tick(tick);
         if (vise_handle_valid(requests)) bank.host.unsubscribe_event(requests);
         if (vise_handle_valid(ping)) bank.host.unsubscribe_event(ping);
+        doors::stop();
         if (session.busy()) bank.host.log(VISE_LOG_WARN,"InPerpetuityBank: shutting down during request, review in News");
         *this=Plugin{};
     }
@@ -60,6 +62,7 @@ void VISE_CALL onEvent(void* user,vise_str_view_t name,vise_str_view_t data) noe
 void VISE_CALL onTick(void* user, double) noexcept {
     support::tick();
     auto& p=*static_cast<Plugin*>(user);
+    doors::tick();
     if (p.waitingPing) {
         p.waitingPing=false;
         if (!p.session.frozen && p.bank.match()) {
@@ -86,6 +89,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     auto rc=api.subscribe_event(inperpetuity::requestName,onEvent,&plugin,&plugin.requests);
     if (rc==VISE_OK) rc=api.subscribe_event(pingName,onEvent,&plugin,&plugin.ping);
     if (rc==VISE_OK) rc=support::start(api);
+    if (rc==VISE_OK) {
+        const auto doorsRc=doors::start(api);
+        if (doorsRc!=VISE_OK) api.log(VISE_LOG_WARN,"InPerpetuityDoors: home door helper unavailable");
+    }
     if (rc==VISE_OK) rc=api.register_tick(onTick,&plugin,&plugin.tick);
     if (rc!=VISE_OK) {
         support::stop();

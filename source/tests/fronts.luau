@@ -1843,4 +1843,35 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     for _,id in ipairs(luxury) do assert(F.homes[id][7]>1500000) end
 end)
 
+test("Owned vacant homes are published to the native door helper",function()
+    local w=quietWorld(4242)
+    local f=F.ensure(w)
+    f.homes[1]=true
+    f.homes[29]=true
+    f.rented[29]=true
+    f.homes[999]=true
+    assert(F.doorIds(w)=="1","vacant owned home only; rented and unknown ids excluded")
+    local sent={}
+    local vise={events={emit=function(name,payload) sent[#sent+1]={name=name,payload=payload} end}}
+    local rt={}
+    F.syncDoors(rt,w,vise)
+    assert(#sent==1 and sent[1].name=="inperpetuity.doors.state")
+    assert(sent[1].payload.v==1 and sent[1].payload.ids=="1")
+    F.syncDoors(rt,w,vise)
+    assert(#sent==1,"heartbeat is throttled while nothing changes")
+    f.rented[1]=true
+    F.syncDoors(rt,w,vise)
+    assert(#sent==2 and sent[2].payload.ids=="","renting out is sent at once and clears the list")
+    f.rented[1]=nil
+    F.syncDoors(rt,w,vise)
+    assert(#sent==3 and sent[3].payload.ids=="1","stopping the rental is sent at once")
+    f.homes[1]=nil
+    F.syncDoors(rt,w,vise)
+    assert(#sent==4 and sent[4].payload.ids=="","selling is sent at once")
+    assert(F.doorIds({})=="" and F.doorIds(quietWorld(1))=="","no campaign or no fronts means no homes")
+    F.syncDoors({},w,{}) -- no VISE event bus: harmless
+    local broken={events={emit=function() error("bus down") end}}
+    F.syncDoors({},w,broken) -- emit errors are swallowed; next heartbeat retries
+end)
+
 print(string.format("All %d business-front tests passed",passed))

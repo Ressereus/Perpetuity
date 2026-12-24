@@ -113,6 +113,12 @@ You **buy homes outright** from your story bank account; you never rent your own
 
 Clean rent is paid every game day at **noon** into your pending BuckMe payout, alongside any clean fronts proceeds. It is ordinary clean income: homes never launder dirty money, never produce dirty cash and are not targeted by gang attacks. From **Rentals → Enter** you can **Stop renting** (the home becomes vacant again) or **Sell** it for 50% of the purchase price, credited directly to your bank. Selling a rented home clears its rental automatically.
 
+### Your keys and the front door
+
+Once you own a home and keep it **vacant**, the game's real doors on its lot unlock as you come near, so you can walk in through the front door instead of forcing it. A home you **rent out** stays locked for its tenants. When you sell a home, reset the campaign or move to another save slot, the doors are put back to their original state.
+
+At a home you own, the game no longer treats you as a trespasser: a wanted level that starts only because you are at your own home is cleared. Stars you brought with you, or earned by shooting, carjacking or fighting in the previous minute, are kept. The helper only works with the bundled native companion on game build 1.0.2.1; restart the runner after updating the plugin so the new companion is loaded.
+
 Standing within about 28 metres of a home shows a HUD card with its status: for sale with price and rent, owned and vacant, or rented out with its daily rent.
 
 Every home and standalone garage also has a **tiny indicator on the pause-map**. The **colour** gives the status: **green** for something available to buy, **blue** for something you own and keep vacant, and **amber** for a home you rent out. The **shape** gives the kind of property:
