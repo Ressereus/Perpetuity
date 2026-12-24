@@ -1052,19 +1052,26 @@ local function saveBlipIds()
         pcall(storage.set,BLIP_STORE,table.clone(pins.ids))
     end
 end
-local function clearOrphanBlips()
+local orphanBlips={}
+local function readOrphanBlips()
     local v=vise
     local storage=type(v)=="table" and v.storage
     if type(storage)~="table" or type(storage.get)~="function" then return end
     local ok,ids=pcall(storage.get,BLIP_STORE)
-    if ok and type(ids)=="table" and type(v.native)=="table" then
-        for _,id in ipairs(ids) do if type(id)=="number" then removeBlip(v,id) end end
+    if ok and type(ids)=="table" then
+        for _,id in ipairs(ids) do if type(id)=="number" then table.insert(orphanBlips,id) end end
     end
-    if type(storage.remove)=="function" then pcall(storage.remove,BLIP_STORE) end
 end
-clearOrphanBlips()
+readOrphanBlips()
 function F.syncPins(w,C,vise)
     if type(vise)~="table" then return end
+    -- Native removals only work inside a tick, not during module init.
+    if #orphanBlips>0 then
+        for _,id in ipairs(orphanBlips) do removeBlip(vise,id) end
+        table.clear(orphanBlips)
+        local storage=vise.storage
+        if type(storage)=="table" and type(storage.remove)=="function" then pcall(storage.remove,BLIP_STORE) end
+    end
     local gm=vise.gameui and vise.gameui.map
     if gm and type(gm.sprite_add)=="function" then pumpSprites(gm) end
     if pins.world~=w then
