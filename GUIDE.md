@@ -117,7 +117,7 @@ Clean rent is paid every game day at **noon** into your pending BuckMe payout, a
 
 Once you own a home and keep it **vacant**, the game's real doors on its lot unlock as you come near, so you can walk in through the front door instead of forcing it. A home you **rent out** stays locked for its tenants. When you sell a home, reset the campaign or move to another save slot, the doors are put back to their original state.
 
-At a home you own, the game no longer treats you as a trespasser: a wanted level that starts only because you are at your own home is cleared. Stars you brought with you, or earned by shooting, carjacking or fighting in the previous minute, are kept. The helper only works with the bundled native companion on game build 1.0.2.1; restart the runner after updating the plugin so the new companion is loaded.
+At a home you own, the game no longer treats you as a trespasser: a wanted level that starts only because you are at your own home is cleared. Stars you brought with you, or earned by shooting or carjacking in the previous minute, are kept. Private guards or residents who go after you at your own home are also called off, as long as you did not start it: they stop chasing you and go back to ignoring what happens around them until you leave, commit a crime or become wanted. Mission characters and anyone you have already hurt are never calmed. The helper only works with the bundled native companion on game build 1.0.2.1; restart the runner after updating the plugin so the new companion is loaded.
 
 Standing within about 28 metres of a home shows a HUD card with its status: for sale with price and rent, owned and vacant, or rented out with its daily rent.
 

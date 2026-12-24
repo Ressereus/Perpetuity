@@ -235,6 +235,27 @@ void trespassTests() {
     check(!old.update(now + 61000, true, true, 0, false), "minute passed");
     check(old.update(now + 61500, true, true, 2, false), "old crime does not block clear");
 }
+
+void calmPolicyTests() {
+    // A healthy, human, non-player NPC actively fighting the player, with no
+    // mission flag and not hurt by the player, is called off.
+    check(shouldCalm(true, false, true, false, 150, false, false, false), "hostile guard calmed");
+    check(!shouldCalm(false, false, true, false, 150, false, false, false), "not fighting: untouched");
+    check(!shouldCalm(true, true, true, false, 150, false, false, false), "player never calmed");
+    check(!shouldCalm(true, false, false, false, 150, false, false, false), "animal untouched");
+    check(!shouldCalm(true, false, true, true, 150, false, false, false), "dead ped untouched");
+    check(!shouldCalm(true, false, true, false, 150, false, true, false), "mission ped untouched");
+    check(!shouldCalm(true, false, true, false, 150, false, false, true), "provoked ped untouched");
+    check(!shouldCalm(true, false, true, false, 20, false, false, false), "downed ped untouched");
+    check(!shouldCalm(true, false, true, false, 80, true, false, false), "ragdolled ped untouched");
+    check(shouldCalm(true, false, true, false, 120, true, false, false), "standing wounded ped calmed");
+    // The crime timestamp used to decide whether calming is allowed.
+    Trespass t;
+    check(!t.crimeRecently(1000000), "no crime yet");
+    check(!t.update(1000000, true, true, 0, true), "shooting recorded");
+    check(t.crimeRecently(1000000) && t.crimeRecently(1059999), "crime blocks calming for a minute");
+    check(!t.crimeRecently(1060000), "minute after crime elapsed");
+}
 }  // namespace
 
 int main() {
@@ -243,6 +264,7 @@ int main() {
     keeperTests();
     reconcileTests();
     trespassTests();
+    calmPolicyTests();
     std::printf("PASS %d home-door tests\n", cases);
     return 0;
 }

@@ -36,10 +36,21 @@ constexpr uint64_t kIsEntityDead = 0x18AFB44582A4E077ull;         // handle -> b
 constexpr uint64_t kGetEntityCoords = 0x6C660BB25792A0F9ull;      // handle, bool -> v3
 constexpr uint64_t kIsPedShooting = 0x32F80E5ECB9E97D7ull;        // handle -> bool
 constexpr uint64_t kIsPedJacking = 0xE2049E25B51B006Eull;         // handle -> bool
-constexpr uint64_t kIsPedInMeleeCombat = 0xE152AEA6B1DF64D3ull;   // handle -> bool
 constexpr uint64_t kGetPlayerWantedLevel = 0xF6740262543ACD06ull; // handle -> i32
 constexpr uint64_t kClearPlayerWantedLevel = 0x6D738559B1B46693ull;  // player index or ped handle
 constexpr uint64_t kGetPlayerIndex = 0x26A8372BB81C7A4Full;       // -> i32
+// Nearby-NPC calming (same natives Vice Living uses through Kerosene).
+constexpr uint64_t kGetPedNearbyPeds = 0x8173B594DC070A03ull;      // handle, Any buf, i32 -> managed array
+constexpr uint64_t kGetClosestPed = 0x58807E9B3CC54789ull;         // v3, f32, bool, bool, Any out, bool x4 -> bool
+constexpr uint64_t kIsPedAPlayer = 0x73934974EDACB3CBull;          // handle -> bool
+constexpr uint64_t kIsPedHuman = 0x566D8862467FF9E2ull;            // handle -> bool
+constexpr uint64_t kIsPedInCombat = 0x9959D871B7A60E03ull;         // handle, handle -> bool
+constexpr uint64_t kIsPedRagdoll = 0xA7E3A4AAB81B1688ull;          // handle -> bool
+constexpr uint64_t kGetEntityHealth = 0x158C3F087DC97878ull;       // handle -> i32
+constexpr uint64_t kIsEntityAMissionEntity = 0xB24B442EEC7E6F09ull;  // handle -> bool
+constexpr uint64_t kHasEntityBeenDamagedByEntity = 0xEEBC537984918413ull;  // handle, handle, bool, bool -> bool
+constexpr uint64_t kClearPedTasks = 0xE9500D321E10C3EDull;         // handle, bool, bool
+constexpr uint64_t kSetBlockingOfNonTemporaryEvents = 0x9268240B607556B2ull;  // handle, bool
 
 constexpr std::string_view kStateEvent = "inperpetuity.doors.state";
 
@@ -76,11 +87,6 @@ uintptr_t objectOf(uintptr_t base, uint32_t h) noexcept {
     if ((f & 0x7FE0000u) != (h & 0xFFFE0000u) || (~f & mask) != 0) return 0;
     return items + uintptr_t(uint64_t(idx) * size);
 }
-
-struct DoorRecord {
-    Door door{};
-    uint32_t handle = 0x1FFFFu;
-};
 
 // Walk every door record. Only records whose object is streamed in get a
 // position; the caller filters by distance. A failed read aborts the walk and
@@ -143,6 +149,8 @@ struct Service {
     bool matched = false;
     bool disabled = false;
     uint64_t lastClearLog = 0, lastWarn = 0;
+    uint64_t calmNext = 0, lastCalmLog = 0;
+    std::vector<vise::NativeHandle> calmed;
     int loggedOwned = -1;
     bool loggedExpired = false;
 };
@@ -261,37 +269,198 @@ bool handleInt(uint64_t hash, const vise::NativeHandle& ped, int& out) noexcept 
     return true;
 }
 
+bool callBool2(uint64_t hash, const vise::NativeHandle& a, const vise::NativeHandle& b) noexcept {
+    vise::NativeCall call;
+    call.push_handle(a);
+    call.push_handle(b);
+    return service.host.invoke_native(hash, call) == VISE_OK && call.return_bool();
+}
+
+bool damagedBy(const vise::NativeHandle& who, const vise::NativeHandle& by) noexcept {
+    vise::NativeCall call;
+    call.push_handle(who);
+    call.push_handle(by);
+    call.push_bool(true);
+    call.push_bool(false);
+    return service.host.invoke_native(kHasEntityBeenDamagedByEntity, call) == VISE_OK &&
+           call.return_bool();
+}
+
+bool entityPosition(const vise::NativeHandle& h, Vec3& out) noexcept {
+    vise::NativeCall call;
+    call.push_handle(h);
+    call.push_bool(false);
+    if (service.host.invoke_native(kGetEntityCoords, call) != VISE_OK) return false;
+    const auto v = call.return_vec3();
+    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) return false;
+    out = {v.x, v.y, v.z};
+    return true;
+}
+
+bool acceptPed(const vise::NativeHandle& p, const vise::NativeHandle& self, const Vec3& me,
+               double r2, std::vector<vise::NativeHandle>& out, size_t max) noexcept {
+    if (out.size() >= max || p == self || !p.valid()) return false;
+    for (const auto& o : out)
+        if (o == p) return false;
+    if (!handleBool(kDoesEntityExist, p)) return false;
+    Vec3 at{};
+    if (!entityPosition(p, at) || dist2(at, me) > r2) return false;
+    out.push_back(p);
+    return true;
+}
+
+// Nearby people for the calming pass. The game's own nearby list is read the
+// same way Kerosene/Vice Living do (GET_PED_NEARBY_PEDS returns a pointer to a
+// managed array: count at +0x10, 16-byte entity references from +0x28). If that
+// list is unavailable, sample GET_CLOSEST_PED on a ring instead.
+void nearbyPeds(const vise::NativeHandle& self, const Vec3& me, float radius, size_t max,
+                std::vector<vise::NativeHandle>& out) noexcept {
+    out.clear();
+    const double r2 = double(radius) * double(radius);
+    alignas(16) uint64_t buf[8]{};
+    {
+        vise::NativeCall call;
+        call.push_handle(self);
+        call.push_u64(uint64_t(reinterpret_cast<uintptr_t>(buf)));
+        call.push_i32(-1);
+        if (service.host.invoke_native(kGetPedNearbyPeds, call) == VISE_OK) {
+            uint64_t header[6]{};
+            const uintptr_t arr = uintptr_t(buf[0]);
+            if (arr >= 0x10000 && readBytes(arr, header, sizeof(header)) && header[2] <= 512) {
+                const uint64_t count = header[2];
+                if (count == 0) return;
+                std::vector<uint64_t> refs(size_t(count) * 2u);
+                if (readBytes(arr + 0x28, refs.data(), refs.size() * sizeof(uint64_t))) {
+                    for (size_t i = 0; i < size_t(count) && out.size() < max; ++i)
+                        acceptPed({refs[i * 2], refs[i * 2 + 1]}, self, me, r2, out, max);
+                    return;
+                }
+            }
+        }
+    }
+    const float ring = radius * 0.6f, search = radius * 0.5f;
+    for (int i = -1; i < 8 && out.size() < max; ++i) {
+        Vec3 pt = me;
+        if (i >= 0) {
+            pt.x += ring * std::cos(float(i) * 0.785398f);
+            pt.y += ring * std::sin(float(i) * 0.785398f);
+        }
+        alignas(16) vise::NativeHandle found{};
+        vise::NativeCall call;
+        call.push_vec3(vise::Vec3{pt.x, pt.y, pt.z});
+        call.push_f32(search);
+        call.push_bool(true);
+        call.push_bool(true);
+        call.push_u64(uint64_t(reinterpret_cast<uintptr_t>(&found)));
+        call.push_bool(false);
+        call.push_bool(false);
+        call.push_bool(false);
+        call.push_bool(false);
+        if (service.host.invoke_native(kGetClosestPed, call) == VISE_OK && call.return_bool())
+            acceptPed(found, self, me, r2, out, max);
+    }
+}
+
+void releaseCalmed() noexcept {
+    for (const auto& p : service.calmed) {
+        if (!handleBool(kDoesEntityExist, p)) continue;
+        vise::NativeCall call;
+        call.push_handle(p);
+        call.push_bool(false);
+        service.host.invoke_native(kSetBlockingOfNonTemporaryEvents, call);
+    }
+    service.calmed.clear();
+}
+
+// Vice Living's calmGuards: private security and residents who go after the
+// player at an owned home are called off as long as the player did not start
+// it (no recent crime, no wanted level). Peds are only touched while actively
+// fighting the player, never mission entities or anyone already hurt by the
+// player. Blocking is undone when leaving, when a crime/wanted level starts, or
+// on shutdown.
+void tickCalm(const vise::NativeHandle& ped, const Vec3& me, uint64_t now, int wanted) noexcept {
+    if (now < service.calmNext) return;
+    service.calmNext = now + 500;
+    if (wanted != 0 || service.trespass.crimeRecently(now) ||
+        !service.keeper.nearOwned(me, 120.0f)) {
+        releaseCalmed();
+        return;
+    }
+    std::vector<vise::NativeHandle> peds;
+    nearbyPeds(ped, me, 60.0f, 40, peds);
+    int added = 0;
+    for (const auto& p : peds) {
+        if (p == ped) continue;
+        const bool inCombat = callBool2(kIsPedInCombat, p, ped);
+        const bool isPlayer = handleBool(kIsPedAPlayer, p);
+        const bool human = handleBool(kIsPedHuman, p);
+        const bool dead = handleBool(kIsEntityDead, p);
+        int hp = 0;
+        const bool haveHealth = handleInt(kGetEntityHealth, p, hp);
+        const bool ragdoll = handleBool(kIsPedRagdoll, p);
+        const bool mission = handleBool(kIsEntityAMissionEntity, p);
+        const bool damaged = damagedBy(p, ped);
+        if (!haveHealth ||
+            !shouldCalm(inCombat, isPlayer, human, dead, hp, ragdoll, mission, damaged))
+            continue;
+        vise::NativeCall clear;
+        clear.push_handle(p);
+        clear.push_bool(false);
+        clear.push_bool(false);
+        service.host.invoke_native(kClearPedTasks, clear);
+        vise::NativeCall block;
+        block.push_handle(p);
+        block.push_bool(true);
+        service.host.invoke_native(kSetBlockingOfNonTemporaryEvents, block);
+        if (std::find(service.calmed.begin(), service.calmed.end(), p) == service.calmed.end()) {
+            if (service.calmed.size() >= 40) service.calmed.erase(service.calmed.begin());
+            service.calmed.push_back(p);
+            ++added;
+        }
+    }
+    if (added > 0 && (service.lastCalmLog == 0 || now - service.lastCalmLog > 2000)) {
+        service.lastCalmLog = now;
+        char line[160]{};
+        std::snprintf(line, sizeof(line),
+                      "InPerpetuityDoors: called off %d aggressive NPC%s near an owned home", added,
+                      added == 1 ? "" : "s");
+        service.host.log(VISE_LOG_INFO, line);
+    }
+}
+
 void tickTrespass(const vise::NativeHandle& ped, const Vec3& me, uint64_t now) noexcept {
     if (!service.keeper.hasAnyOwned()) {
         service.trespass.reset();
+        releaseCalmed();
         return;
     }
     const bool here = service.keeper.here(me);
     const bool around = service.keeper.around(me);
-    const bool crime = handleBool(kIsPedShooting, ped) || handleBool(kIsPedJacking, ped) ||
-                       handleBool(kIsPedInMeleeCombat, ped);
+    const bool crime = handleBool(kIsPedShooting, ped) || handleBool(kIsPedJacking, ped);
     int wanted = 0;
     if (!handleInt(kGetPlayerWantedLevel, ped, wanted)) return;
-    if (!service.trespass.update(now, here, around, wanted, crime)) return;
-    // Clear by player index and by ped handle, as Vice Living does.
-    vise::NativeCall call;
-    if (service.host.invoke_native(kGetPlayerIndex, call) == VISE_OK) {
-        const uint64_t index = uint64_t(uint32_t(call.return_i32()));
+    if (service.trespass.update(now, here, around, wanted, crime)) {
+        // Clear by player index and by ped handle, as Vice Living does.
+        vise::NativeCall call;
+        if (service.host.invoke_native(kGetPlayerIndex, call) == VISE_OK) {
+            const uint64_t index = uint64_t(uint32_t(call.return_i32()));
+            call.reset();
+            call.push_u64(index);
+            service.host.invoke_native(kClearPlayerWantedLevel, call);
+        }
         call.reset();
-        call.push_u64(index);
-        service.host.invoke_native(kClearPlayerWantedLevel, call);
+        call.push_handle(ped);
+        const bool cleared = service.host.invoke_native(kClearPlayerWantedLevel, call) == VISE_OK;
+        if (cleared && (service.lastClearLog == 0 || now - service.lastClearLog > 2000)) {
+            service.lastClearLog = now;
+            char line[144]{};
+            std::snprintf(line, sizeof(line),
+                          "InPerpetuityDoors: cleared trespassing wanted level %d at an owned home",
+                          wanted);
+            service.host.log(VISE_LOG_INFO, line);
+        }
     }
-    call.reset();
-    call.push_handle(ped);
-    const bool cleared = service.host.invoke_native(kClearPlayerWantedLevel, call) == VISE_OK;
-    if (cleared && (service.lastClearLog == 0 || now - service.lastClearLog > 2000)) {
-        service.lastClearLog = now;
-        char line[144]{};
-        std::snprintf(line, sizeof(line),
-                      "InPerpetuityDoors: cleared trespassing wanted level %d at an owned home",
-                      wanted);
-        service.host.log(VISE_LOG_INFO, line);
-    }
+    tickCalm(ped, me, now, wanted);
 }
 }  // namespace
 
@@ -318,6 +487,7 @@ void tick() noexcept {
     }
     if (!service.keeper.hasAnyOwned() && service.keeper.changedCount() == 0) {
         service.trespass.reset();
+        releaseCalmed();
         return;
     }
     if (!match()) return;
@@ -338,6 +508,7 @@ void tick() noexcept {
 
 void stop() noexcept {
     if (!service.host) return;
+    releaseCalmed();
     if (service.matched && service.keeper.changedCount() > 0)
         service.keeper.restoreAll(requestDoor);
     if (vise_handle_valid(service.subscription))

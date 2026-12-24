@@ -88,6 +88,21 @@ inline bool insideHome(const data::Home& h, int sign, const Vec3& p) noexcept {
     return false;
 }
 
+// Whether an NPC chasing the player at an owned home should be called off.
+// Mirrors Vice Living's calmGuards filter: only a living, human, non-player
+// ped actively in combat with the player, not part of a mission, not already
+// hurt by the player, and not down/ragdolled. Anyone the player provoked is
+// left alone.
+inline bool shouldCalm(bool inCombatWithPlayer, bool isPlayer, bool human, bool dead,
+                       int health, bool ragdoll, bool missionEntity,
+                       bool damagedByPlayer) noexcept {
+    if (!inCombatWithPlayer || isPlayer || !human || dead || missionEntity || damagedByPlayer)
+        return false;
+    if (health <= 20) return false;
+    if (health <= 100 && ragdoll) return false;
+    return true;
+}
+
 namespace detail {
 inline void trim(std::string_view& s) noexcept {
     while (!s.empty() && (s.front() == ' ' || s.front() == '\n' || s.front() == '\r' ||
@@ -343,8 +358,9 @@ private:
 
 // Mirrors Vice Living's homeWanted: a wanted level that starts while the
 // player is at an owned home is trespassing, not a crime, and is cleared. A
-// level already present on arrival stays, and so does one earned by shooting,
-// carjacking or melee fighting in the previous minute.
+// level already present on arrival stays, and so does one earned by shooting
+// or carjacking in the previous minute. (The calm pass additionally spares any
+// individual NPC the player has already damaged.)
 class Trespass {
 public:
     bool update(uint64_t now, bool here, bool around, int wanted, bool crime) noexcept {
@@ -370,6 +386,9 @@ public:
         next_ = wantedAt_ = crimeAt_ = 0;
         wasAround_ = false;
         arrived_ = 0;
+    }
+    bool crimeRecently(uint64_t now) const noexcept {
+        return now >= crimeAt_ && now - crimeAt_ < 60000;
     }
 
 private:
