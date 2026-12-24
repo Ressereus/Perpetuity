@@ -197,14 +197,14 @@ end
 function F.homePinLabel(f,id)
     local h=Homes[id]
     local kind=h[2]..(if HOME_HAS_GARAGE[id] then " + garage" else "")
-    local facts=h[8].." rooms, "..h[9].." m2."
+    local facts=h[8].." rms, "..h[9].." m2."
     local price,rent=F.money(h[7]),F.money(F.homeRent(id))
     if f.rented[id] then
-        return "RENTED OUT - "..h[1].." ("..kind.."). Rent income "..rent.."/day, paid at noon. Value "..price..". "..facts
+        return "RENTED - "..h[1].." ("..kind.."). "..rent.."/day at noon. Value "..price..". "..facts
     elseif f.homes[id] then
-        return "OWNED, VACANT - "..h[1].." ("..kind.."). Potential rent "..rent.."/day. Value "..price..". "..facts
+        return "OWNED VACANT - "..h[1].." ("..kind.."). "..rent.."/day if let. Value "..price..". "..h[8].."rm, "..h[9].." m2."
     end
-    return "FOR SALE - "..h[1].." ("..kind.."). Price "..price..". Rent "..rent.."/day. "..facts
+    return "FOR SALE - "..h[1].." ("..kind.."). "..price..", rent "..rent.."/day. "..facts
 end
 function F.garagePinLabel(f,id)
     local g=Garages[id]
