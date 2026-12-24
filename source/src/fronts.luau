@@ -1759,6 +1759,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
         homesOwned=homesOwned,homesRented=homesRented,homesRent=homesRent,
         ownedHomes=f.homes,rentedHomes=f.rented,
         filters=a.filters,filterMode=a.filterMode,filterField=a.filterField or 1,
+        filterKey=if ui.gamepad then (ui.padFilter or "Y") else "F",
         selGarage=selGarage,selGarageOwned=selGarage~=nil and f.garages[selGarage]==true,
         selGarageHome=if selGarage then Garages[selGarage][8] else 0,
         selGarageSpaces=if selGarage then Garages[selGarage][7] else 0,
@@ -1830,15 +1831,15 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         else
             local active=0
             for _,d in ipairs(FILTER_DEFS) do if (a.filters[d.key] or 1)>1 then active+=1 end end
-            label(if active==0 then "No filters  -  all 128 homes" else active..(if active==1 then " filter active" else " filters active"),53,209,470,lilac,sm)
-            label("F  Filter",548,209,90,mint,sm,1)
+            label(if active==0 then "No filters  -  all 128 homes" else active..(if active==1 then " filter active" else " filters active"),53,209,438,lilac,sm)
+            label((a.filterKey or "F").."  Filter",500,209,136,mint,sm,1)
         end
     end
     if #a.rows==0 then
         if homesMode then
             if a.mode==4 then
                 label("No homes match these filters",62,240,560,muted,base)
-                paragraph("Press F to change or clear the filters. All 128 homes are still available in the full catalogue.",62,282,550,lilac,base,29,4)
+                paragraph("Press "..(a.filterKey or "F").." to change or clear the filters. All 128 homes are still available in the full catalogue.",62,282,550,lilac,base,29,4)
             else
                 label("No homes owned yet",62,240,560,muted,base)
                 paragraph("Switch to Homes and buy a house, mansion, trailer or houseboat. Open Rentals to rent it out for clean daily income.",62,282,550,lilac,base,29,4)
@@ -2054,8 +2055,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 rect(720,508,676,112,fill,18)
                 label("Current value",741,523,300,muted,sm)
                 label(d.values[a.filters[d.key] or 1],741,548,634,mint,face(32,true))
-                label("Up / Down: choose criterion     Left / Right: change value",723,638,660,lilac,sm)
-                label("Enter: apply and close     Backspace: cancel",723,664,660,lilac,sm)
+                label("Up/Down or D-pad: choose criterion     Left/Right: change value",723,638,660,lilac,sm)
+                label("Enter or A: apply and close     Backspace or B: cancel",723,664,660,lilac,sm)
             else
                 label("Reset all filters",722,458,665,white,face(32,true))
                 paragraph("Press Enter to clear all five criteria and show all 128 homes again. Backspace cancels.",724,520,660,lilac,base,30,4)

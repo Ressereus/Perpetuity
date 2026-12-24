@@ -1725,13 +1725,22 @@ test("Homes filters combine status, type, garage, price and district with F, arr
     input(0,0,false)
     local a=ui.fronts
     assert(a.mode==4 and #F.rows(w,C,4,a.filters)==128)
+    -- A controller has no F key: its face button reaches the same filter mode.
+    ui.gamepad=true ui.padFilter="X"
+    F.view(v,ui,w,S2,C,rt,cfg)
+    local hintText=render(v,ui)
+    assert(hintText:find("X  Filter",1,true) and not hintText:find("F  Filter",1,true))
+    input(0,0,false,"X")
+    assert(a.filterMode and a.filterField==1)
+    assert(F.back(ui)==true and not a.filterMode)
+    ui.gamepad=false
     -- F enters filter mode on criterion 1 (Status).
     input(0,0,false,true)
     assert(a.filterMode and a.filterField==1)
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.primary=="Done" and v.nav=="Filters" and v.back=="Cancel")
     local text=render(v,ui)
-    for _,needle in ipairs({"FILTER 1 / 5","Status:  < All >","FILTER HOMES","Up / Down: choose criterion","128 homes match"}) do
+    for _,needle in ipairs({"FILTER 1 / 5","Status:  < All >","FILTER HOMES","Up/Down or D-pad: choose criterion","Enter or A: apply and close","128 homes match"}) do
         assert(text:find(needle,1,true),needle.." missing from filter mode")
     end
     -- Criterion 2 Type: cycle to Mansion.
