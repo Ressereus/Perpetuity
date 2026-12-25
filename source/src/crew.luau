@@ -68,7 +68,17 @@ return function(C,S)
         local pool,slot
         for i,b in ipairs(w.bases) do
             if b.head.uid==id then return nil,"Already holds a senior post." end
+            local staff=b.staff or {}
+            -- Posted recruits and teams still on their way keep their identity:
+            -- none of them can be hired a second time.
+            for _,p in ipairs(staff) do
+                if p.uid==id then return nil,"Already in your crew." end
+            end
             if manager(b) then count+=1 end
+            -- Posted staff occupy roster places and wages exactly like the
+            -- Roster and M.budget. A team en route (owner Vacant) is only
+            -- counted once it arrives and the base belongs to the crew.
+            if b.owner==crew and not C.sites[i].retired then count+=#staff end
             for n,p in ipairs(b.vets or {}) do
                 if p.uid~=id then continue end
                 if b.owner~=owner or busy(w,i) or pool then return nil,"Still on duty." end

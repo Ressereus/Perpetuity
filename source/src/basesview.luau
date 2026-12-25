@@ -2,11 +2,11 @@
 --
 -- This module reads state and returns fresh tables. It never writes to `w`,
 -- `S`, `C` or `Fronts`, never draws a random number, never calls a native
--- function and never requires `vise` or `Team`. It only calls the public crew
--- helpers on the `S.crew` table it is given (rate, output, defense, personal,
--- role, budget, homeBlock, homeWait, staffNeed, deployEach, deployCost,
--- reserves, protected) plus `S.known`, `S.displayName` when present and the
--- pure `Fronts.baseCap`. Stock is read directly from `w.fronts.stock[i]`:
+-- function and never requires `vise` or `Team`. It only relies on the public
+-- crew helpers exposed on the `S.crew` table it is given (rate, defense,
+-- personal, budget, homeBlock, homeWait, staffNeed, deployEach, deployCost,
+-- reserves, protected) plus `S.displayName` when present and the pure
+-- `Fronts.baseCap`. Stock is read directly from `w.fronts.stock[i]`:
 -- `Fronts.stock`/`Fronts.ensure` are never called because they may create
 -- fields in the campaign state.
 --
@@ -24,8 +24,9 @@
 --         vacant         "Vacant"          priority 6  gold   owned site whose b.head.due is set
 --         home           "Home"            priority 7  mint   owned, not vacant, w.hq == i
 --         operating      "Operating"       priority 8  mint   owned site in normal operation
---       Any other existing site (a known rival site that matches no rule above)
---       falls through to `operating`; its row has owned=false and rate=0.
+--       Any other existing site falls through to `operating`; `B.project`
+--       never emits such a row because it only lists the player scope below.
+--       `B.status`/`B.base` remain usable on any existing site.
 --
 --   B.base(w, S, C, Fronts, i, opts?) -> row | nil
 --       Full row for one site (nil when the site/base does not exist). This
@@ -33,10 +34,10 @@
 --       It evaluates `S.crew.budget(w)` once for the row's wage metadata.
 --
 --   B.project(w, S, C, Fronts, opts?) -> {summary = ..., rows = {...}, count = #rows}
---       Builds every visible row. `S.crew.budget(w)` is evaluated exactly once
---       and reused for every row and the summary. Rows are sorted by priority
---       ascending, then `row.rate` descending, then name ascending, then id
---       ascending. `count` equals `#rows`.
+--       Builds every player-scope row (see Scope below). `S.crew.budget(w)` is
+--       evaluated exactly once and reused for every row and the summary. Rows
+--       are sorted by priority ascending, then `row.rate` descending, then
+--       name ascending, then id ascending. `count` equals `#rows`.
 --
 -- `opts` is optional and never modified:
 --   outlook   optional trait -> text table used for manager.outlook
@@ -56,8 +57,8 @@
 --   protected  owned and S.crew.protected(w, i) == true
 --   baseRate   C.sites[i].rate, the catalogue rate, for every row
 --   rate       S.crew.rate(w, i) for an OWNED site, otherwise 0. A secured,
---              en route, claim or rival row never advertises income as
---              acquired; use baseRate for the catalogue value.
+--              en route or claim row never advertises income as acquired;
+--              use baseRate for the catalogue value.
 --   incomeBonus owned and rate - baseRate, otherwise 0. Only a Manager
 --              (originCrew head) raises it; a local Foreman yields 0.
 --   defense    owned and S.crew.defense(w, i) + S.crew.personal(w, b.head, true),
@@ -110,17 +111,19 @@
 --                  send_staff "Send staff"      statusKey == "staff_needed"
 --                No other action exists.
 --
--- Scope of `B.project`: every non-retired site where the player owns the
--- base, the site is secured/en route (owner Vacant with b.vacantUntil), a
--- takeover is in progress (b.tasks or w.claim on that site), or `S.known(w,i)`
--- is true. Owned, secured and in-progress sites are visible by nature and do
--- not need S.known. A rival site that is not known is never returned.
+-- Scope of `B.project`: ONLY every non-retired site where the player owns the
+-- base (b.owner == C.player), the site is secured or has a team en route
+-- (b.owner == "Vacant" with b.vacantUntil), or a takeover is in progress
+-- (b.tasks or w.claim on that site). These sites are visible by nature and
+-- are never filtered by S.known. Rival sites that are merely known are NOT
+-- listed: they stay on Map/Operations. An unknown site is therefore never
+-- returned. `summary.total` counts only this player scope.
 --
 -- Summary:
 --   held        number of rows owned by C.player
 --   secured     number of rows with statusKey == "staff_needed"
 --   enRoute     number of rows with statusKey == "staff_en_route"
---   total       #rows
+--   total       #rows (player scope only: owned, secured/en route, takeovers)
 --   gross, wages, net, fees, next, wage, signing   copied from M.budget(w)
 --   reserveCount                                   budget.reserves (a head count
 --                                                  of idle recruits, NOT money)
@@ -181,8 +184,8 @@ local function build(w,S,C,Fronts,i,opts,budget)
     local home=w.hq==i
     local baseRate=site.rate
     local protected=owned and S.crew.protected(w,i)==true
-    -- Only an owned site has acquired income. Secured, en route, claim and
-    -- rival rows report rate=0 and keep the catalogue value in baseRate.
+    -- Only an owned site has acquired income. Secured, en route and claim
+    -- rows report rate=0 and keep the catalogue value in baseRate.
     local rate=if owned then S.crew.rate(w,i) else 0
     local incomeBonus=if owned then rate-baseRate else 0
     local defense=0
@@ -333,9 +336,9 @@ function B.project(w,S,C,Fronts,opts)
                 local owned=b.owner==C.player
                 local waiting=b.owner=="Vacant" and b.vacantUntil~=nil
                 local taking=b.tasks~=nil or (w.claim~=nil and w.claim.site==i)
-                -- Owned, secured and in-progress sites are visible by nature.
-                -- Everything else must be known to the player.
-                if owned or waiting or taking or S.known(w,i) then
+                -- Player scope only: owned, secured/en route and takeovers.
+                -- Rival sites that are merely known stay on Map/Operations.
+                if owned or waiting or taking then
                     local row=build(w,S,C,Fronts,i,opts,budget)
                     table.insert(rows,row)
                     if owned then held+=1 end
