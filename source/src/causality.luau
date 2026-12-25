@@ -545,6 +545,14 @@ local function buildReport(record,id,ctx,index)
     if causeId and causeId~=parents[1] then table.insert(parents,causeId) end
     local fkey=if type(record.fact)=="table" then (idText(record.fact.id) or "inline") else (idText(record.fact) or "?")
     local key="report|"..fkey.."|"..refKey(holderRef).."|"..tostring(confirmed)
+    local factType=if fact then factKind(fact) else nil
+    if confirmed and not witness and factType and factType~="defended" then
+        -- A direct delivery of a non-defended fact is the fact itself for the
+        -- player, not a generic wire confirmation. Keep defended unchanged.
+        return emit(ctx,{id=id,kind="report",title=factTitle[factType],
+            body=upperFirst(eventClause(fact,ctx))..".",reason=directReason(fact,ctx),
+            tone=factTone[factType] or "info",parents=parents,confirmed=true,count=1,key=key})
+    end
     return emit(ctx,{id=id,kind="report",title=title,body=body,reason=reason,tone=if confirmed then "info" else "rumour",
         parents=parents,confirmed=confirmed,count=1,key=key})
 end
@@ -1096,18 +1104,73 @@ function C.defendFact(outcome, rows, opts)
     return event
 end
 
--- Build one persistent News article for a defended fact and its deliveries.
--- fact: real Memory fact (settled or pending); report: optional real settle
--- entries (all entries for this fact are selected). ctx: presenter context
--- with names; opts: {time?, world?}. Returns nil for a non-defended fact.
+local factTopic={favor="Favor",grievance="Grievance",defended="Front defended",betrayal="Betrayal",
+    humiliation="Humiliation",interrogation="Interrogation",recruitment="Recruitment",loss="Loss"}
+
+-- Build one persistent News article for a remembered decision. ctx.records
+-- (or ctx.causes) must carry the cause facts/decisions so the "Because ..."
+-- clause can cite them; raw ids are never printed when names are unresolved.
+function C.decisionArticle(decision, ctx, opts)
+    if type(decision)~="table" then return nil end
+    local normalized=if decision.kind=="decision" or decision.kind=="choice" then decision else C.fromMemory(decision)
+    if type(normalized)~="table" or normalized.kind~="decision" then return nil end
+    local base=normalizeContext(ctx)
+    base.channel="chronicle"
+    base.limits=limits.chronicle
+    local line=C.decision(normalized,base)
+    local lim=limits.news
+    local headline=fit(line.title,lim.title,"Decision recorded")
+    local articleBody=fit(line.body,lim.body,line.title)
+    local articleReason=fit(line.reason,lim.reason,"Because the reason was not recorded.")
+    local why=articleReason
+    if why:sub(1,8)=="Because " then why=why:sub(9) end
+    local causes=if type(normalized.causes)=="table" then normalized.causes else {}
+    local parents={}
+    for _,cause in ipairs(causes) do
+        local cid=if type(cause)=="table" then (idText(cause.id) or "?") else tostring(cause)
+        parents[#parents+1]=cid
+    end
+    if #parents==0 and type(line.parents)=="table" then
+        for _,p in ipairs(line.parents) do parents[#parents+1]=tostring(p) end
+    end
+    local time=if type(opts)=="table" and finiteNumber(opts.time) then math.floor(opts.time)
+        elseif finiteNumber(normalized.at) then math.floor(normalized.at) else 0
+    local world=if type(opts)=="table" and finiteNumber(opts.world) then math.floor(opts.world) else nil
+    local article={
+        who="Decision",
+        headline=headline,
+        text=articleBody,
+        context="Why: "..why,
+        place=lookupName(normalized.target,base),
+        time=time,
+        tone=line.tone,
+        count=#parents,
+        parents=parents,
+        causes=table.clone(causes),
+        eventId=normalized.id,
+        dedup="news|decision|"..tostring(normalized.id),
+        memoryTrace=true,
+    }
+    if line.basedOnRumour then article.basedOnRumour=true end
+    if world then article.world=world end
+    return article
+end
+
+-- Build one persistent News article for any built-in fact (defended, grievance,
+-- favor, betrayal, ...) and its deliveries. A decision record dispatches to
+-- C.decisionArticle. fact: real Memory fact/decision or normalized record;
+-- report: optional real settle entries for this fact; ctx: presenter context
+-- with names and (for decisions) records/causes; opts: {time?, world?}.
 function C.newsArticle(fact, report, ctx, opts)
     if type(fact)~="table" then return nil end
+    if recordKind(fact)=="decision" then return C.decisionArticle(fact,ctx,opts) end
     local normalized=if fact.kind~=nil then fact else C.fromMemory(fact)
-    if type(normalized)~="table" or normalized.kind~="defended" then return nil end
+    if type(normalized)~="table" then return nil end
+    local kind=factKind(normalized)
+    if not kind then return nil end
     local base=normalizeContext(ctx)
-    local channel="chronicle"
-    base.channel=channel
-    base.limits=limits[channel]
+    base.channel="chronicle"
+    base.limits=limits.chronicle
     local direct=C.fact(normalized,base)
     local entries={}
     if type(report)=="table" and #report>0 then
@@ -1140,10 +1203,17 @@ function C.newsArticle(fact, report, ctx, opts)
         body=body.." "..spread.body
         reason=reason.." "..spread.reason
     end
-    local placeName=lookupName(fact.target,base)
-    local headlineRaw=if placeName then direct.title.." at "..placeName else direct.title
+    local placeName=if kind=="defended" then lookupName(fact.target,base) else lookupName(fact.place,base)
+    local headlineRaw
+    if kind=="defended" then
+        headlineRaw=if placeName then direct.title.." at "..placeName else direct.title
+    elseif kind=="grievance" then
+        headlineRaw=if placeName then "Grievance at "..placeName else "Grievance recorded"
+    else
+        headlineRaw=if placeName then direct.title.." at "..placeName else direct.title
+    end
     local lim=limits.news
-    local headline=fit(headlineRaw,lim.title,"Front defended")
+    local headline=fit(headlineRaw,lim.title,"Incident recorded")
     local articleBody=fit(body,lim.body,direct.body)
     local articleReason=fit(reason,lim.reason,direct.reason)
     local parents={tostring(fact.id)}
@@ -1153,7 +1223,7 @@ function C.newsArticle(fact, report, ctx, opts)
         elseif finiteNumber(fact.at) then math.floor(fact.at) else 0
     local world=if type(opts)=="table" and finiteNumber(opts.world) then math.floor(opts.world) else nil
     local article={
-        who="Front defended",
+        who=factTopic[kind] or "Memory",
         headline=headline,
         text=articleBody,
         context="Why: "..articleReason,
@@ -1164,7 +1234,7 @@ function C.newsArticle(fact, report, ctx, opts)
         parents=parents,
         cause=fact.cause,
         eventId=fact.id,
-        dedup="news|"..tostring(normalized.kind).."|"..tostring(fact.id),
+        dedup="news|"..tostring(kind).."|"..tostring(fact.id),
         memoryTrace=true,
     }
     if world then article.world=world end

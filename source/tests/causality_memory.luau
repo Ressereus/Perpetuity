@@ -254,9 +254,9 @@ test("Several facts in one tick: direct confirmations outrank spreading",functio
     local top=checkAll(C.select(report,ctx,{max=2}),"toast")
     assert(#top==2)
     assert(top[1].dedup=="report|1|l12|true" and top[2].dedup=="report|2|p42|true")
-    assert(top[1].title=="Confirmed report" and top[2].title=="Confirmed report")
-    assert(top[1].tone=="info" and top[2].tone=="info")
-    assert(top[2].body=="Élodie received confirmation that you did Élodie a favor.")
+    assert(top[1].title=="Confirmed report" and top[1].tone=="info")
+    assert(top[2].title=="Favor done" and top[2].tone=="positive")
+    assert(top[2].body=="You did Élodie a favor." and top[2].reason=="Élodie will remember the favor.")
     local all=checkAll(C.select(report,ctx,{max=4}),"toast")
     assert(#all==4)
     assert(all[1].dedup=="report|1|l12|true" and all[2].dedup=="report|2|p42|true")
@@ -289,9 +289,9 @@ test("A real causal parent is kept on facts and on every delivery",function()
         assert(#l.parents==2 and l.parents[1]==tostring(child) and l.parents[2]==tostring(parent),"delivery parents")
         assertNoRaw(l)
     end
-    assert(lines[1].title=="Confirmed report" and lines[1].tone=="info" and lines[1].confirmed==true)
-    assert(lines[1].body=="You received confirmation that Élodie betrayed you.")
-    assert(lines[1].reason=="Confirmed, but no source was named.")
+    assert(lines[1].title=="Betrayal recorded" and lines[1].tone=="negative" and lines[1].confirmed==true)
+    assert(lines[1].body=="Élodie betrayed you.")
+    assert(lines[1].reason=="You will remember the broken trust.")
     assert(lines[2].title=="Rumor reaches Kolt" and lines[2].tone=="rumour" and lines[2].confirmed==false)
     assert(lines[2].body=="Rumor from Renée reaches Kolt: Élodie betrayed you.")
     assert(lines[2].reason=="Unconfirmed; attributed to Renée.")
@@ -350,8 +350,15 @@ test("Every built-in Memory fact type renders through fromMemory",function()
     -- And every real report entry of those facts presents without an index.
     local lines=checkAll(C.present(reports,{channel="chronicle",names=names()}),"chronicle")
     assert(#lines==#cases)
-    for _,l in ipairs(lines) do
-        assert(l.kind=="report" and l.tone=="info" and l.confirmed==true and #l.parents==1)
+    for i,l in ipairs(lines) do
+        local case=cases[i]
+        assert(l.kind=="report" and l.confirmed==true and #l.parents==1)
+        if case.event.type=="defended" then
+            assert(l.title=="Confirmed report" and l.tone=="info")
+        else
+            assert(l.title==case.title and l.tone==case.tone and l.reason==case.reason,"direct report line for "..case.event.type)
+            assert(l.body~="" and not l.body:find("No witnesses",1,true))
+        end
         assertNoRaw(l)
     end
 end)

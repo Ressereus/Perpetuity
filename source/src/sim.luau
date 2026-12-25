@@ -68,7 +68,9 @@ local function campaign(C, cfg)
         DriveBy="Drive-by shootings",Skirmish="Street clashes",
         Meeting="Meetings",Reprisal="Reprisals",Wire="Street report",Reunion="Familiar faces",
         Weather="Weather",Search="Police",Fire="Fire watch",Wildlife="Wildlife",
-        ["Front defended"]="Front defense"}
+        ["Front defended"]="Front defense",Favor="Favors",Grievance="Grievances",Betrayal="Betrayals",
+        Humiliation="Humiliations",Interrogation="Interrogations",Recruitment="Recruitments",Loss="Losses",
+        Decision="Decisions",Memory="Word on the street"}
     function S.public(e)
         return topics[e.who] and not e.text:find("Get close",1,true) and not e.text:find("up ahead",1,true)
     end

@@ -8,6 +8,7 @@ cfg.firstText,cfg.betweenJobs,cfg.firstWar,cfg.warGap,cfg.warAt,cfg.firstEvent=1
 local S=campaign(World,cfg)
 local Mail=require("../src/mail")
 local M=require("../src/memory").memory
+local F=require("../src/fronts")
 local C=require("../release/Perpetuity/scripts/lib/inperpetuity_causality")
 
 local passed=0
@@ -109,11 +110,13 @@ test("newsArticle builds one readable article from a real settled defended fact"
     -- The same article is rebuilt from fact.deliveries without a report argument.
     local fromDeliveries=C.newsArticle(fact,nil,{names=names},{time=42,world=1234})
     assert(same(article,fromDeliveries))
-    -- Only defended facts produce this News article.
+    -- Other built-in facts also produce a readable article now.
     local other=assert(M.new({seed=8}))
     local otherId=assert(M.emit(other,{type="favor",at=1,target=M.person(42),actor=M.person(1)}))
     assert(M.settle(other,1))
-    assert(C.newsArticle(M.get(other,otherId),nil,{names=names})==nil)
+    local favorArticle=C.newsArticle(M.get(other,otherId),nil,{names=names})
+    assert(type(favorArticle)=="table" and favorArticle.who=="Favor" and favorArticle.memoryTrace==true)
+    assert(favorArticle.headline=="Favor done" and favorArticle.dedup=="news|favor|"..otherId)
 end)
 
 test("newsArticle handles no witnesses and keeps the causal parent",function()
@@ -294,6 +297,206 @@ test("Simulated runtime Defend: direct trace, settle update, toast dedup and rel
     assert(restored.news[1].text==entry.text and restored.news[1].headline==entry.headline)
     local okData,dataErr=dataOnly(restored.news[1])
     assert(okData,dataErr)
+end)
+
+local function shopId()
+    local id=1
+    for i,p in ipairs(F.catalog) do if p[1]=="Nifty Threads Island Wear" then id=i end end
+    return id
+end
+
+test("Grievance fact: clear toast line, spreading line and persistent Why article",function()
+    local shop=shopId()
+    local namesG=C.memoryNames({player="Crew",groups=World.groups,catalog=F.catalog,
+        rows={{identity={uid=42,name="Élodie"}},{identity={uid=43,name="François"}}}})
+    local mem=assert(M.new({seed=21}))
+    local gid=assert(M.emit(mem,{type="grievance",at=10,target=M.person(42),actor=M.family("Crew"),
+        place=M.place(shop),district=M.district("Key Lento"),witnesses={
+            {person=M.person(43),trait="Loyal",loyalty=3,family=M.family("Kolt"),district=M.district("Key Lento")},
+        }}))
+    local applied,report=assert(M.settle(mem,10))
+    assert(applied==1 and #report==2,"grievance target plus family rumour")
+    -- Immediate toast path: the confirmed delivery is the fact itself, not a
+    -- generic "Confirmed report"; the spreading line is clearly a rumour.
+    local toast=C.select(report,{channel="toast",names=namesG},{max=1})
+    assert(#toast==1)
+    local l=toast[1]
+    assert(l.title=="Grievance recorded" and l.tone=="negative" and l.confirmed==true)
+    assert(l.body=="Élodie took offense at you over what happened at Nifty Threads Island Wear.")
+    assert(l.reason=="Élodie will remember it.")
+    assert(l.dedup=="report|"..gid.."|p42|true")
+    assert(#l.title<=32 and #l.body<=88 and #l.reason<=64)
+    local both=C.select(report,{channel="chronicle",names=namesG},{max=2})
+    assert(#both==2 and both[2].title=="Word is spreading" and both[2].tone=="rumour" and both[2].confirmed==false)
+    assert(both[2].body=="François is spreading the word that Élodie took offense at you over what happened at Nifty Threads Island Wear.")
+    assert(both[2].reason=="Unconfirmed; reaching Kolt & Associates.")
+    -- Persistent article: direct fact + spreading, Why line with the reason.
+    local fact=assert(M.get(mem,gid))
+    local article=C.newsArticle(fact,report,{names=namesG},{time=12,world=34})
+    assert(article.who=="Grievance" and article.headline=="Grievance at Nifty Threads Island Wear")
+    assert(article.text=="Élodie took offense at you over what happened at Nifty Threads Island Wear. François saw it. François is spreading the word that Élodie took offense at you over what happened at Nifty Threads Island Wear.")
+    assert(article.context=="Why: Élodie will remember it. Unconfirmed; reaching Kolt & Associates.")
+    assert(article.place=="Nifty Threads Island Wear" and article.tone=="negative" and article.count==2)
+    assert(article.eventId==gid and article.dedup=="news|grievance|"..gid and #article.parents==1 and article.parents[1]==tostring(gid))
+    assert(article.memoryTrace==true and article.time==12 and article.world==34)
+    for _,text in ipairs({article.headline,article.text,article.context}) do
+        for _,raw in ipairs({"p42","p43","fCrew","fKolt","fS4S","l"..shop,"dKey Lento"}) do
+            assert(not text:find(raw,1,true),"raw id leaked: "..raw.." in "..text)
+        end
+    end
+    -- Persist in w.news, edition, backup and restore.
+    local wG=S.new(31)
+    wG.news={}
+    local entry,isNew=S.recordCausalArticle(wG,article)
+    assert(isNew==true and entry==wG.news[1] and countCausal(wG)==1)
+    local again,isNew2=S.recordCausalArticle(wG,article)
+    assert(isNew2==false and again==entry and countCausal(wG)==1)
+    assert(S.public(entry)==true and S.topic(entry)=="Grievances")
+    local inEdition=false
+    for _,e in ipairs(S.stories(wG)) do if e==entry then inEdition=true end end
+    assert(inEdition)
+    local stored=Mail.storage(wG)
+    assert(type(stored.causalNews)=="table" and #stored.causalNews==1 and stored.causalNews[1].dedup==article.dedup)
+    local restored=copy(stored)
+    Mail.restore(restored)
+    assert(S.rehydrateCausalNews(restored)==1 and countCausal(restored)==1)
+    assert(restored.news[1].context==article.context and restored.news[1].text==article.text)
+    -- Without witnesses there is no spreading line; the direct trace remains.
+    local lone=assert(M.new({seed=22}))
+    local lid=assert(M.emit(lone,{type="grievance",at=11,target=M.person(42),actor=M.family("Crew"),place=M.place(shop)}))
+    local appliedLone,reportLone=assert(M.settle(lone,11))
+    assert(appliedLone==1 and #reportLone==1)
+    local loneLine=C.select(reportLone,{channel="toast",names=namesG},{max=2})
+    assert(#loneLine==1 and loneLine[1].title=="Grievance recorded" and loneLine[1].tone=="negative")
+    local loneArticle=C.newsArticle(assert(M.get(lone,lid)),reportLone,{names=namesG},{time=11,world=35})
+    assert(loneArticle.text=="Élodie took offense at you over what happened at Nifty Threads Island Wear. No witnesses.")
+    assert(loneArticle.context=="Why: Élodie will remember it." and loneArticle.count==1)
+    -- A family-targeted grievance (the rival-front reprisal shape) reads the same.
+    local familyGrievance=C.newsArticle({id="g9",kind="grievance",actor="fCrew",target="fKolt",place="l"..shop},
+        nil,{names=namesG},{time=1,world=1})
+    assert(familyGrievance.headline=="Grievance at Nifty Threads Island Wear")
+    assert(familyGrievance.text=="Kolt & Associates took offense at you over what happened at Nifty Threads Island Wear. No witnesses.")
+    assert(familyGrievance.context=="Why: Kolt & Associates will remember it.")
+end)
+
+test("Real F.daily decision becomes a readable News trace and survives restore",function()
+    local shop=shopId()
+    local w=S.new(4242)
+    local factId=assert(M.emit(w.memory,{type="defended",at=100,target=M.place(shop),actor=M.family(World.player),
+        place=M.place(shop),district=M.district("Key Lento"),note="Held the front",witnesses={
+            {person=M.person(42),trait="Hotheaded",loyalty=5,family=M.family("S4S"),district=M.district("Key Lento")},
+        }}))
+    local applied=assert(M.settle(w.memory,1))
+    assert(applied==1)
+    local f=F.ensure(w,World)
+    f.owned[shop]=true
+    for _,family in ipairs(World.rivals) do f.gangFunds[family]=0 end
+    f.stock[1]=1000
+    f.cash=400
+    f.rng=8127
+    local events={}
+    F.daily(w,World,f,43200,events)
+    local attack
+    for _,e in ipairs(events) do
+        if e.signal=="War" and e.text:find("are attacking",1,true) then attack=e break end
+    end
+    assert(attack and attack.decision=="d1" and attack.cause=="memory" and attack.fact==factId)
+    local decision=assert(M.getDecision(w.memory,"d1"))
+    assert(decision.decider=="fS4S" and decision.action=="attacked your front Nifty Threads Island Wear")
+    assert(decision.target=="l"..shop and decision.effect=="Attacking Nifty Threads Island Wear.")
+    assert(#decision.causes==1 and decision.causes[1]==factId and decision.tone=="negative")
+    local namesD=C.memoryNames({player=World.player,groups=World.groups,catalog=F.catalog,
+        rows={{identity={uid=42,name="Élodie"}}}})
+    local ctx={channel="news",names=namesD,records={assert(M.get(w.memory,factId))}}
+    local line=C.decision(C.fromMemory(decision),ctx)
+    assert(line.title=="San4San attacked your front Nifty Threads Island Wear")
+    assert(line.body=="San4San attacked your front Nifty Threads Island Wear. Attacking Nifty Threads Island Wear.")
+    assert(line.reason=="Because you defended Nifty Threads Island Wear.")
+    assert(line.tone=="negative" and line.confirmed==true and #line.parents==1 and line.parents[1]==tostring(factId))
+    local article=C.newsArticle(decision,nil,ctx,{time=w.t,world=w.world})
+    assert(article.who=="Decision" and article.headline==line.title and article.text==line.body)
+    assert(article.context=="Why: you defended Nifty Threads Island Wear.")
+    assert(article.place=="Nifty Threads Island Wear" and article.tone=="negative" and article.count==1)
+    assert(article.eventId=="d1" and article.dedup=="news|decision|d1")
+    assert(#article.parents==1 and article.parents[1]==tostring(factId) and #article.causes==1 and article.causes[1]==factId)
+    assert(article.memoryTrace==true)
+    assert(#article.headline<=64 and #article.text<=300 and #article.context<=175)
+    for _,text in ipairs({article.headline,article.text,article.context}) do
+        for _,raw in ipairs({"fS4S","l"..shop,"d1","p42"}) do
+            assert(not text:find(raw,1,true),"raw id leaked: "..raw.." in "..text)
+        end
+    end
+    -- Record once, update/dedup in place, expose in edition.
+    w.news={}
+    local entry,isNew=S.recordCausalArticle(w,article)
+    assert(isNew==true and entry==w.news[1] and countCausal(w)==1)
+    local again,isNew2=S.recordCausalArticle(w,article)
+    assert(isNew2==false and again==entry and countCausal(w)==1)
+    assert(S.public(entry)==true and S.topic(entry)=="Decisions")
+    local inEdition=false
+    for _,e in ipairs(S.stories(w)) do if e==entry then inEdition=true end end
+    assert(inEdition)
+    local stored=Mail.storage(w)
+    assert(type(stored.causalNews)=="table" and #stored.causalNews==1 and stored.causalNews[1].dedup=="news|decision|d1")
+    local okData,dataErr=dataOnly(stored)
+    assert(okData,dataErr)
+    local restored=copy(stored)
+    Mail.restore(restored)
+    assert(S.rehydrateCausalNews(restored)==1 and countCausal(restored)==1)
+    assert(restored.news[1].context==article.context and restored.news[1].text==article.text)
+    -- decisionSeen semantics: old ids are primed; a new d2 is traced once.
+    local seen={}
+    for _,d in ipairs(w.memory.decisions) do seen[d.id]=true end
+    assert(seen.d1==true)
+    local d2=assert(M.recordDecision(w.memory,{at=30,decider=M.family("M7"),action="pulled its offer",
+        target=M.place(shop),causes={factId},tone="negative"}))
+    local newCount=0
+    for _,d in ipairs(w.memory.decisions) do
+        if not seen[d.id] then
+            local a2=C.newsArticle(d,nil,ctx,{time=w.t,world=w.world})
+            local e2,new2=S.recordCausalArticle(w,a2)
+            assert(new2 and e2.dedup=="news|decision|d2")
+            seen[d.id]=true
+            newCount+=1
+        end
+    end
+    assert(newCount==1 and countCausal(w)==2)
+    local replayed=0
+    for _,d in ipairs(w.memory.decisions) do if not seen[d.id] then replayed+=1 end end
+    assert(replayed==0)
+    local stored2=Mail.storage(w)
+    assert(#stored2.causalNews==2)
+    local restored2=copy(stored2)
+    Mail.restore(restored2)
+    assert(S.rehydrateCausalNews(restored2)==2 and countCausal(restored2)==2)
+end)
+
+test("Decision citing a grievance fact cites it in Why; decision causes stay readable",function()
+    local shop=shopId()
+    local namesD=C.memoryNames({player="Crew",groups=World.groups,catalog=F.catalog,
+        rows={{identity={uid=42,name="Kolt"}},{identity={uid=43,name="François"}}}})
+    local mem=assert(M.new({seed=23}))
+    local gid=assert(M.emit(mem,{type="grievance",at=10,target=M.person(42),actor=M.family("Crew"),
+        place=M.place(shop),district=M.district("Key Lento"),witnesses={
+            {person=M.person(43),trait="Loyal",loyalty=3,family=M.family("Kolt"),district=M.district("Key Lento")},
+        }}))
+    assert(M.settle(mem,10))
+    local fact=assert(M.get(mem,gid))
+    local did=assert(M.recordDecision(mem,{at=20,decider=M.family("S4S"),action="pulled its offer",
+        target=M.place(shop),effect="The offer is gone.",causes={gid},tone="negative"}))
+    local decision=assert(M.getDecision(mem,did))
+    local article=C.newsArticle(decision,nil,{names=namesD,records={fact}},{time=20,world=70})
+    assert(article.headline=="San4San pulled its offer")
+    assert(article.text=="San4San pulled its offer. The offer is gone.")
+    assert(article.context=="Why: Kolt took offense at you over what happened at Nifty Threads Island Wear.")
+    assert(article.place=="Nifty Threads Island Wear" and article.tone=="negative")
+    assert(#article.parents==1 and article.parents[1]==tostring(gid) and #article.causes==1 and article.causes[1]==gid)
+    -- A decision cause is not printed as a raw d-id.
+    local d2=assert(M.recordDecision(mem,{at=30,decider=M.family("M7"),action="followed suit",
+        causes={did},tone="info"}))
+    local a2=C.newsArticle(assert(M.getDecision(mem,d2)),nil,{names=namesD,records={decision}},{time=30,world=71})
+    assert(a2.context=="Why: an earlier decision.")
+    assert(a2.parents[1]==did and not a2.context:find("d1",1,true) and not a2.text:find("d1",1,true))
 end)
 
 print(string.format("All %d memory chronicle tests passed",passed))

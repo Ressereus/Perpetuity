@@ -352,11 +352,18 @@ Exports of `require("./causality")` (or the packaged library):
   and the safe callbacks `exists`, `dead`, `pos`, `attitude`. Witness rules
   are in section 8.1.
 - `C.newsArticle(fact, report, ctx, opts) -> article | nil` — pure builder for
-  one persistent News/Chronicle article per defended fact source. `fact` is a
-  real Memory fact (settled or pending); `report` is the real settle list
-  (optional: `fact.deliveries` is used when the report is absent); `ctx` holds
-  the name map; `opts = {time?, world?}`. Non-defended facts return nil.
-  The compact article fields and lifecycle are in section 8.2.
+  one persistent News/Chronicle article per built-in fact source (defended,
+  grievance, favor, betrayal, humiliation, interrogation, recruitment, loss).
+  `fact` is a real Memory fact (settled or pending) or a normalized record;
+  `report` is the real settle list (optional: `fact.deliveries` is used when
+  absent); `ctx` holds the name map; `opts = {time?, world?}`. A decision
+  record dispatches to `C.decisionArticle`. The compact article fields and
+  lifecycle are in section 8.2.
+- `C.decisionArticle(decision, ctx, opts) -> article | nil` — pure builder for
+  a remembered Memory decision (`kind="decision"`, id `d<n>`). `ctx` must carry
+  the cause facts/decisions in `ctx.records` (or `ctx.causes`) so `C.decision`
+  can render `Because …`; `opts = {time?, world?}`. Article fields are in
+  section 8.3.
 - Data: `C.version`, `C.factKinds`, `C.tones`, `C.limits`
   (`C.limits[channel] = {title,body,reason}` in UTF-8 bytes), `C.defaultChannel`.
 
@@ -815,9 +822,9 @@ parents. The source fact itself has `parents={"1"}`.
 - **Packaging.** `build.cjs` loads `CausalityBook` beside `MemoryBook` in the
   main preamble; `contracts.cjs` declares `causality` in `main.requires` and
   `CONTRACTS.md` lists it. Packaged sizes after the build:
-  `InPerpetuity.luau` = 221,258 bytes, `inperpetuity_causality.luau` = 39,652
+  `InPerpetuity.luau` = 223,344 bytes, `inperpetuity_causality.luau` = 42,348
   bytes, `inperpetuity_content.luau` = 218,326 bytes,
-  `inperpetuity_memory.luau` = 33,525 bytes, all below 262,144.
+  `inperpetuity_memory.luau` = 42,995 bytes, all below 262,144.
 - **Defend capture.** Both `Fronts.input(...)` calls (tabs 8 and 9 in
   `runtime.luau`) capture `local outcome=...`; `defendFeedback(outcome)` runs
   only for `outcome.action=="Defend" and outcome.ok`. The existing numeric
@@ -881,24 +888,32 @@ parents. The source fact itself has `parents={"1"}`.
   Missing names fall back inside Causality (`someone`, `a local front`,
   `Unconfirmed; no source was named.`); no raw key is printed.
 
-### 8.2 Persistent causal News/Chronicle traces (fourth slice)
+### 8.2 Persistent causal News/Chronicle traces (fourth and fifth slices)
 
-- **One article per defended fact source.** `CausalityBook.newsArticle(fact,
+- **One article per built-in fact source.** `CausalityBook.newsArticle(fact,
   report, ctx, opts)` builds a compact `w.news` entry from the direct fact
-  line plus the spreading summary (`C.select` on the real deliveries). It
-  returns nil for non-defended facts. When called before settle (pending
-  fact), it produces the direct trace alone (`count=0`); the settle update
-  rewrites the same entry with the rumour recipients (`count=#deliveries`).
-  When no report is passed, the settled `fact.deliveries` are converted to
-  delivery entries with `confirmed` true only for `target`/`place`.
+  line plus the spreading summary (`C.select` on the real deliveries) for
+  `defended`, `grievance`, `favor`, `betrayal`, `humiliation`, `interrogation`,
+  `recruitment` and `loss`. It returns nil only for an unknown type or a
+  non-record. When called before settle (pending fact), it produces the direct
+  trace alone (`count=0`); the settle update rewrites the same entry with the
+  rumour recipients (`count=#deliveries`). When no report is passed, the
+  settled `fact.deliveries` are converted to delivery entries with `confirmed`
+  true only for `target`/`place`.
 - **Compact article fields** (no handles, no duplicate body/copy/title keys):
-  `who="Front defended"`, `headline` (<=64 bytes, e.g. `Front defended at
-  Gibson Brothers Bank`), `text` (<=300 bytes: direct body + spreading body),
-  `context` (`"Why: "` + direct reason + spreading reason, <=175 bytes),
+  `who` = topic key (`Front defended`, `Grievance`, `Favor`, `Betrayal`,
+  `Humiliation`, `Interrogation`, `Recruitment`, `Loss`; `Decision` for
+  decisions), `headline` (<=64 bytes; `Front defended at <place>` for
+  defended, `Grievance at <place>` for grievance, `<title> at <place>` for the
+  other facts when a place exists), `text` (<=300 bytes: direct body +
+  spreading body), `context` (`"Why: "` + direct reason + spreading reason,
+  <=175 bytes),
   `place`, `time`, `world`, `tone` (positive for defended), `count`
   (deliveries represented), `parents={factId, cause?}`, `cause`, `eventId`,
-  `dedup="news|defended|<factId>"`, `memoryTrace=true`. The topic key is
-  `Front defended`; `sim.luau` maps it to the display label `Front defense`.
+  `dedup="news|<kind>|<factId>"`, `memoryTrace=true`. `sim.luau` maps the
+  topic keys to display labels (`Front defense`, `Grievances`, `Favors`,
+  `Betrayals`, `Humiliations`, `Interrogations`, `Recruitments`, `Losses`,
+  `Decisions`).
   `S.public` accepts it through `topics`, and `N.edition` prints causal
   entries once per `dedup` (or `eventId`) without applying the site/time
   `sameIncident` rollup to them. Existing articles keep their old path.
@@ -923,6 +938,34 @@ parents. The source fact itself has `parents={"1"}`.
   S4S); the article is still one entry. A no-witness defence keeps the direct
   trace `You defended Gibson Brothers Bank. No witnesses.` / `Why: Gibson
   Brothers Bank held.` with `count=1`.
+- **Grievance example** (real Memory `grievance` target Élodie, actor player
+  family, place front 6, witness François Loyal/3 family Kolt): the confirmed
+  toast line is now the fact itself, not `Confirmed report`: title `Grievance
+  recorded`, negative tone, body `Élodie took offense at you over what
+  happened at Nifty Threads Island Wear.`, reason `Élodie will remember it.`;
+  the spreading toast stays `Word is spreading` / rumour. The persistent
+  article is:
+
+  ```text
+  who:      Grievance
+  headline: Grievance at Nifty Threads Island Wear
+  text:     Élodie took offense at you over what happened at Nifty Threads
+            Island Wear. François saw it. François is spreading the word that
+            Élodie took offense at you over what happened at Nifty Threads
+            Island Wear.
+  context:  Why: Élodie will remember it. Unconfirmed; reaching Kolt & Associates.
+  place:    Nifty Threads Island Wear
+  tone:     negative   count: 2   eventId: 1   dedup: news|grievance|1
+  parents:  {1}        memoryTrace: true
+  ```
+
+  Without witnesses: `Élodie took offense at you over what happened at Nifty
+  Threads Island Wear. No witnesses.` / `Why: Élodie will remember it.` with
+  `count=1`. A family-targeted grievance (the rival-front reprisal shape,
+  `target="fKolt"`) reads `Kolt & Associates took offense at you over what
+  happened at <front>. No witnesses.` / `Why: Kolt & Associates will remember
+  it.`; the current Memory built-in still validates grievance targets as
+  person, so that shape is covered as a normalized future-compatible record.
 - **Recording and dedup.** `S.recordCausalArticle(w, article)` checks
   `enabled(w,"news")`, searches `w.news` for the same `dedup`/`eventId`, and
   either updates that entry in place (returning `entry,false`) or inserts it
@@ -930,10 +973,10 @@ parents. The source fact itself has `parents={"1"}`.
   existing 100-entry cap. It never touches `w.feed`, `w.seq` or `S.say`, so
   the toast path and the `w.feed -> notify` bridge are unchanged. The runtime
   calls it in `defendFeedback` right after the direct toast (pending article)
-  and in the tick for every `defended` group of `memoryReport` (settle
-  update), logging `Memory chronicle #<id> / <front>` only when a new article
-  is created. `rt.newsWritten=nil` after a successful record forces the next
-  `worldNews` save.
+  and in the tick for every source-fact group of `memoryReport` (settle
+  update, all built-in types), logging `Memory chronicle #<id> / <place or
+  topic>` only when a new article is created. `rt.newsWritten=nil` after a
+  successful record forces the next `worldNews` save.
 - **Persistence and reload.** Live traces live only in `w.news` (no new live
   `w` field); the runtime already persists `w.news` under its own
   `worldNews` storage key (`extra()` / `loadCampaign`). Because that key is
@@ -957,13 +1000,74 @@ parents. The source fact itself has `parents={"1"}`.
   never pushed to `w.feed`; `Notices.reset`/`rt.alertSeq` suppress replay on
   load.
 
+### 8.3 Remembered decisions in News/Chronicle (fifth slice)
+
+- **Source.** Memory keeps bounded decisions in `mem.decisions` (`d1…d16`,
+  oldest first) with `M.recentDecisions`/`M.getDecision`. `F.daily` records
+  one when a gang attacks the player's front because of a remembered defended
+  fact; its War event carries `decision=<id>`, `cause="memory"`, `reason` and
+  `fact`. The existing attack alert/feed text is unchanged.
+- **Detection.** `rt.decisionSeen` is a slot-local ephemeral map. `rt` starts
+  with `decisionSeen={}`, `clearSession()` resets it, and `loadCampaign`
+  primes it from the loaded `w.memory.decisions` so old decisions are never
+  treated as new. After `S.update`, the tick walks `w.memory.decisions`
+  (oldest to newest); every id not in `decisionSeen` gets one persistent
+  article via `recordDecisionArticle`, then is marked seen. The check runs on
+  every tick after `S.update`, independent of `memoryReport`, because
+  `F.daily` can record a decision in a tick where no new fact settles. No
+  decision toast is added; the existing War alert remains the immediate
+  feedback and the article is the durable trace.
+- **Causal resolution.** `recordDecisionArticle` resolves each cause id from
+  `decision.causes` through `M.get` (numeric fact id) or `M.getDecision`
+  (`"d<n>"` earlier decision) and passes them in `ctx.records` to
+  `CausalityBook.newsArticle(decision,nil,ctx,{time=w.t,world=w.world})`,
+  which dispatches to `C.decisionArticle`. `C.decision(C.fromMemory(decision),
+  ctx)` produces the title/body/reason; names come from `C.memoryNames` as
+  for facts, so `fS4S` → `San4San`, `l6` → `Nifty Threads Island Wear`, and
+  unresolved ids fall back honestly.
+- **Article fields.** `who="Decision"`, `headline` = decision title (<=64),
+  `text` = action sentence + optional effect (<=300), `context="Why: "` +
+  reason with the leading `Because ` stripped (so `Why: you defended Nifty
+  Threads Island Wear.`), `place` = resolved target, `time`, `world`,
+  `tone` (from the decision, e.g. negative), `count=#causes`,
+  `parents={cause ids as strings}`, `causes={raw cause ids}`,
+  `eventId="d<n>"`, `dedup="news|decision|d<n>"`, `memoryTrace=true`
+  (`basedOnRumour=true` when the decision cites an unconfirmed report).
+- **Exact persisted decision example** (real `F.daily` with the defended fact
+  above as cause, seed 8127, attacker San4San):
+
+  ```text
+  who:      Decision
+  headline: San4San attacked your front Nifty Threads Island Wear
+  text:     San4San attacked your front Nifty Threads Island Wear.
+            Attacking Nifty Threads Island Wear.
+  context:  Why: you defended Nifty Threads Island Wear.
+  place:    Nifty Threads Island Wear
+  tone:     negative   count: 1   eventId: d1   dedup: news|decision|d1
+  parents:  {1}        causes: {1}   memoryTrace: true
+  ```
+
+  A decision citing a grievance fact reads `Why: Kolt took offense at you over
+  what happened at Nifty Threads Island Wear.` A decision caused by an earlier
+  decision says `Why: an earlier decision.`; no raw `d1` is printed in player
+  text.
+- **Dedup, persistence and replay.** Decisions use the same
+  `S.recordCausalArticle` path (one entry per `dedup`/`eventId`, updated in
+  place), so `w.news`, `N.edition`, `worldNews`, the 12-entry `causalNews`
+  backup and `S.rehydrateCausalNews` work identically. On reload the restored
+  article is already in `w.news` (or comes from the backup) and
+  `decisionSeen` is primed from `w.memory.decisions`, so it is neither
+  duplicated in News nor replayed as a new decision or toast.
+
 ## 9. Risks and decisions to settle
 
-- **Decision records are still normalized.** Real Memory now defines facts and
-  `settle` deliveries, which `fromMemory`/`fromReport` map. Memory has no
-  built-in `decision` type yet; decisions still use the presenter's
-  `{kind="decision",decider,action,causes,...}` shape. When memory-core adds
-  decision facts, extend `fromMemory` there and keep `causes` resolution.
+- **Decisions are detected by id, not by tick.** Memory keeps at most 16
+  decisions (`d1…`). `rt.decisionSeen` is primed on load; a decision recorded
+  while the runtime is not ticking (or evicted before detection) will not be
+  backfilled as a News article. Decision causes are resolved only from facts
+  or decisions still retained by `w.memory`; an evicted cause falls back to
+  `of an earlier event`. A decision caused by an earlier decision renders the
+  generic `Why: an earlier decision.` rather than repeating its action.
 - **Actor/target direction is not enforced by Memory.** The bus validates
   entity kinds, not narrative roles. The presenter assumes `actor` is the
   doer/offender and `target` the counterpart; for real `defended`,
@@ -1015,11 +1119,14 @@ parents. The source fact itself has `parents={"1"}`.
   direct toast, spreading line, seen-key retry and no-witness case). The
   persistent News path is covered by `tests/memory_chronicle.luau` (pure
   article builder, in-place settle update, edition dedup, `Mail.storage/
-  restore` + `S.rehydrateCausalNews`, bounded backup, simulated Defend
-  flow). The packaged runtime parses and all existing headless suites plus the
-  18 mock suites pass, but no live game run was performed in this slice: the
-  actual `rt.actors` population at a defended front, font widths, the News
-  context line fit and the final notice stacking remain to validate in game.
+  restore` + `S.rehydrateCausalNews`, bounded backup, simulated Defend flow,
+  grievance toast/article, real `F.daily` decision -> article -> restore, and
+  decision `seen` semantics). The packaged runtime parses and all existing
+  headless suites plus the 18 mock suites pass, but no live game run was
+  performed in this slice: the actual `rt.actors` population at a defended
+  front, the real grievance emission timing from `F.attackGang`, font widths,
+  the News context line fit and the final notice stacking remain to validate
+  in game.
 
 ## 10. Verification
 
@@ -1027,8 +1134,10 @@ parents. The source fact itself has `parents={"1"}`.
 luau source/tests/causality.luau        -> All 14 causal feedback tests passed
 luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
 luau source/tests/runtime_feedback.luau -> All 5 runtime feedback helper tests passed
-luau source/tests/memory_chronicle.luau -> All 5 memory chronicle tests passed
+luau source/tests/memory_chronicle.luau -> All 8 memory chronicle tests passed
 luau source/tests/memory.luau           -> All 18 memory bus tests passed
+luau source/tests/memory-decisions.luau -> All 5 memory decision storage tests passed
+luau source/tests/memory-decision.luau  -> All 7 memory decision tests passed
 luau source/tests/memory-campaign.luau  -> All 5 memory campaign integration tests passed
 luau source/tests/Run.luau              -> All campaign tests passed 102
 luau source/tests/golden.luau           -> All 4 Chantier 0 golden tests passed

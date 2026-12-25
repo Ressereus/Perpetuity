@@ -85,7 +85,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local map=MapMarkers(vise,Nav,C,log,S,cfg)
     local rt={marks=Nav.BlipTracker.new(),
         actors={}, dirtyAt=0, savedSeq=-1, lastCredit=-100, alertSeq=-1,
-        infoAt=0, elapsed=0, attempts=0, checkAt=0, memorySeen={}}
+        infoAt=0, elapsed=0, attempts=0, checkAt=0, memorySeen={}, decisionSeen={}}
     local initial=table.clone(rt)
     local function notify(title,body,seconds,shortcut,pay,offer,signal)
         -- A slot-local queue, never part of a saved campaign.
@@ -104,7 +104,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function memoryContext(channel)
         return {channel=channel,names=memoryNames()}
     end
-    local function recordDefendedArticle(fact,report)
+    local function recordMemoryArticle(fact,report)
         if not (fact and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
         local ok,article=pcall(CausalityBook.newsArticle,fact,report,{channel="news",names=memoryNames()},{time=w.t,world=w.world})
         if not ok then log("Memory chronicle skipped: "..tostring(article)) return end
@@ -112,7 +112,40 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
         if not okSave then log("Memory chronicle failed: "..tostring(saved)) return end
         if saved then rt.newsWritten=nil end
-        if isNew and saved then log("Memory chronicle #"..tostring(fact.id).." / "..tostring(saved.place or "front")) end
+        if isNew and saved then log("Memory chronicle #"..tostring(fact.id).." / "..tostring(saved.place or saved.who or "memory")) end
+    end
+    local function decisionSeenMap(mem)
+        local seen={}
+        if type(mem)=="table" and type(mem.decisions)=="table" then
+            for _,decision in ipairs(mem.decisions) do
+                if type(decision)=="table" and decision.id~=nil then seen[tostring(decision.id)]=true end
+            end
+        end
+        return seen
+    end
+    local function recordDecisionArticle(decision)
+        if not (decision and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
+        local M=MemoryBook and MemoryBook.memory
+        local records={}
+        if M and w and w.memory and type(decision.causes)=="table" then
+            for _,cause in ipairs(decision.causes) do
+                if type(cause)=="number" then
+                    local fact=M.get(w.memory,cause)
+                    if fact then records[#records+1]=fact end
+                elseif type(cause)=="string" and M.getDecision then
+                    local earlier=M.getDecision(w.memory,cause)
+                    if earlier then records[#records+1]=earlier end
+                end
+            end
+        end
+        local ctx={channel="news",names=memoryNames(),records=records}
+        local ok,article=pcall(CausalityBook.newsArticle,decision,nil,ctx,{time=w.t,world=w.world})
+        if not ok then log("Memory decision chronicle skipped: "..tostring(article)) return end
+        if not article then return end
+        local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
+        if not okSave then log("Memory decision chronicle failed: "..tostring(saved)) return end
+        if saved then rt.newsWritten=nil end
+        if isNew and saved then log("Memory decision chronicle "..tostring(decision.id).." / "..tostring(saved.place or "decision")) end
     end
     local function defendFeedback(outcome)
         if not (MemoryBook and CausalityBook and outcome and outcome.action=="Defend" and outcome.ok) then return end
@@ -142,7 +175,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         -- The confirmed delivery for this fact would repeat the direct toast:
         -- remember its stable key so the next settle only adds the spreading line.
         rt.memorySeen["report|"..tostring(id).."|"..tostring(event.target).."|true"]=true
-        recordDefendedArticle(fact,nil)
+        recordMemoryArticle(fact,nil)
     end
     -- VISE rewrites the shared file per key. Only defer secondary writes
     -- on routine saves. Explicit commits and slot transitions drain them.
@@ -182,6 +215,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return false
         end
         w=value or S.new(seed+tonumber(slot:sub(5))*1009)
+        rt.decisionSeen=decisionSeenMap(w.memory)
         if type(w.features)~="table" then w.features=nil end
         if value then S.retireSites(w) end
         S.recoverDiscovery(w,journal)
@@ -3393,7 +3427,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         rt=table.clone(initial)
         services.population(rt,call,exists,closest,log)
         rt.marks=Nav.BlipTracker.new()
-        rt.actors={} rt.bankListener=listener rt.memorySeen={}
+        rt.actors={} rt.bankListener=listener rt.memorySeen={} rt.decisionSeen={}
         -- Both directors close over the runtime that owns the active cast.
         search=openSearch()
         raid,accompany,standDown,residents=content.raid(C,NPC,rt,walkable,register,exists,dead,log,call)
@@ -3656,7 +3690,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if CausalityBook.newsArticle and S.recordCausalArticle and MemoryBook then
                 local groups,order={},{}
                 for _,entry in ipairs(memoryReport) do
-                    if type(entry)=="table" and entry.type=="defended" then
+                    if type(entry)=="table" and entry.fact~=nil then
                         local key=tostring(entry.fact)
                         if not groups[key] then groups[key]={} order[#order+1]=key end
                         table.insert(groups[key],entry)
@@ -3666,7 +3700,22 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 for _,key in ipairs(order) do
                     local entries=groups[key]
                     local fact=M and w.memory and M.get(w.memory,entries[1].fact)
-                    if fact then recordDefendedArticle(fact,entries) end
+                    if fact then recordMemoryArticle(fact,entries) end
+                end
+            end
+        end
+        -- Remembered decisions are recorded in w.memory.decisions during
+        -- S.update (F.daily). Prime decisionSeen on load so old decisions are
+        -- never replayed as new; each new id is traced once in News.
+        if MemoryBook and CausalityBook and w.memory and type(w.memory.decisions)=="table" then
+            rt.decisionSeen=rt.decisionSeen or {}
+            for _,decision in ipairs(w.memory.decisions) do
+                if type(decision)=="table" and decision.id~=nil then
+                    local key=tostring(decision.id)
+                    if not rt.decisionSeen[key] then
+                        recordDecisionArticle(decision)
+                        rt.decisionSeen[key]=true
+                    end
                 end
             end
         end
