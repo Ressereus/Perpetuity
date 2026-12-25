@@ -1,6 +1,6 @@
 ﻿internal static class Payload { internal static readonly string[,] Files = new string[,] {
   { @"Files\Perpetuity\plugins\InPerpetuity.asi", "b9d067c0e66b877af9a40c2e5c68c649c6f3bc024853e4b392a3086c0f5fa66b" },
-  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "e7b23ce9c1a87015edc72b40133c6651bb9e82965f3ba6fdcfd3ef0ce88dd593" },
+  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "cc217b3ec389fcf7b03b0bc8379865c81fef795a1d44c173748c04b4faf32b7e" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\death.wav", "c7f427f457aeef7e2f9313d10f2e401bbee09b596dec5a6194e3d0d0cfa785ba" },
@@ -13,16 +13,16 @@
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\Inter-Regular.ttf", "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123" },
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\Inter-SemiBold.ttf", "0dc98e8aa59585394880f25ab89e6d915ad5134522e961b046ca51fad3a18255" },
   { @"Files\Perpetuity\scripts\InPerpetuityFonts\OFL.txt", "348a8c5ea0a42c87c2fe01509814f83167339fdd309a61e2f717fe5712982630" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "c7060e6843822974d81a62e786ec8b9b71041f06a3f2fba99ddbda4332cffb7b" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "e0556c32f6c604b375041a9e0e9456fe607ca7084092e1a03a2924782daf6978" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "1511d3a8b5025572360798e1ab271cd1e6c97ba0b11d0ab27084229e4c3ec831" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "9fc7bb2807acd949592d3e946a9d0426b169a5c6be57c4f3506dd3a0d533da50" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "22c58a453ecb72491dc69efcd7c778ac301b5c1df1d2d04ac0e5ae0a13358805" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "11df236390adf0a2cda40afabc2e34f95e077372b061b041f874bbb3b378eccc" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "29f1e6f77a1fedf72bf5113bfb09789b3188c88c6e1f5242219d08e54348d7bd" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "adadac63387be95212bcd7fc30731d3274eb76671b4d2ff034b7245320da4a0c" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "366fa0c4ad485e8ee77ec75b8a0739d57a799c8a3f4baa38fc419715cc064116" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_markers.luau", "8fba615f531e45064ff97eaf136bcd41998b71aa5a1478462484729a4e4015f8" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "33cb924608d7f799c967ba25dc345c10e3ed68ad1a867acb734844a6120ce764" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "2463983c7e99c2276471c5c8cfaf60975f376214fbf90a3d87bb6c27b61101bb" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_memory.luau", "e8f212de9c27406db7b18d6cb2bb9f9269a55c2f54549ec108163b90c3a1c30b" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_causality.luau", "7493d1a8631e4306898157724359928412fc92f26859758cbdc4c85fb59ce3ed" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_causality.luau", "860043b52e2b5976202d570ef5d3d5b06289395b21c71ea94d4f0be12ad592fb" },
   { @"Files\Perpetuity\scripts\perpetuity\gangicons\finalchapter.png", "bd6ef1b28388f8eaae85c39cf87728ad7099f707109e582dab20278546d82289" },
   { @"Files\Perpetuity\scripts\perpetuity\gangicons\guardia.png", "0afd78f95d852bd9231e8c350f514e9192544c72ade5d66869cea52d777db9eb" },
   { @"Files\Perpetuity\scripts\perpetuity\gangicons\independent.png", "01fc0b69e02ac2c4e2d1e5d783a394c966cc91b6cfc758f89d4cd424e0ecf1bb" },
@@ -63,6 +63,7 @@
   { @"Files\VISE\vise_core.dll", "db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e" },
   { @"Files\VISE\xinput1_4.dll", "bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d" },
 };}
+
 
 
 
