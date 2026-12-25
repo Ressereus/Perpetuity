@@ -224,4 +224,41 @@ test("Menus, prompts, cards and pin labels show effective prices only",function(
     assert(not otext:find(F.money(math.floor(F.catalog[front][7]*F.sellShare)),1,true),"old front resale is displayed")
 end)
 
+test("Rows price lookups are linear, never repeated inside sort comparators",function()
+    F.setTestMode(true)
+    local w=S.new(705)
+    local function counted(name,mode,filters)
+        local original=F[name]
+        local calls=0
+        F[name]=function(...) calls+=1 return original(...) end
+        local ok,rows=pcall(F.rows,w,C,mode,filters)
+        F[name]=original
+        assert(ok,rows)
+        return calls,rows
+    end
+    -- The full 512-front market was the in-game crash: two helper calls per
+    -- comparison exhausted VISE's 120000-step tick budget. Effective front
+    -- prices are precomputed inline once per row, so the sort only reads a
+    -- local table and never calls a price helper.
+    local frontCalls,frontRows=counted("frontPrice",2)
+    assert(frontCalls==0,"frontPrice calls during front sort: "..frontCalls)
+    assert(#frontRows==#F.catalog)
+    local homeCalls,homeRows=counted("homePrice",4,F.defaultHomeFilters())
+    assert(homeCalls==#F.homes,"homePrice calls "..homeCalls.." for "..#F.homes.." rows")
+    assert(#homeRows==#F.homes)
+    local garageCalls,garageRows=counted("garagePrice",6)
+    assert(garageCalls==#F.garages,"garagePrice calls "..garageCalls.." for "..#F.garages.." rows")
+    assert(#garageRows==#F.garages)
+    -- The precomputed ordering is the same ascending effective price order.
+    local expected={}
+    for id=1,#F.catalog do expected[id]=id end
+    table.sort(expected,function(a,b)
+        local pa,pb=F.frontPrice(a),F.frontPrice(b)
+        if pa==pb then return a<b end
+        return pa<pb
+    end)
+    for i,id in ipairs(expected) do assert(frontRows[i]==id,"front order differs at "..i) end
+    F.setTestMode(false)
+end)
+
 print(string.format("All %d test-mode price tests passed",passed))

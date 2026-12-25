@@ -415,9 +415,10 @@ function F.rows(w,C,mode,filters)
         return ids
     end
     if mode==6 then
-        for id=1,#Garages do table.insert(ids,id) end
+        local price={}
+        for id=1,#Garages do ids[id]=id price[id]=F.garagePrice(id) end
         table.sort(ids,function(a,b)
-            local pa,pb=F.garagePrice(a),F.garagePrice(b)
+            local pa,pb=price[a],price[b]
             if pa==pb then return a<b end
             return pa<pb
         end)
@@ -453,8 +454,12 @@ function F.rows(w,C,mode,filters)
         else
             for id in pairs(f.homes) do if Homes[id] then table.insert(ids,id) end end
         end
+        -- Price helpers are evaluated once per row, never inside the sort
+        -- comparator: VISE stops a tick after 120000 steps.
+        local price={}
+        for _,id in ipairs(ids) do price[id]=F.homePrice(id) end
         table.sort(ids,function(a,b)
-            local pa,pb=F.homePrice(a),F.homePrice(b)
+            local pa,pb=price[a],price[b]
             if pa==pb then return a<b end
             return if mode==5 then pa>pb else pa<pb
         end)
@@ -465,8 +470,17 @@ function F.rows(w,C,mode,filters)
     else
         for id=1,#PROPS do table.insert(ids,id) end
     end
+    -- Precompute the effective prices once. Calling the price helpers from
+    -- inside the comparator costs thousands of Luau calls and exhausts the
+    -- runtime's per-tick execution budget on the 512-front list.
+    local price={}
+    local discounted,scale=F.testMode==true,F.testScale
+    for _,id in ipairs(ids) do
+        local raw=PROPS[id][7]
+        price[id]=if discounted then math.max(1,math.floor(raw/scale)) else raw
+    end
     table.sort(ids,function(a,b)
-        local pa,pb=F.frontPrice(a),F.frontPrice(b)
+        local pa,pb=price[a],price[b]
         if pa==pb then return a<b end
         return if mode==1 then pa>pb else pa<pb
     end)
