@@ -1,6 +1,7 @@
 -- The campaign only knows site indices and persistent people. No game handles go to disk.
 local function campaign(C, cfg)
     local S = {}
+    local M=if MemoryBook then MemoryBook.memory else require("./memory").memory
     local E=if personnel then personnel.encounters else require("./encounters")
     local enabled=(if components then components.features else require("./features")).on
     S.enabled=enabled
@@ -422,6 +423,12 @@ local function campaign(C, cfg)
         w.bases[i]={owner=owner,head=head,paidAt=w.t,since=w.t}
     end
 
+    local function memorySeed(w)
+        local seed=w.rng
+        if type(seed)~="number" or seed~=seed or seed<0 or seed==math.huge then seed=1 end
+        return math.clamp(math.floor(seed),0,2147483647)
+    end
+
     function S.new(seed)
         local w = {version=1, rosterVersion=2, rng=math.floor(math.abs(seed)) % 2147483646 + 1,
             t=0, serial=0, bases={}, families={}, feed={}, seq=0, pending=0, banked=0,
@@ -433,6 +440,7 @@ local function campaign(C, cfg)
         for i, site in ipairs(C.sites) do post(w,i,site.owner,true) end
         S.retireSites(w)
         Fronts.ensure(w,C)
+        w.memory=assert(M.new({seed=memorySeed(w),tick=0}))
         return w
     end
 
@@ -501,6 +509,17 @@ local function campaign(C, cfg)
             if credits>w.pending then return false end
         end
         if w.fronts~=nil and not Fronts.valid(w,C) then return false end
+        if w.memory~=nil then
+            if type(w.memory)=="table" then
+                if not M.valid(w.memory) then return false end
+            elseif type(w.memory)=="string" then
+                -- Mail.storage projects the live table to canonical packed text.
+                local ok,restored=pcall(M.unpack,w.memory)
+                if not ok or not restored then return false end
+            else
+                return false
+            end
+        end
         return true
     end
 
@@ -1976,6 +1995,9 @@ local function campaign(C, cfg)
         if w.plan then updatePlan(w,x,y) end
         if cfg.wars and enabled(w,"wars") and not w.war and not w.plan and w.t>=w.warAt then S.contest(w,nil,x,y) end
         if not w.job and w.t>=w.offerAt then S.offer(w,x,y) end
+        if w.memory==nil then w.memory=assert(M.new({seed=memorySeed(w),tick=0})) end
+        local memoryTick=(if type(w.memory)=="table" and type(w.memory.tick)=="number" then w.memory.tick else 0)+1
+        return M.settle(w.memory,memoryTick)
     end
 
     -- Store the request before the companion can spend it. Never infer a deposit

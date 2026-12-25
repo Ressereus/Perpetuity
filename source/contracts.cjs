@@ -10,7 +10,7 @@ const modules={
   main:{
     file:"InPerpetuity.luau",
     role:"Runtime orchestrator. Wires the libraries and starts VISE; contains no extracted feature code.",
-    requires:["crew","people","content","ui","markers"],
+    requires:["crew","people","content","ui","markers","memory"],
   },
   crew:{
     file:"lib/inperpetuity_crew.luau",
@@ -57,7 +57,7 @@ const modules={
   content:{
     file:"lib/inperpetuity_content.luau",
     role:"Contracts, correspondence, chronicle, raids and services. Uses the fronts simulation only, never its interface.",
-    requires:["crew","people","fronts"],
+    requires:["crew","people","fronts","memory"],
   },
   ui:{
     file:"lib/inperpetuity_ui.luau",

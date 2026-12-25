@@ -8,7 +8,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 
 | Artifact | Role | May require |
 |---|---|---|
-| `InPerpetuity.luau` | Runtime orchestrator | `crew`, `people`, `content`, `ui`, `markers` |
+| `InPerpetuity.luau` | Runtime orchestrator | `crew`, `people`, `content`, `ui`, `markers`, `memory` |
 | `lib/inperpetuity_crew.luau` | Personnel, economy, catalogue, journal | — |
 | `lib/inperpetuity_options.luau` | `{features, options}` | — |
 | `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | — |
@@ -17,7 +17,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
 | `lib/inperpetuity_causality.luau` | Pure causal feedback presenter: facts, reports, decisions → bounded player-readable lines | — |
 | `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui` |
-| `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts` |
+| `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts`, `memory` |
 | `lib/inperpetuity_ui.luau` | `Display` renderer | `crew`, `people`, `content` |
 
 ## Fronts: simulation and interface
@@ -85,8 +85,43 @@ only module-level state is the fact-type catalogue extended by
 `M.defineType`. Everything a save needs is in the `mem` table returned by
 `M.new` or `M.unpack`; `M.pack` returns one bounded canonical string.
 
-The runtime is not wired to this library yet. Decision modules will emit
-facts and read recent memory through the surface below.
+The campaign owns one memory in `w.memory`. `S.new` creates it, `S.update`
+settles it once per tick and `Mail.storage`/`Mail.restore` persist it. No
+gameplay module emits facts or reads memory for a decision yet.
+
+### Campaign lifecycle
+
+- `S.new(seed)` sets `w.memory = M.new({seed = w.rng, tick = 0})`. The seed is
+  a bounded integer; `w.rng` is already in `[1, 2147483646]`.
+- `S.valid(w)` accepts `w.memory == nil` (older saves), a live state accepted
+  by `M.valid(w.memory)`, or the canonical packed string produced by
+  `Mail.storage` when it can be restored by `M.unpack`. It never creates or
+  repairs memory.
+- `S.update(w, dt, ...)` creates an empty memory when `w.memory == nil`, using
+  the bounded integer seed derived from `w.rng` (1 when unusable). It calls
+  `M.settle(w.memory, (w.memory.tick or 0) + 1)` exactly once at the end of
+  the tick and returns `applied, report` from that call. Existing callers
+  ignore the return values. With no emitted facts the queue stays empty and
+  the memory tick still advances by one per `S.update`.
+- `Mail.storage(w)` is a pure projection. When `w.memory` is a table it
+  replaces the copy's field with `M.pack(w.memory)`, a canonical bounded
+  string; `w.memory` itself is never modified. A memory that cannot be packed
+  is omitted from the storage projection instead of crashing the save.
+  `Mail.storage(w).memory` is therefore a string, while live `w.memory` is a
+  table.
+- `Mail.restore(w)` turns a packed `w.memory` string back into a table with
+  `M.unpack`. An invalid or corrupt packed memory is dropped (`w.memory=nil`)
+  without raising; the rest of the save is still restored and the next
+  `S.update` creates a fresh empty memory. Older saves without `memory` stay
+  readable and are migrated at their first tick.
+- The packaged main script and content library require
+  `inperpetuity_memory`; source tests fall back to `require("./memory")`.
+  `memory` has no dependency, so there is no cycle. `main` and `content`
+  declare the `memory` dependency in `contracts.cjs`.
+- The golden reference changed deliberately: the thirty-day state,
+  mid-run checkpoint and saved projection now contain the empty memory
+  (seed `63994`, tick equal to the number of simulated ticks, serial 0).
+  Financial totals and accounting are unchanged.
 
 ### Data shapes
 
@@ -182,8 +217,10 @@ There is no randomness and no dependence on `pairs` iteration order.
 `kin=4`, `deliveries=12`, `note=24`, `id=24`, `bytes=49152`. The packed
 string is at most 49,152 bytes; the oldest settled facts fade first when the
 byte budget is reached. Pending facts keep their place until settled.
-The contract test loads `lib/inperpetuity_memory.luau` directly, and
-`tests/memory.luau` exercises the headless rules from `src/memory.luau`.
+The contract test loads `lib/inperpetuity_memory.luau` directly,
+`tests/memory.luau` exercises the headless rules from `src/memory.luau`, and
+`tests/memory-campaign.luau` covers campaign creation, tick settling,
+old-save migration, save/restore and corrupt-memory refusal.
 
 ## Options and display
 
@@ -203,5 +240,7 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   compares the final/checkpoint/saved states with stored references and
   verifies save/restore and mid-run resume.
 - Run the headless suites after `node source/build.cjs --release`:
-  `luau source/tests/memory.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
-  `luau source/tests/Run.luau`, `luau source/tests/fronts.luau`.
+  `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
+  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
+  `luau source/tests/fronts.luau`.

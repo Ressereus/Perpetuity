@@ -1,6 +1,7 @@
 -- Archive all distinct dispatches. Only a counter and compact job details need to be saved.
 -- 0.1.2 story IDs start at 101. Retain them separately from the numbered sequence.
 local Mail={}
+local M=if MemoryBook then MemoryBook.memory else require("./memory").memory
 local function put(w)
     w.dogSent+=1
     if #w.letters>=100 then table.remove(w.letters) end
@@ -83,6 +84,15 @@ local function unpackRows(s)
 end
 function Mail.storage(w)
     local out=Mail.snapshot(w)
+    if type(out.memory)=="table" then
+        local ok,packed=pcall(M.pack,out.memory)
+        out.memory=if ok then packed else nil
+    elseif type(out.memory)=="string" then
+        local ok,restored=pcall(M.unpack,out.memory)
+        if not ok or not restored then out.memory=nil end
+    elseif out.memory~=nil then
+        out.memory=nil
+    end
     -- Pack small groups so a long history stays below the per-value node
     -- limit and never needs a separate write or a separate reset key.
     if w.links then
@@ -127,6 +137,13 @@ function Mail.storage(w)
     return out
 end
 function Mail.restore(w)
+    if type(w.memory)=="string" then
+        local ok,restored=pcall(M.unpack,w.memory)
+        w.memory=if ok then restored else nil
+    elseif w.memory~=nil then
+        local ok,valid=pcall(M.valid,w.memory)
+        if not ok or not valid then w.memory=nil end
+    end
     if w.frontsPack then
         if Fronts then w.fronts=Fronts.unpack(w.frontsPack) end
         w.frontsPack=nil

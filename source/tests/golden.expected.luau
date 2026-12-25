@@ -6,9 +6,9 @@ return {
     seed = 63993,
     days = 30,
     stepSeconds = 60,
-    state = { bytes = 20803, digest = "1d9289612af61c19" },
-    checkpoint = { bytes = 18439, digest = "16fcec3e1c9158e2" },
-    saved = { bytes = 18813, digest = "215cccc6044c6541" },
+    state = { bytes = 20922, digest = "02420b3d2d18d86f" },
+    checkpoint = { bytes = 18478, digest = "01d039611abfedc2" },
+    saved = { bytes = 18852, digest = "2111c3b706961c52" },
     totals = {
         owned = 4, receipts = 63936000, rents = 78000, upkeep = 59040,
         earned = 56064276, fees = 7870945, laundered = 63935221,
