@@ -28,8 +28,11 @@ Team.management=outlook
 local function refresh(t,w,S,C,journal,selectId)
     local M=S.crew
     local rows={}
-    local extra=0
     local roster=M.list(w)
+    -- The header and the Recruit guard use the real quota count: reserves,
+    -- recruited managers, posted staff and teams still travelling. M.offer
+    -- refuses a hire at that same limit, so no dead offer is shown when full.
+    local used=if M.used then M.used(w) else #roster
     local function append(p,site)
         table.insert(rows,{id=p.uid,p=p,site=site})
     end
@@ -45,7 +48,7 @@ local function refresh(t,w,S,C,journal,selectId)
         end
     end
     if not t.posting then
-        if t.tab==1 and #roster<M.limit then
+        if t.tab==1 and used<M.limit then
             local function consider(r)
                 local p=M.offer(w,r)
                 if p then append(p,0) end
@@ -64,7 +67,6 @@ local function refresh(t,w,S,C,journal,selectId)
                     table.insert(rows,{id=p.uid,p=p,site=i,localStaff=true})
                 end
                 for _,p in ipairs(w.bases[i].staff or {}) do
-                    extra+=1
                     table.insert(rows,{id=p.uid,p=p,site=i,localStaff=true,crewStaff=true})
                 end
             end
@@ -106,7 +108,7 @@ local function refresh(t,w,S,C,journal,selectId)
         end
     end
     if t.tab==5 then rows={{id=1},{id=2}} end
-    t.rows=rows t.total=#roster+extra t.limit=M.limit t.seq=w.seq
+    t.rows=rows t.total=used t.limit=M.limit t.seq=w.seq
     t.raid=w.war and w.war.site t.plan=w.plan and w.plan.site
     t.at=math.clamp(t.at,1,math.max(1,#rows))
     for n,r in ipairs(rows) do if r.id==selectId then t.at=n break end end

@@ -2837,9 +2837,21 @@ local sw,sh=1280,720
 local function bounds(x,y,width,height)
     assert(x>=-1 and y>=-1 and x+width<=sw+1 and y+height<=sh+1,"outside viewport")
 end
+local glyph={
+    ["Inter-Regular.ttf"]={281,288,466,633,642,982,644,300,365,365,501,662,288,460,288,360,631,407,610,618,646,608,620,566,619,620,288,302,662,662,662,511,966,690,654,730,722,601,590,746,743,269,571,672,565,903,753,765,639,765,644,642,646,744,690,985,682,679,629,365,360,365,471,456,323,562,612,571,612,583,370,613,591,242,242,549,242,876,591,600,612,612,376,528,327,591,562,818,546,562,552,426,333,426,662},
+    ["Inter-SemiBold.ttf"]={252,321,523,644,650,1004,663,326,373,373,540,673,319,465,319,379,660,423,623,636,666,629,640,576,640,640,319,329,673,673,673,543,999,728,659,737,722,605,588,749,746,277,580,703,565,922,759,769,645,773,652,650,660,736,728,1020,720,713,652,373,379,373,481,469,351,574,624,583,624,591,389,625,612,262,262,569,262,900,612,609,624,624,397,549,353,612,587,839,569,588,566,455,359,455,673},
+    ["BarlowCondensed-Bold.ttf"]={200,279,346,616,444,766,603,170,311,311,361,438,211,331,223,415,453,284,438,436,484,439,440,407,440,435,275,232,438,438,438,437,759,482,470,464,476,438,421,467,480,230,452,491,426,548,514,473,465,461,471,444,468,479,488,689,475,474,412,345,415,345,422,421,220,446,445,434,445,436,298,441,447,219,217,449,209,675,447,442,448,448,324,412,291,447,436,613,439,423,373,344,186,344,490},
+}
 local function measure(s,id)
-    local px=id or 13
-    return #s*px*.49,px
+    local kind,px="Inter-Regular.ttf",13
+    if type(id)=="table" then kind,px=id.kind,id.size elseif type(id)=="number" then px=id elseif type(id)=="string" then kind,px=id:match("^(.-)@(%d+)$") px=tonumber(px) or 13 end
+    local t=glyph[kind] or glyph["Inter-Regular.ttf"]
+    local total=0
+    for _,cp in utf8.codes(s) do
+        local g=if cp>=32 and cp<=126 then t[cp-31] else 560
+        total+=g*px/1000
+    end
+    return total,px
 end
 local fake={
     perf={now_ms=function() return realTime end},
@@ -2855,7 +2867,7 @@ local fake={
     end},
     native={resolve=function() return 1 end,call=native,available=function() return true end},
     ui={on_hud=function(fn)render=fn end,viewport_size=function() return sw,sh end,
-        load_font=function(path,size) return size end,
+        load_font=function(path,size) return {kind=path:match("([^/]+)$"),size=size} end,
         draw_rect=bounds,draw_line=function(x,y,u,v) bounds(x,y,0,0) bounds(u,v,0,0) end,
         measure_text=measure,draw_text=function(x,y,s,r,g,b,a,id)
             bounds(x,y,measure(s,id))
@@ -3202,6 +3214,9 @@ assert(view.team and view.team.manage==World.sites[siteB].label and view.team.op
 assert(view.timeline==nil)
 assert(w.bases[siteB].owner==CREW)
 sees("Assign Crew")
+tap("BACKSPACE")
+assert(view.open and view.tab==4 and not view.tabs and view.team==nil,"Back from Assign Crew returns to Map")
+assert(view.siteAction==4 and view.ops and view.ops[view.selected] and view.ops[view.selected].id==siteB,"Back lands on the same Map operation")
 print("PASS manage opens the existing Team screen on the owned site")
 
 -- 10. Home on an eligible owned base changes w.hq, saves it and shows success.
@@ -3329,10 +3344,12 @@ assert(not has("Assign Crew") and not has("Send staff") and not has("Set as Home
 noTruncated()
 print("PASS takeover in progress renders the pending card with GPS/history only")
 
--- 17. A failed save never leaves a success message on Home.
+-- 17. A failed save rolls Home back completely: fields, feed, News and sequence.
 local savedSet=fake.storage.set
 w.hq=nil w.homeMoveAt=nil
 advance(1)
+local feedBefore,newsBefore,seqBefore=#w.feed,#w.news,w.seq
+local feedHead,newsHead=w.feed[1],w.news[1]
 fake.storage.set=function() return false end
 enterBases()
 selectSite(siteB)
@@ -3341,12 +3358,433 @@ openActions()
 chooseAction("home")
 tap("ENTER")
 fake.storage.set=savedSet
-assert(w.hq==siteB,"Home still changes the live campaign")
+assert(w.hq==nil,"failed Home save must roll back w.hq")
+assert(w.homeMoveAt==nil,"failed Home save must roll back the move clock")
+assert(w.seq==seqBefore,"failed Home save must roll back the announcement sequence")
+assert(#w.feed==feedBefore and w.feed[1]==feedHead,"failed Home save must roll back the feed announcement")
+assert(#w.news==newsBefore and w.news[1]==newsHead,"failed Home save must roll back the News announcement")
 assert(store.hq==siteA,"A failed save must not persist the new Home")
 assert(view.open and view.tab==11 and view.bases and not view.tabs)
 assert(view.bases.action==nil)
 assert(view.bases.good==false and type(view.bases.msg)=="string" and view.bases.msg:find("could not be saved",1,true),"failed save must be reported as an error")
 assert(not view.bases.msg:find("now home",1,true),"failed save must not report success")
 sees(view.bases.msg)
-print("PASS failed Home save reports an error, never success")
+noTruncated()
+-- Once the campaign can be saved again, the same Home action succeeds normally.
+openActions()
+chooseAction("home")
+tap("ENTER")
+assert(w.hq==siteB and w.homeMoveAt and w.homeMoveAt>w.world,"retry must move Home")
+assert(store.hq==siteB,"retry must persist Home")
+assert(view.open and view.tab==11 and view.bases and not view.tabs and view.bases.good==true)
+assert(view.bases.msg and view.bases.msg:find("now home",1,true),"retry must report success")
+assert(view.bases.rows[view.bases.sel].id==siteB and view.bases.rows[view.bases.sel].home)
+sees(view.bases.msg)
+noTruncated()
+print("PASS failed Home save rolls back Home, feed, News and sequence; retry succeeds")
 print("PASS Bases tab mock: navigation, projection, actions, delegation, persistence and rendering")
+
+-- ================= QA runtime regression pass =================
+local rawText,rawRect=fake.ui.draw_text,fake.ui.draw_rect
+local textBoxes,rectBoxes={},{}
+fake.ui.draw_text=function(x,y,s,r,g,b,a,id)
+    rawText(x,y,s,r,g,b,a,id)
+    local px=if type(id)=="table" then id.size else 13
+    table.insert(textBoxes,{x=x,y=y,w=measure(s,id),h=px,s=s})
+end
+fake.ui.draw_rect=function(x,y,w,h,r,g,b,a,rad)
+    rawRect(x,y,w,h,r,g,b,a,rad)
+    table.insert(rectBoxes,{x=x,y=y,w=w,h=h,r=r,g=g,b=b,a=a,rad=rad})
+end
+local function capture()
+    table.clear(textBoxes) table.clear(rectBoxes) table.clear(drawn)
+end
+local function designScale()
+    local scale=math.min(sw*.90/1440,sh*.845/900)
+    return scale,(sw-1440*scale)/2,(sh-900*scale)/2
+end
+local function detailTextInside(msg)
+    local scale,left,top=designScale()
+    for _,t in ipairs(textBoxes) do
+        local dx,dy=(t.x-left)/scale,(t.y-top)/scale
+        local bottom=dy+t.h/scale
+        if dx>=700 and dy<815 then
+            if not (msg and t.s==msg) then
+                assert(bottom<=790.5,"Bases detail crosses the panel line: "..t.s.." bottom="..string.format("%.1f",bottom))
+                if msg then assert(bottom<=748.5,"Bases detail overlaps the message box: "..t.s.." bottom="..string.format("%.1f",bottom)) end
+            end
+        end
+    end
+end
+local function hasRect(pred)
+    local scale,left,top=designScale()
+    for _,r in ipairs(rectBoxes) do
+        local dx,dy,dw,dh=(r.x-left)/scale,(r.y-top)/scale,r.w/scale,r.h/scale
+        if pred(dx,dy,dw,dh,r) then return true end
+    end
+    return false
+end
+local function renderAt(wid,hei,id,opts)
+    sw,sh=wid,hei
+    opts=opts or {}
+    local pvm=Interface.bases.project(w,S,World,FrontsUI,{outlook={Bold="Favors defense",Hotheaded="Favors defense",Resourceful="Favors income",Cautious="Balances income and defense",Loyal="Strengthens defenses"},distance=function() return "120 m" end})
+    local sel
+    for k,r in ipairs(pvm.rows) do if r.id==id then sel=k break end end
+    assert(sel,"site missing from Bases projection: "..tostring(id))
+    local b={summary=pvm.summary,rows=pvm.rows,count=pvm.count,sel=sel,action=opts.action,msg=opts.msg,good=opts.good,actions=pvm.rows[sel].actions}
+    if opts.summary then for k,v in pairs(opts.summary) do b.summary[k]=v end end
+    capture()
+    draw(fake.ui,{open=true,tab=11,tabs=false,back=if opts.action then "List" else "Tabs",primary=if opts.action then "Select" else "Actions",nav=if opts.action then "Action" else "Site",bases=b})
+    return pvm,b
+end
+
+-- 18. Ephemeral Bases state is cleared on close and tab changes, and never saved.
+tap("BACKSPACE")
+assert(view.open and view.tab==11 and view.tabs,"Back from the list returns to the tab bar")
+tap("BACKSPACE")
+assert(not view.open,"Back from the tab bar closes the menu")
+tap("F3")
+assert(view.open and view.tab==1 and view.tabs)
+for _=1,#Interface.order do if view.tab==11 then break end tap("E") end
+assert(view.tab==11 and view.tabs and view.bases and view.bases.msg==nil and view.bases.sel==1 and view.bases.action==nil,"reopened Bases must start fresh")
+tap("DOWN")
+assert(not view.tabs and view.bases)
+tap("RIGHT")
+assert(view.bases.action==1)
+tap("E")
+assert(view.tab==4 and view.bases==nil,"leaving Bases must clear its ephemeral state")
+tap("Q")
+assert(view.tab==11 and view.tabs and view.bases and view.bases.msg==nil and view.bases.sel==1 and view.bases.action==nil,"returning to Bases must start fresh")
+local savedProjection=Mail.storage(w)
+assert(w.ui==nil and w.msg==nil and w.good==nil and w.actionId==nil and w.actionRow==nil,"ephemeral Bases state leaked into w")
+assert(savedProjection.msg==nil and savedProjection.good==nil and savedProjection.actionId==nil and savedProjection.actionRow==nil and savedProjection.sel==nil,"ephemeral Bases state leaked into the save")
+print("PASS ephemeral Bases state clears on close/tab change and stays out of w and the save")
+
+-- 19. GPS failures keep the Bases list open and show the real map error.
+refuseGPS=true
+enterBases()
+selectSite(siteA)
+openActions()
+chooseAction("gps")
+tap("ENTER")
+assert(view.open and view.tab==11 and not view.tabs and view.bases and view.bases.action==nil,"failed GPS must stay on Bases")
+assert(view.bases.good==false and view.bases.msg=="GPS unavailable. Select the named icon on the map.")
+sees(view.bases.msg)
+noTruncated()
+refuseGPS=false
+custom=true refuseClear=true
+openActions()
+chooseAction("gps")
+tap("ENTER")
+assert(view.open and view.tab==11 and not view.tabs and view.bases and view.bases.good==false,"blocked route must stay on Bases")
+assert(view.bases.msg=="Could not replace the current route. Clear it on the map and try again.")
+sees(view.bases.msg)
+noTruncated()
+custom=false refuseClear=false
+print("PASS GPS failure and blocked-route error stay on Bases and render without truncation")
+
+-- 19b. A message or action menu never follows a fallback row after the selected
+-- operation leaves the perimeter, and a changed action list closes the menu.
+local oldSiteA=w.bases[siteA]
+w.bases[siteA]={owner="M7",paidAt=w.t,since=w.t,head=S.newMember(w,"M7")}
+advance(1)
+assert(view.bases and view.bases.msg==nil and view.bases.good==nil,"a message about the lost row must clear")
+assert(view.bases.rows[view.bases.sel] and view.bases.rows[view.bases.sel].id~=siteA,"selection must fall back to a valid row")
+w.bases[siteA]=oldSiteA
+advance(1)
+enterBases()
+selectSite(siteA)
+openActions()
+assert(view.bases.action==1)
+w.bases[siteA]={owner="M7",paidAt=w.t,since=w.t,head=S.newMember(w,"M7")}
+local gpsCallsBefore,gpsStartedBefore=gpsCalls,gps.started
+advance(1)
+assert(view.open and view.tab==11 and not view.tabs and view.bases)
+assert(view.bases.action==nil,"an open action menu must close when its row disappears")
+assert(view.bases.rows[view.bases.sel] and view.bases.rows[view.bases.sel].id~=siteA)
+tap("ENTER")
+assert(view.bases.action==1 and view.tab==11,"Enter opens the fallback row menu instead of firing the old action")
+assert(gpsCalls==gpsCallsBefore and gps.started==gpsStartedBefore,"no GPS action may fire on the fallback row")
+tap("BACKSPACE")
+w.bases[siteA]=oldSiteA
+advance(1)
+enterBases()
+selectSite(siteC)
+openActions()
+chooseAction("send_staff")
+assert(view.bases.action==3)
+local cStaffDue,cStaff=w.bases[siteC].staffDue,w.bases[siteC].staff
+w.bases[siteC].staffDue=w.world+3600
+w.bases[siteC].staff={}
+advance(1)
+assert(view.bases.rows[view.bases.sel].id==siteC and view.bases.rows[view.bases.sel].statusKey=="staff_en_route")
+assert(view.bases.action==nil,"an open action menu must close when its action disappears")
+local gpsCallsBefore2,gpsStartedBefore2=gpsCalls,gps.started
+tap("ENTER")
+assert(view.bases.action==1 and view.tab==11,"Enter must open the new menu, not run a clamped old action")
+assert(gpsCalls==gpsCallsBefore2 and gps.started==gpsStartedBefore2)
+tap("BACKSPACE")
+w.bases[siteC].staffDue=cStaffDue
+w.bases[siteC].staff=cStaff
+advance(1)
+print("PASS lost rows clear messages and menus; changed action lists close the menu without wrong actions")
+
+-- 19c. Site history stays on the selected site even when another operation is contested.
+w.plan={site=siteA,uid=w.bases[siteA].head.uid,attacker="M7",at=(w.lastCalendar or w.world)+86400}
+enterBases()
+selectSite(siteB)
+openActions()
+chooseAction("history")
+tap("ENTER")
+assert(view.open and view.tab==4 and not view.tabs and view.timeline)
+assert(view.ops and view.selected and view.ops[view.selected] and view.ops[view.selected].id==siteB,"history must keep the selected site while another is contested")
+sees("Site history")
+w.plan=nil
+print("PASS site history keeps the selected site while another operation is contested")
+
+-- 20. Send staff: choose the starting recruit, confirm, debit, and show the team en route.
+enterBases()
+selectSite(siteC)
+openActions()
+chooseAction("send_staff")
+tap("ENTER")
+assert(view.order and view.order.kind=="staff" and view.order.index==1 and view.order.count==2)
+assert(view.order.team[1].name=="Diego Ruiz" and view.order.team[2].name=="Amara Okafor")
+tap("RIGHT")
+assert(view.order.index==2 and view.order.team[1].name=="Amara Okafor" and view.order.team[2].name=="Diego Ruiz","Right must change the starting recruit")
+local deployCost=S.crew.deployCost(w,siteC)
+local fundsBefore=w.families[CREW].funds
+tap("ENTER")
+assert(view.order==nil,"confirmed staff order must close the panel")
+assert(view.open and view.tab==11 and not view.tabs and view.bases,"confirmed staff order must return to Bases")
+local bc=w.bases[siteC]
+assert(bc.owner=="Vacant" and bc.staffDue and bc.staffDue==w.world+(S.staffDelay or 3600),"team must be en route")
+assert(bc.staff and #bc.staff==2 and bc.staff[1].name=="Amara Okafor" and bc.staff[2].name=="Diego Ruiz","chosen recruit must lead the team")
+assert(w.families[CREW].funds==fundsBefore-deployCost,"confirmation must debit the crew reserves once")
+assert(#S.crew.reserves(w)==0,"travelling team must leave the reserve")
+local errow=view.bases.rows[view.bases.sel]
+assert(errow.id==siteC and errow.statusKey=="staff_en_route" and #errow.enRouteStaff==2)
+assert(errow.enRouteStaff[1].futureRole=="Manager" and errow.enRouteStaff[2].futureRole=="Staff")
+sees("Staff en route") sees("Amara Okafor") sees("Future Manager") sees("Future Staff")
+noTruncated()
+print("PASS send_staff confirmation picks the recruit, debits once, and returns to Bases en route")
+
+-- 21. A failed staff save rolls back the debit and roster, then a retry succeeds.
+local siteG2=findSite("Leonida Carrier Warehouse")
+local bG=w.bases[siteG2]
+bG.owner,bG.vacantUntil,bG.staffDue,bG.staff,bG.tasks="Vacant",w.world,nil,nil,nil
+bG.head={uid=-2*siteG2,name="Vacant",trait="",grudge=0,wins=0,due=0}
+local r3=hire("R3")
+advance(1)
+enterBases()
+selectSite(siteG2)
+openActions()
+chooseAction("send_staff")
+tap("ENTER")
+assert(view.order and view.order.kind=="staff" and view.order.team[1].name=="R3")
+local fundsBefore,reservesBefore=w.families[CREW].funds,#S.crew.reserves(w)
+fake.storage.set=function() return false end
+tap("ENTER")
+fake.storage.set=savedSet
+assert(view.order and view.order.kind=="staff","failed staff save must keep the order open")
+assert(view.order.message=="Crew funds are locked until your campaign can save.",tostring(view.order.message))
+assert(view.primary==nil,"failed staff save must not offer Send staff")
+assert(w.families[CREW].funds==fundsBefore and #S.crew.reserves(w)==reservesBefore,"failed staff save must restore funds and reserve")
+assert(w.bases[siteG2].owner=="Vacant" and w.bases[siteG2].staffDue==nil and w.bases[siteG2].staff==nil,"failed staff save must restore the site")
+tap("BACKSPACE")
+assert(view.bases and view.order==nil and view.open and view.tab==11 and not view.tabs,"cancelling after a failed save returns to Bases")
+assert(view.bases.rows[view.bases.sel].id==siteG2 and view.bases.rows[view.bases.sel].statusKey=="staff_needed")
+openActions()
+chooseAction("send_staff")
+tap("ENTER")
+assert(view.order and view.order.kind=="staff")
+tap("ENTER")
+assert(view.order==nil and w.bases[siteG2].staffDue~=nil and w.bases[siteG2].staff[1].uid==r3.uid,"retry must deploy the team")
+assert(w.families[CREW].funds==fundsBefore-S.crew.deployCost(w,siteG2))
+assert(#S.crew.reserves(w)==0)
+sees("R3") sees("Future Manager")
+noTruncated()
+print("PASS failed staff save rolls back debit, roster and site; retry deploys once")
+
+-- 22. Team Roster counts travelling teams and posted staff; Recruit shows no dead offers at 12/12.
+local r4=hire("R4")
+assert(#w.crew==1,"one new reserve fills the twelfth place")
+assert(S.crew.used(w)==12,"crew places must include managers, posted staff, reserves and travelling teams")
+tap("F3")
+assert(not view.open)
+tap("F3")
+assert(view.open and view.tab==1)
+tap("E")
+assert(view.tab==3 and view.tabs)
+tap("DOWN")
+assert(view.open and view.tab==3 and not view.tabs and view.team,"Crew tab must open its team panel")
+assert(view.team.tab==2,"non-empty roster opens on Roster")
+assert(view.team.count=="12 / 12","Roster must show all twelve occupied places, got "..tostring(view.team.count))
+local fundsBefore,hiredBefore=w.families[CREW].funds,#w.crew
+tap("LEFT")
+assert(view.team.tab==1 and view.team.count=="12 / 12","Recruit preview must keep the real count")
+assert(view.team.n==0 and #view.team.rows==0,"a full crew must not show offers")
+assert(view.team.title=="Crew at capacity",tostring(view.team.title))
+assert(not view.primary,"full crew must not offer a hire")
+tap("ENTER")
+assert(#w.crew==hiredBefore and w.families[CREW].funds==fundsBefore,"confirmed empty offer must not hire or charge")
+local trial={uid=99999,name="Test Recruit",owner="Civilian",role="Local",status="Met",site=0,t=0}
+local offered,why=S.crew.offer(w,trial)
+assert(offered==nil and why=="Your crew is full.","offer must agree with the full roster")
+local hired,hwhy=S.crew.hire(w,trial)
+assert(hired==false and hwhy=="Your crew is full.","hire must agree with the full roster")
+assert(#S.crew.list(w)+#w.bases[siteA].staff+#w.bases[siteB].staff+#w.bases[siteC].staff+#w.bases[siteD].staff+#w.bases[siteG2].staff==12,"visible roster rows plus travelling and posted staff equal twelve")
+print("PASS Roster shows 12 / 12 with travelling teams and posted staff; Recruit offers nothing dead")
+
+-- 23. Long generated names render in full: posted, travelling, manager and foreman.
+w.hq=nil w.homeMoveAt=nil
+local oldStaffB=w.bases[siteB].staff
+w.bases[siteB].staff={
+    {uid=9201,name='Marie-Claire "The Accountant" Desrosiers',trait="Resourceful",trust=2},
+    {uid=9202,name='Guadalupe "The Undertaker" Domínguez',trait="Cautious",trust=3},
+}
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteB)
+    noTruncated()
+    detailTextInside()
+    sees('Marie-Claire "The Accountant" Desrosiers') sees('Guadalupe "The Undertaker" Domínguez')
+    sees("Resourceful") sees("Wage only")
+end
+w.bases[siteB].staff=oldStaffB
+local oldStaffD=w.bases[siteD].staff
+w.bases[siteD].staff={
+    {uid=9211,name='Marie-Claire "The Undertaker" Desrosiers',trait="Resourceful",trust=2},
+    {uid=9212,name='Guadalupe "The Accountant" Domínguez',trait="Cautious",trust=3},
+}
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteD)
+    noTruncated()
+    detailTextInside()
+    sees('Marie-Claire "The Undertaker" Desrosiers') sees('Guadalupe "The Accountant" Domínguez')
+    sees("Future Manager") sees("Future Staff")
+end
+w.bases[siteD].staff=oldStaffD
+local oldNameB=w.bases[siteB].head.name
+w.bases[siteB].head.name='Marie-Claire "The Accountant" Desrosiers'
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteB)
+    noTruncated()
+    detailTextInside()
+    sees('Marie-Claire "The Accountant" Desrosiers')
+end
+w.bases[siteB].head.name=oldNameB
+local oldForeman=w.bases[siteE].head.name
+w.bases[siteE].head.name='Manoucheka "The Accountant" Saint-Fleur'
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteE)
+    noTruncated()
+    detailTextInside()
+    sees('Manoucheka "The Accountant" Saint-Fleur')
+end
+w.bases[siteE].head.name=oldForeman
+print("PASS long posted, travelling, manager and foreman names render in full")
+
+-- 24. Twelve posted recruits stay above the message line and footer, with an honest count.
+local many={}
+local firstNames={"Luis","Priya","Tomas","Ivy","Elena","Marcus","Diego","Amara","Nora","Maya","Omar","Rosa"}
+local traits={"Bold","Cautious","Loyal","Resourceful","Hotheaded"}
+for k=1,12 do table.insert(many,{uid=9300+k,name=firstNames[k].." Vega",trait=traits[(k-1)%#traits+1],trust=2}) end
+w.bases[siteB].staff=many
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteB)
+    noTruncated()
+    detailTextInside()
+    sees("Showing 4 of 12. See Crew > Roster.")
+    assert(has("Luis Vega") and has("Priya Vega") and has("Tomas Vega") and has("Ivy Vega"),"first four posted names must be visible")
+    assert(not has("Elena Vega") and not has("Rosa Vega"),"overflowing posted rows must not be drawn")
+    local msg="Home could not be saved. Try again."
+    renderAt(vp[1],vp[2],siteB,{msg=msg,good=false})
+    noTruncated()
+    detailTextInside(msg)
+    sees("Showing 2 of 12. See Crew > Roster.")
+    sees(msg)
+    assert(has("Luis Vega") and has("Priya Vega"),"two posted names must remain readable above a message")
+    assert(not has("Tomas Vega"),"third posted row must not collide with the message box")
+end
+w.bases[siteB].staff=oldStaffB
+-- The header note without overflow still explains the wage-only rule.
+renderAt(1280,720,siteB)
+sees("Wage only: no income or defense bonus today.")
+noTruncated()
+print("PASS twelve posted recruits stay inside the card with an overflow count and readable message")
+
+-- 25. Banner uses operational payroll figures and fits four/five-digit amounts.
+for _,vp in ipairs({{1280,720},{1440,900}}) do
+    renderAt(vp[1],vp[2],siteB,{summary={held=38,secured=12,enRoute=3,gross=50000,wages=12345,net=37655,fees=12345,reserveCount=12,funds=98765}})
+    noTruncated()
+    sees("Bases held") sees("Secured") sees("Teams en route") sees("Gross / cycle") sees("Wages / cycle") sees("Net / cycle") sees("Fees remaining") sees("Reserve recruits") sees("Crew reserves")
+    sees("-$12,345") sees("$50,000") sees("$37,655") sees("$12,345") sees("$98,765")
+    renderAt(vp[1],vp[2],siteB,{summary={held=38,secured=12,enRoute=3,gross=100000,wages=12345,net=87655,fees=100000,reserveCount=12,funds=1000000}})
+    noTruncated()
+    sees("$100,000") sees("-$12,345") sees("$87,655") sees("$1,000,000")
+end
+print("PASS operational banner fits four/five-digit amounts and signed wages at both viewports")
+
+-- 26. Every status renders its label and palette; a raid block outranks the Home cooldown.
+local rivalSite=findSite("Chatfield Storage & Logistics")
+local function statusCase(tag,id,key,tone,setup,teardown)
+    setup()
+    local pvm=Interface.bases.project(w,S,World,FrontsUI,{outlook={Bold="Favors defense"},distance=function() return "120 m" end})
+    local found
+    for _,r in ipairs(pvm.rows) do if r.id==id then found=r break end end
+    assert(found and found.statusKey==key and found.tone==tone,tag.." presenter: "..tostring(found and found.statusKey).."/"..tostring(found and found.tone))
+    renderAt(1280,720,id)
+    noTruncated()
+    detailTextInside()
+    sees(found.status)
+    teardown()
+end
+local oldDue=w.bases[siteF].head.due
+local bCnow=w.bases[siteC]
+local cDue,cStaff=bCnow.staffDue,bCnow.staff
+statusCase("under raid",siteA,"under_raid","red",function() w.war={site=siteA} end,function() w.war=nil end)
+statusCase("raid due",siteA,"raid_due","red",function() w.plan={site=siteA} end,function() w.plan=nil end)
+statusCase("objectives",siteA,"objectives","gold",function() w.claim={site=siteA,tasks={1}} end,function() w.claim=nil end)
+statusCase("claim pending",rivalSite,"claim_pending","lilac",function() w.claim={site=rivalSite} end,function() w.claim=nil end)
+statusCase("staff needed",siteC,"staff_needed","gold",function() bCnow.staffDue=nil bCnow.staff=nil end,function() bCnow.staffDue=cDue bCnow.staff=cStaff end)
+statusCase("staff en route",siteD,"staff_en_route","blue",function() end,function() end)
+statusCase("vacant",siteF,"vacant","gold",function() w.bases[siteF].head.due=w.world+1000 end,function() w.bases[siteF].head.due=oldDue end)
+statusCase("home",siteA,"home","mint",function() w.hq=siteA end,function() w.hq=nil w.homeMoveAt=nil end)
+statusCase("operating",siteA,"operating","mint",function() end,function() end)
+w.homeMoveAt=w.world+3600
+w.plan={site=siteA}
+renderAt(1280,720,siteA)
+sees("A raid is scheduled here.")
+assert(not hasText("Next move in"),"a raid block must outrank the generic Home cooldown")
+w.plan=nil w.homeMoveAt=nil
+noTruncated()
+print("PASS all nine status labels and tones render; raid block outranks Home cooldown")
+
+-- 27. Thirty-eight rows use the six-row window, keep selection visible and draw the rail.
+for i,b in ipairs(w.bases) do
+    local site=World.sites[i]
+    if site and not site.retired then
+        b.owner,b.vacantUntil,b.staffDue,b.tasks,b.staff=CREW,nil,nil,nil,nil
+        if not b.head or b.head.due or b.head.fallen then b.head=S.newMember(w,CREW) end
+    end
+end
+w.claim=nil w.war=nil w.plan=nil w.hq=nil w.homeMoveAt=nil
+local p38=Interface.bases.project(w,S,World,FrontsUI,{outlook={Bold="Favors defense"},distance=function() return "120 m" end})
+assert(#p38.rows==38 and p38.count==38,"expected 38 owned operations, got "..#p38.rows)
+for _,sel in ipairs({1,20,38}) do
+    renderAt(1280,720,p38.rows[sel].id)
+    local b={summary=p38.summary,rows=p38.rows,count=p38.count,sel=sel,action=nil,msg=nil,good=nil,actions=p38.rows[sel].actions}
+    capture()
+    draw(fake.ui,{open=true,tab=11,tabs=false,back="Tabs",primary="Actions",nav="Site",bases=b})
+    noTruncated()
+    sees("38 operations")
+    sees(p38.rows[sel].name)
+    local first=math.clamp(sel-3,1,math.max(1,38-6+1))
+    assert(has(p38.rows[first].name),"selected window must start at the expected row")
+    if first>1 then assert(not has(p38.rows[first-1].name),"row above the window must not be drawn") end
+    if first+6<=38 then assert(not has(p38.rows[first+6].name),"row below the window must not be drawn") end
+    assert(hasRect(function(dx,dy,dw,dh) return math.abs(dx-664)<1.5 and math.abs(dw-5)<1 and dh>=28 and dh<=512 end),"the Bases rail must be drawn with 38 rows")
+end
+sw,sh=1280,720
+print("PASS 38 operations scroll a six-row window, keep the selection visible and draw the rail")
+print("PASS Bases runtime regression pass: state, failures, quota, names, overflow, banner, statuses and 38-row rail")

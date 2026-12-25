@@ -2673,12 +2673,16 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local b=ui.bases
             if not b then b={sel=1} ui.bases=b end
             local rows=b.rows or {}
+            local function closeAction()
+                b.action=nil b.actionId=nil b.actionRow=nil
+            end
             if b.action then
                 local actions=b.actions or {}
                 if dx<0 then
-                    b.action=nil
+                    closeAction()
                 elseif dy~=0 and #actions>0 then
                     b.action=math.clamp(b.action+dy,1,#actions)
+                    b.actionId=actions[b.action] and actions[b.action].id
                 elseif enter then
                     local pick=actions[b.action]
                     local id=pick and pick.id
@@ -2687,7 +2691,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     if id and site then
                         if id=="gps" then
                             rt.gpsSite=site
-                            b.action=nil
+                            closeAction()
                             b.msg="GPS requested for "..(row.name or C.sites[site].label).."."
                             b.good=true
                         elseif id=="history" then
@@ -2696,7 +2700,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                             if index then
                                 ui.tab=4 ui.tabs=false ui.atlas=nil ui.fam=nil ui.ops=index ui.owner=w.bases[site].owner ui.timeline=true ui.siteAction=nil ui.team=nil ui.bases=nil ui.routeWarning=nil
                             else
-                                b.action=nil
+                                closeAction()
                                 b.msg="This operation is not on the map yet."
                                 b.good=false
                             end
@@ -2707,12 +2711,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                             if team and index then
                                 ui.tab=4 ui.tabs=false ui.atlas=nil ui.fam=nil ui.ops=index ui.owner=w.bases[site].owner ui.team=team ui.timeline=nil ui.siteAction=nil ui.bases=nil ui.routeWarning=nil
                             else
-                                b.action=nil
+                                closeAction()
                                 b.msg=if not team then "Only an operation you own can be managed here." else "This operation is not on the map yet."
                                 b.good=false
                             end
                         elseif id=="send_staff" then
-                            b.action=nil
+                            closeAction()
                             if row.statusKey=="staff_needed" then
                                 local quote=components.orders.staffQuote(w,S,C,site)
                                 if quote then
@@ -2727,13 +2731,28 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                                 b.good=false
                             end
                         elseif id=="home" then
-                            b.action=nil
+                            closeAction()
+                            -- S.crew.home announces the move through S.say before
+                            -- the caller can save. Keep a snapshot so a refused
+                            -- write rolls back the Home fields, the feed entry,
+                            -- the News entry and the sequence number together.
+                            local oldHq,oldMoveAt,oldSeq=w.hq,w.homeMoveAt,w.seq
+                            local oldFeed=if type(w.feed)=="table" then table.clone(w.feed) else nil
+                            local oldNews=if type(w.news)=="table" then table.clone(w.news) else nil
                             local ok,msg=S.crew.home(w,site)
                             if ok then
                                 if save() then
                                     b.msg=msg or "Home moved."
                                     b.good=true
                                 else
+                                    w.hq,w.homeMoveAt,w.seq=oldHq,oldMoveAt,oldSeq
+                                    local function restore(list,old)
+                                        if type(list)~="table" or type(old)~="table" then return end
+                                        table.clear(list)
+                                        for k=1,#old do list[k]=old[k] end
+                                    end
+                                    restore(w.feed,oldFeed)
+                                    restore(w.news,oldNews)
                                     b.msg="Home could not be saved. Try again."
                                     b.good=false
                                 end
@@ -2763,6 +2782,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     if row and row.actions and #row.actions>0 then
                         b.actions=row.actions
                         b.action=1
+                        b.actionId=row.actions[1].id
+                        b.actionRow=row.id
                         b.msg=nil b.good=nil
                     end
                 end
@@ -3260,19 +3281,39 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if type(b)~="table" then b={} ui.bases=b end
             -- Keep the highlighted site by identity when the projected order changes.
             local sel
+            local lost=false
             if b.id~=nil then
                 for n,r in ipairs(rows) do if r.id==b.id then sel=n break end end
+                if not sel then lost=true end
             end
             if not sel then
                 sel=math.clamp(b.sel or 1,1,math.max(1,#rows))
                 b.id=rows[sel] and rows[sel].id
+                -- A message about the operation that just left the perimeter
+                -- must not be shown as if it belonged to the fallback row.
+                if lost then b.msg=nil b.good=nil end
             end
             b.sel=sel b.rows=rows
             local row=rows[sel]
             b.actions=row and row.actions or nil
             if b.action then
-                if not b.actions or #b.actions==0 then b.action=nil
-                else b.action=math.clamp(b.action,1,#b.actions) end
+                -- An open action menu belongs to one site and one action id.
+                -- Close it when the row disappears or its offered actions change;
+                -- never let the same index select a different action or target.
+                local keep=false
+                if row and b.actions and #b.actions>0 and b.actionRow==row.id then
+                    local wanted=b.actionId
+                    if wanted==nil then
+                        local current=b.actions[math.clamp(b.action,1,#b.actions)]
+                        wanted=current and current.id
+                    end
+                    if wanted then
+                        for k,a in ipairs(b.actions) do
+                            if a.id==wanted then b.action=k b.actionId=wanted keep=true break end
+                        end
+                    end
+                end
+                if not keep then b.action=nil b.actionId=nil b.actionRow=nil end
             end
             v.bases={summary=vm.summary,rows=rows,count=vm.count or #rows,sel=sel,action=b.action,msg=b.msg,good=b.good,actions=b.actions}
             if ui.tabs then
@@ -3373,7 +3414,11 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if ui.tabs then v.back="Close"
             elseif ui.team.cursor then
                 v.back="Cancel"
-                v.primary=if ui.team.cursor==Team.naming then "Edit name" else "Open"
+                -- A preview of an empty section (for example a full crew on
+                -- Recruit) has nothing to open: do not advertise an action.
+                local preview=ui.team.preview
+                local target=if preview then preview.rows[preview.at] else ui.team.rows[ui.team.at]
+                v.primary=if ui.team.cursor==Team.naming then "Edit name" elseif target then "Open" else nil
             end
         elseif ui.fam then
             local id=S.teams[ui.fam]

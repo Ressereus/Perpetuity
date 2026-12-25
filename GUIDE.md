@@ -76,13 +76,13 @@ Larger bases need more people. The required team size follows the site's income 
 | 90–105 | Medium | 2 | $1,350–$1,550 | $2,700–$3,100 |
 | 110–125 | Large | 3 | $1,650–$1,850 | $4,950–$5,550 |
 
-1. **Recruit first.** In **Crew → Recruit**, sign enough people to your reserve for the size of the base. Your crew can hold up to 12 recruits in total, including managers and site staff already posted elsewhere.
+1. **Recruit first.** In **Crew → Recruit**, sign enough people to your reserve for the size of the base. Your crew can hold up to 12 recruits in total, including managers, site staff already posted elsewhere and teams still travelling to a secured site. A travelling team occupies its places from the moment it leaves the reserve, although its wages start only on arrival.
 2. **Fund the deployment.** In **Crew → Funds**, add pending BuckMe earnings to **Crew reserves**. Deployment is paid from these reserves, not directly from your bank account.
 3. **Send staff.** Open **Bases** (or **Map → Operations**), select the secured site, choose **Send staff**, then press **Left / Right** to pick the starting recruit from your reserve. The panel lists the whole team, the total deployment fee and your reserves after payment. Press **Enter** to confirm.
 
 The team leaves your reserve immediately and the fee is charged at once. The site shows **Staff en route** and still earns nothing during the trip. The staff arrive **1 game hour** later: the first recruit becomes the manager, with the usual manager income bonus, defense contribution and wages, and the others become posted site staff. Each posted staff member also earns the standard **$8 per cycle** wage and uses a crew slot. The base starts earning when the team arrives. The fee is not refunded if the site is later lost, but the manager and site staff return to your reserve.
 
-If there are not enough recruits in reserve, the message says how many are required and how many are available. If reserves are short, add money in **Crew → Funds**. A bodyguard on duty, or a recruit still involved in a street encounter, cannot be sent until they are free. Posted site staff appear in **Crew → Roster** with the **Staff** tag and can be viewed from their operation.
+If there are not enough recruits in reserve, the message says how many are required and how many are available. If reserves are short, add money in **Crew → Funds**. A bodyguard on duty, or a recruit still involved in a street encounter, cannot be sent until they are free. Posted site staff appear in **Crew → Roster** with the **Staff** tag and can be viewed from their operation. The Roster counter shows occupied places out of 12, including travelling teams and posted staff; when all twelve places are occupied, **Crew → Recruit** lists no offers and says the crew is at capacity.
 
 ## Buy businesses and launder cash
 
@@ -245,27 +245,27 @@ The card on the right describes the selected operation:
 
 - **Header**: name, storefront when it has one, distance and status.
 - **Activity**: the catalogue base rate, the recruited manager's income bonus, the current rate, defense (or **Protected** when the site is Home), dirty stock against its ceiling, and the Home line with its current state, next-move delay or the reason Home cannot move here.
-- **Chain of command**: a recruited **Manager** shows their trait and management outlook, a Trust gauge `x / 5`, their income and defense contribution, and their wage of `$8 / cycle`. A local **Foreman** costs `$0`, is outside the crew quota and contributes defense only; they do not build Trust. **Posted staff** are listed by name with their trait and their `$8 / cycle` wage: posted staff are paid a wage only and give no income or defense bonus today. A site whose manager post is vacant says so.
-- **Team en route**: the travelling recruits are listed by name with their trait, their future role (the first recruit becomes the Manager, the others become Staff) and a readable arrival time.
+- **Chain of command**: a recruited **Manager** shows their trait and management outlook, a Trust gauge `x / 5`, their income and defense contribution, and their wage of `$8 / cycle`. A local **Foreman** costs `$0`, is outside the crew quota and contributes defense only; they do not build Trust. **Posted staff** are listed by name with their trait and their `$8 / cycle` wage: posted staff are paid a wage only and give no income or defense bonus today. A site whose manager post is vacant says so. A base can hold up to twelve recruits, so when more posted staff exist than fit above the footer, the card lists the rows that fit and shows `Showing X of N. See Crew > Roster.`; the row's `Posted N` always gives the full headcount. Long names shrink or wrap onto a second line instead of being cut off.
+- **Team en route**: the travelling recruits are listed by name with their trait, their future role (the first recruit becomes the Manager, the others become Staff), their `$8 / cycle` wage on arrival and a readable arrival time. Each name gets its own line so long generated names stay readable.
 - **Secured post**: a site that is Staff needed shows that no one is assigned yet, the required headcount, the fee per person and total fee, the recruits available in reserve and the money in Crew reserves.
 
 The tab never shows an invented score: there is no morale value, no risk percentage and no per-base net profit. A secured or travelling site currently earns `$0 / cycle`; its catalogue rate is still shown as the base rate.
 
 ### Keys, controller and actions
 
-On the tab bar, **Down** or **Enter** (**D-pad Down** or **Cross / A**) enters the list. **Up / Down** (D-pad or left stick) moves the selection; **Up** on the first row returns to the tab bar. **Right** or **Enter** opens the action menu for the selected row. Inside the menu, **Up / Down** chooses an action and **Enter** runs it. **Left** or **Backspace** (**Circle / B**) closes the menu back to the list. Another Back returns to the tab bar, and Back there closes the Perpetuity menu. On a controller, **RB / LB** also cycles tabs and enters the Bases list directly.
+On the tab bar, **Down** or **Enter** (**D-pad Down** or **Cross / A**) enters the list. **Up / Down** (D-pad or left stick) moves the selection; **Up** on the first row returns to the tab bar. **Right** or **Enter** opens the action menu for the selected row. Inside the menu, **Up / Down** chooses an action and **Enter** runs it. **Left** or **Backspace** (**Circle / B**) closes the menu back to the list. Another Back returns to the tab bar, and Back there closes the Perpetuity menu. On a controller, **RB / LB** also cycles tabs and enters the Bases list directly. If the selected operation leaves your perimeter or its offered actions change while its menu is open, the menu closes and the selection moves to a valid row; no action is ever redirected to another operation.
 
 Only the actions actually offered for that row are available:
 
 | Action | What it does |
 |---|---|
-| **GPS site** | Sends the same GPS route request as the Map and closes the menu once the route is accepted. |
-| **Site history** | Switches to **Map** tab 4 and opens the existing site history for this operation. |
-| **Assign Crew** | Owned bases only. Opens the existing **Assign Crew** screen to compare, transfer or recall a manager. Nothing is assigned from the Bases tab itself. |
-| **Set as Home** / **Move Home here** | Owned bases only, when Home is allowed. Uses the normal Home rules (one move per in-game day, no move during a raid, scheduled raid or handoff), saves the campaign and reports success. A save failure is reported as an error, never as success. |
+| **GPS site** | Sends the same GPS route request as the Map and closes the menu once the route is accepted. If the route is refused, Bases stays open and shows the Map error in the message line. |
+| **Site history** | Switches to **Map** tab 4 and opens the existing site history for this operation. Back follows Map navigation and returns to the operation's Map actions. |
+| **Assign Crew** | Owned bases only. Opens the existing **Assign Crew** screen on **Map** tab 4 to compare, transfer or recall a manager. Nothing is assigned from the Bases tab itself; Back returns to the same operation's Map actions. |
+| **Set as Home** / **Move Home here** | Owned bases only, when Home is allowed. Uses the normal Home rules (one move per in-game day, no move during a raid, scheduled raid or handoff), saves the campaign and reports success. A save failure is reported as an error and rolls the move back completely (Home, move delay, feed and News), never as success. |
 | **Send staff** | Secured sites marked **Staff needed** only. Opens the existing **Send staff** order panel: choose the starting recruit, review the team and fee, then confirm to pay from Crew reserves. The team is then shown as **Staff en route** until it arrives one game hour later. |
 
-There is deliberately no Assign Crew, Home or Send staff action on a site whose team is already en route, on a site awaiting its claim, or on a rival's operation: those rows offer only **GPS site** and **Site history**. Success and error messages appear in a line at the bottom of the card.
+There is deliberately no Assign Crew, Home or Send staff action on a site whose team is already en route, on a site awaiting its claim, or on a rival's operation: those rows offer only **GPS site** and **Site history**. Success and error messages appear in a line at the bottom of the card; a long map error uses a smaller readable face rather than being cut off. The Home line shows the actual blocking reason (for example a raid in progress or scheduled) before the generic move delay.
 
 ## Who you’ll meet
 

@@ -41,6 +41,27 @@ return function(C,S)
         return (w.war and w.war.site==i) or (w.plan and w.plan.site==i) or (w.claim and w.claim.site==i)
     end
     local function present(id) return S.stillHere and S.stillHere(id) end
+    -- Crew places occupied right now. M.budget charges a travelling team only
+    -- on arrival, but the twelve-person limit counts it from departure, and
+    -- posted staff occupy places too. This is the single quota count used by
+    -- candidate(), the Team roster header and the Recruit offer guard.
+    local function occupied(w)
+        if type(w)~="table" then return 0 end
+        local count=#(if type(w.crew)=="table" then w.crew else {})
+        if type(w.bases)~="table" then return count end
+        for i,b in ipairs(w.bases) do
+            if type(b)~="table" then continue end
+            local site=C.sites[i]
+            if site and not site.retired then
+                if manager(b) then count+=1 end
+                if b.owner==crew or (b.owner=="Vacant" and b.vacantUntil~=nil and b.staffDue~=nil) then
+                    count+=#staffList(b)
+                end
+            end
+        end
+        return count
+    end
+    function M.used(w) return occupied(w) end
     local function candidate(w,r)
         if not r or not r.uid or r.uid<=0 or r.status=="Dead" or r.status=="Wounded" or r.waiting then
             return nil,"Unavailable."
@@ -64,10 +85,9 @@ return function(C,S)
         end
         if w.job and w.job.uid==id or w.event and (w.event.person==id or w.event.friend==id)
             or not civil and present(id) then return nil,"Wait until the encounter ends." end
-        local count=0
+        local count=occupied(w)
         for _,p in ipairs(w.crew or {}) do
             if p.uid==id then return nil,"Already in your crew." end
-            count+=1
         end
         local pool,slot
         for i,b in ipairs(w.bases) do
@@ -78,18 +98,6 @@ return function(C,S)
             -- none of them can be hired a second time.
             for _,p in ipairs(staff) do
                 if p.uid==id then return nil,"Already in your crew." end
-            end
-            local site=C.sites[i]
-            if site and not site.retired then
-                if manager(b) then count+=1 end
-                -- Posted staff and teams still travelling already hold crew
-                -- places. M.budget only charges a travelling team on arrival,
-                -- but the twelve-person limit counts it from the moment it
-                -- leaves the reserve; otherwise a full reserve plus an
-                -- arriving team would exceed the limit.
-                if b.owner==crew or (b.owner=="Vacant" and b.vacantUntil~=nil and b.staffDue~=nil) then
-                    count+=#staff
-                end
             end
             for n,p in ipairs(b.vets or {}) do
                 if p.uid~=id then continue end

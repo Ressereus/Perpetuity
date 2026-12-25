@@ -650,6 +650,29 @@ function Display.draw(ui,v,angle)
             n=n or 0
             return (if n<0 then "-" elseif n>0 then "+" else "")..(if unit then "$" else "")..math.abs(n)
         end
+        -- Names, traits and messages come from generated people and campaign
+        -- text, not from a fixed catalogue. Prefer a smaller real face over a
+        -- clipped label when the shared faces are too wide for the column.
+        local function fitBold(s,span,size)
+            local f=face(size or 18,true)
+            if width(s,f)<=span then return f end
+            f=face(18,true)
+            if width(s,f)<=span then return f end
+            for _,px in ipairs({16,14,12}) do
+                local g=font(ui,math.clamp(math.floor(px*scale+.5),10,128),true)
+                if g and width(s,g)<=span then return g end
+            end
+            return f
+        end
+        local function fitRegular(s,span,size)
+            local f=face(size or 18)
+            if width(s,f)<=span then return f end
+            for _,px in ipairs({16,14,12}) do
+                local g=font(ui,math.clamp(math.floor(px*scale+.5),10,128),false)
+                if g and width(s,g)<=span then return g end
+            end
+            return nil
+        end
         local function statusBadge(text,tone,x,y)
             local f=face(18,true)
             local w=math.ceil(width(text,f))+24
@@ -660,27 +683,31 @@ function Display.draw(ui,v,angle)
         -- Operational banner: crew perimeter counts and the shared payroll.
         rect(40,116,1350,94,panel,18)
         local function summaryMetric(x,caption,value,color,w)
-            label(caption,x,128,w,muted,face(18))
-            label(value,x,151,w,color or white,heading(29))
+            label(caption,x,128,w,muted,fitRegular(caption,w,18) or face(18))
+            local f=heading(29)
+            if width(value,f)>w then f=heading(26) end
+            if width(value,f)>w then f=heading(22) end
+            if width(value,f)>w then f=heading(18) end
+            label(value,x,151,w,color or white,f)
         end
         summaryMetric(60,"Bases held",tostring(s.held or 0),mint,105)
         summaryMetric(174,"Secured",tostring(s.secured or 0),gold,105)
-        summaryMetric(286,"Teams en route",tostring(s.enRoute or 0),sky,136)
+        summaryMetric(286,"Teams en route",tostring(s.enRoute or 0),sky,146)
         line(436,130,436,198,rule)
-        summaryMetric(456,"Gross / cycle",money(s.gross),white,128)
-        summaryMetric(592,"Wages / cycle",if (s.wages or 0)>0 then "-"..money(s.wages) else money(0),body,120)
+        summaryMetric(456,"Gross / cycle",money(s.gross),white,134)
+        summaryMetric(595,"Wages / cycle",if (s.wages or 0)>0 then "-"..money(s.wages) else money(0),body,136)
         local net=s.net or 0
-        summaryMetric(720,"Net / cycle",money(net),if net>0 then mint else white,124)
-        summaryMetric(852,"Fees remaining",money(s.fees),if (s.fees or 0)>0 then gold else muted,150)
-        summaryMetric(1010,"Reserve recruits",tostring(s.reserveCount or 0),lilac,150)
-        summaryMetric(1170,"Crew reserves",money(s.funds),mint,192)
+        summaryMetric(736,"Net / cycle",money(net),if net>0 then mint else white,134)
+        summaryMetric(875,"Fees remaining",money(s.fees),if (s.fees or 0)>0 then gold else muted,144)
+        summaryMetric(1024,"Reserve recruits",tostring(s.reserveCount or 0),lilac,152)
+        summaryMetric(1181,"Crew reserves",money(s.funds),mint,196)
         local RX,RW=706,684
         local function drawMessage()
             if b.msg and b.msg~="" then
                 local tone=if b.good then mint else red
                 rect(RX,748,RW,36,panel,12)
                 dot(RX+18,766,4,tone)
-                label(b.msg,RX+32,756,RW-48,tone,face(20,true))
+                label(b.msg,RX+32,756,RW-48,tone,fitBold(b.msg,RW-48,20))
             end
         end
         label("Operations",50,220,260,white,heading(29))
@@ -707,6 +734,7 @@ function Display.draw(ui,v,angle)
             local nf=face(24,true)
             if width(r.name or "",nf)>nameSpan then nf=face(22,true) end
             if width(r.name or "",nf)>nameSpan then nf=face(20,true) end
+            if width(r.name or "",nf)>nameSpan then nf=fitBold(r.name or "",nameSpan,20) end
             label(r.name or "Operation",58,y+35,nameSpan,white,nf)
             local rateTone=if r.owned and (r.rate or 0)>0 then mint else muted
             label("$"..(r.rate or 0).." / cycle",480,y+38,162,rateTone,face(22,true),1)
@@ -715,10 +743,10 @@ function Display.draw(ui,v,angle)
             if r.owned then
                 if m.role=="Manager" then
                     who="Manager: "..(m.name or "Unknown") whoTone=lilac
-                    if width(who,face(18))>270 then who=m.name or "Manager" end
+                    if width(who,face(18))>310 then who=m.name or "Manager" end
                 elseif m.role=="Foreman" then
                     who="Foreman: "..(m.name or "Unknown") whoTone=lilac
-                    if width(who,face(18))>270 then who=m.name or "Foreman" end
+                    if width(who,face(18))>310 then who=m.name or "Foreman" end
                 else who="Post vacant" whoTone=gold end
             elseif r.statusKey=="staff_en_route" then
                 local team=r.enRouteStaff or {}
@@ -726,26 +754,35 @@ function Display.draw(ui,v,angle)
                     who="Team: "..(team[1].name or "Recruit")
                     if #team>1 then who..=" +"..(#team-1) end
                     whoTone=sky
-                    if width(who,face(18))>270 then who="Team of "..#team.." recruits" end
+                    if width(who,face(18))>310 then who="Team of "..#team.." recruits" end
                 else who="Team en route" whoTone=sky end
             elseif r.statusKey=="staff_needed" then who="Secured  /  no team yet" whoTone=gold
             elseif r.statusKey=="claim_pending" then who="Takeover pending" whoTone=lilac
             elseif r.statusKey=="objectives" then who="Objectives pending" whoTone=gold
             else who="No team assigned" whoTone=muted end
-            label(who,58,y+60,270,whoTone,face(18))
+            local whoFont=fitRegular(who,310,18)
+            if not whoFont then
+                -- Even the smallest readable face cannot fit this generated
+                -- name in a list row; the detail heading still shows it in full.
+                who=if r.owned then (if m.role=="Foreman" then "Foreman" else "Manager") else "Operation"
+                whoFont=face(18)
+            end
+            label(who,58,y+60,310,whoTone,whoFont)
             local posted=#(r.posted or {})
-            label("Posted "..posted,334,y+60,92,if posted>0 then lilac else muted,face(18))
-            label(money(r.stock or 0).." / "..money(r.stockCap or 0),428,y+60,214,if (r.stock or 0)>0 then gold else muted,face(18),1)
+            label("Posted "..posted,374,y+60,88,if posted>0 then lilac else muted,face(18))
+            label(money(r.stock or 0).." / "..money(r.stockCap or 0),468,y+60,174,if (r.stock or 0)>0 then gold else muted,face(18),1)
         end
         onBlue=false
-        rail(665,258,512,#rows,first,#rows)
+        -- rail expects the number of visible rows, not the total: passing
+        -- #rows for both made total<=n and hid the scroll thumb entirely.
+        rail(665,258,512,visible,first,#rows)
         -- Detail: header, activity and the named chain of command.
         local tone=toneColor[row.tone] or body
         statusBadge(row.status or row.statusKey or "",tone,RX,220)
         if row.distance then label(row.distance,RX+400,224,RW-400,muted,face(20),1) end
         headingFit(row.name or "Operation",RX,250,RW,white,37)
         local hasStorefront=row.storefront and row.storefront~=""
-        if hasStorefront then label(row.storefront,RX,294,RW,sky,face(20)) end
+        if hasStorefront then label(row.storefront,RX,294,RW,sky,fitRegular(row.storefront,RW,20) or face(20)) end
         local divY=if hasStorefront then 324 else 302
         line(RX,divY,RX+RW,divY,rule)
         local ay=divY+12
@@ -769,8 +806,8 @@ function Display.draw(ui,v,angle)
             homeText="Current Home"
             if row.homeWait then homeText..="  /  Next move in "..row.homeWait end
             homeColor=mint
-        elseif row.homeWait then homeText="Next move in "..row.homeWait homeColor=gold
         elseif row.homeBlock then homeText=row.homeBlock homeColor=gold
+        elseif row.homeWait then homeText="Next move in "..row.homeWait homeColor=gold
         elseif row.owned then homeText="Available to move here" homeColor=sky
         else homeText="Not available yet" homeColor=muted end
         label("Home",RX,homeY,100,muted,face(18))
@@ -798,10 +835,10 @@ function Display.draw(ui,v,angle)
             for j=1,(m.trustMax or 5) do rect(RX+74+(j-1)*28,ty+7,24,7,if j<=trust then pink else rule,4) end
             label(trust.." / "..(m.trustMax or 5),RX+218,ty,76,white,face(18,true))
             local cx=RX+320
-            label("Income",cx,ty,66,muted,face(18))
-            label(signed(m.income,true).." / cycle",cx+62,ty,132,if (m.income or 0)>0 then mint else muted,face(18,true))
-            label("Defense",cx+200,ty,68,muted,face(18))
-            label(tostring(m.defense or 0),cx+272,ty,76,white,face(18,true))
+            label("Income",cx,ty,70,muted,face(18))
+            label(signed(m.income,true).." / cycle",cx+74,ty,126,if (m.income or 0)>0 then mint else muted,face(18,true))
+            label("Defense",cx+208,ty,78,muted,face(18))
+            label(tostring(m.defense or 0),cx+288,ty,60,white,face(18,true))
             cardBottom=cardTop+116
         elseif m.role=="Foreman" then
             rect(RX,cardTop,RW,116,panel,15)
@@ -846,18 +883,18 @@ function Display.draw(ui,v,angle)
                 local mins=row.etaMinutes or math.ceil(eta/60)
                 etaText="Arrives in "..mins..(if mins==1 then " minute" else " minutes")
             end
-            local h=48+math.max(1,#team)*27+10
+            local h=48+math.max(1,#team)*40+10
             rect(RX,cardTop,RW,h,panel,15)
             label(etaText,RX+16,cardTop+12,RW-32,sky,face(22,true))
             for k,p in ipairs(team) do
-                local py=cardTop+44+(k-1)*27
-                local pf=face(21,true)
-                if width(p.name or "",pf)>240 then pf=face(18,true) end
-                label(p.name or "Recruit",RX+16,py,240,white,pf)
-                label(p.trait or "Unknown",RX+270,py+2,104,lilac,face(18))
+                -- Names get the full card width on their own line: generated
+                -- people can carry a long nickname between first and last name.
+                local py=cardTop+44+(k-1)*40
+                label(p.name or "Recruit",RX+16,py,RW-32,white,fitBold(p.name or "Recruit",RW-32,21))
+                label(p.trait or "Unknown",RX+16,py+24,140,lilac,face(18))
                 local role=if p.futureRole=="Manager" then "Future Manager" elseif p.futureRole=="Staff" then "Future Staff" else tostring(p.futureRole or "Team member")
-                label(role,RX+380,py+2,140,if p.futureRole=="Manager" then mint else lilac,face(18,true))
-                label(money(p.wage).." / cycle",RX+524,py+2,144,muted,face(18),1)
+                label(role,RX+170,py+24,160,if p.futureRole=="Manager" then mint else lilac,face(18,true))
+                label(money(p.wage).." / cycle",RX+500,py+24,152,muted,face(18),1)
             end
             if #team==0 then label("Team details unavailable.",RX+16,cardTop+46,RW-32,muted,face(18)) end
             cardBottom=cardTop+h
@@ -873,15 +910,44 @@ function Display.draw(ui,v,angle)
             local py=cardBottom+8
             label("Posted staff",RX+16,py,160,lilac,face(20,true))
             if #posted>0 then
-                label("Wage only: no income or defense bonus today.",RX+180,py+2,RW-196,muted,face(18),1)
-                for k,p in ipairs(posted) do
-                    local ry=py+24+(k-1)*21
-                    local pf=face(21,true)
-                    if width(p.name or "",pf)>240 then pf=face(18,true) end
-                    label(p.name or "Recruit",RX+16,ry,240,white,pf)
-                    label(p.trait or "Unknown",RX+270,ry+2,104,lilac,face(18))
-                    label(money(p.wage).." / cycle",RX+386,ry+2,130,gold,face(18,true))
-                    label("Wage only",RX+530,ry+2,138,muted,face(18),1)
+                -- A base can hold up to twelve recruits. Only the rows that fit
+                -- above the message line and the footer are drawn; the heading
+                -- states how many are shown and where the full roster lives.
+                local function wrapped(p)
+                    local name=p.name or "Recruit"
+                    if width(name,face(21,true))<=300 then return false end
+                    return width(name,face(18,true))>300
+                end
+                local function rowHeight(p) return if wrapped(p) then 42 else 21 end
+                local bottomLimit=if b.msg and b.msg~="" then 747 else 788
+                local startY=py+24
+                local shown,endY=0,startY
+                for k=1,#posted do
+                    local h=rowHeight(posted[k])
+                    local bottom=endY+h-1
+                    if bottom>bottomLimit then break end
+                    endY+=h shown=k
+                end
+                local note=if shown<#posted then "Showing "..shown.." of "..#posted..". See Crew > Roster." else "Wage only: no income or defense bonus today."
+                label(note,RX+180,py+2,RW-196,if shown<#posted then gold else muted,face(18),1)
+                local ry=startY
+                for k=1,shown do
+                    local p=posted[k]
+                    local name=p.name or "Recruit"
+                    if wrapped(p) then
+                        label(name,RX+16,ry,RW-32,white,fitBold(name,RW-32,21))
+                        label(p.trait or "Unknown",RX+16,ry+22,140,lilac,face(18))
+                        label(money(p.wage).." / cycle",RX+170,ry+22,130,gold,face(18,true))
+                        label("Wage only",RX+320,ry+22,180,muted,face(18))
+                    else
+                        local pf=face(21,true)
+                        if width(name,pf)>300 then pf=face(18,true) end
+                        label(name,RX+16,ry,300,white,pf)
+                        label(p.trait or "Unknown",RX+324,ry+2,116,lilac,face(18))
+                        label(money(p.wage).." / cycle",RX+448,ry+2,106,gold,face(18,true),1)
+                        label("Wage only",RX+562,ry+2,106,muted,face(18),1)
+                    end
+                    ry+=rowHeight(p)
                 end
             else
                 label("No staff posted at this site.",RX+180,py+2,RW-196,muted,face(18),1)

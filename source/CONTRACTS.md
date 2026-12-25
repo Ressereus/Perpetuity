@@ -491,14 +491,48 @@ Each row exposes `id`, `name`, `storefront`, `distance`, `status`, `statusKey`,
 is the crew reserves money.
 
 The runtime keeps its view state in the ephemeral `ui.bases` table (selected
-site id, action index, last message); it is never part of `w` or a save and is
-cleared on tab changes, session resets and menu closure. The Bases actions
+site id, action index, the action id and row id that opened the menu, last
+message); it is never part of `w` or a save and is cleared on tab changes,
+session resets, the blind-HUD fallback, fatal errors, GPS success and menu
+closure. The selected site is kept by id when the projected order changes; if
+it leaves the perimeter the selection falls back to a valid row and its stale
+message is cleared. An open action menu is bound to both its row id and action
+id: when the row disappears or its offered action disappears, the menu closes
+instead of clamping to a different action or target. The Bases actions
 delegate to existing systems: `rt.gpsSite` for GPS (consumed by the same map
-route request), Map tab 4 with `ui.timeline` for Site history, `Team.forSite`
-for Assign Crew, `S.crew.home` followed by `save()` for Home, and
-`orders.staffQuote` through `ui.raidOrder` for Send staff. `tests/bases-tab-mock.luau`
-exercises the runtime with a fake VISE host; the Bases core suites cover the
+route request, with the same `map.siteGPS` validation and `GPS requested`
+toast; a refusal keeps Bases open and shows the map error), Map tab 4 with
+`ui.timeline` for Site history, `Team.forSite` for Assign Crew (Back follows
+Map navigation to the same operation's actions), `S.crew.home` followed by
+`save()` for Home, and `orders.staffQuote` through `ui.raidOrder` for Send
+staff. A Home save failure rolls back `w.hq`, `w.homeMoveAt`, `w.seq` and the
+feed and News announcements made by `S.crew.home`, then reports the error; a
+successful retry moves and saves normally. A failed staff save keeps the order
+open with the locked-funds message and `S.crew.deploy` restores the funds,
+roster and site; cancelling returns to Bases. `tests/bases-tab-mock.luau`
+exercises the runtime with a fake VISE host and real bundled-font metrics at
+1280x720 and 1440x900: order and controller input, ephemeral state, every
+action and failure path, all nine statuses, long generated names, twelve
+posted recruits with bounded overflow, five-digit banner amounts and the
+38-row scrolling window with its rail. The Bases core suites cover the
 presenter and the crew quota.
+
+The renderer sizes text with the real bundled fonts. The operational banner
+uses the shared payroll from `S.crew.budget(w)` (gross, wages, net, fees,
+reserve headcount and Crew reserves), not territorial totals. Posted staff
+names shrink or wrap onto a second line; only the rows that fit above the
+message line and footer are drawn, and the heading states
+`Showing X of N. See Crew > Roster.` when some are hidden. The Home line shows
+the actual block reason before the generic move delay, and the list rail is
+drawn with the visible row count so it appears whenever more than six rows
+exist.
+
+`S.crew.used(w)` is the public crew-place count: reserves, recruited managers,
+posted staff and teams still travelling. `crew.candidate`, `Team`'s roster
+counter and its Recruit offer guard all use that same count, so a full crew
+shows `12 / 12` even with a team en route and `Crew -> Recruit` lists no offer
+that `M.offer`/`M.hire` would refuse. `S.crew.budget(w)` continues to charge
+travelling teams only on arrival; the quota count does not change payroll.
 
 ## Guardrails
 
@@ -518,4 +552,5 @@ presenter and the crew quota.
   `luau source/tests/test-mode-prices.luau`, `luau source/tests/contracts.luau`,
   `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
-  `luau source/tests/fronts.luau`, `luau source/tests/bases-tab-mock.luau`.
+  `luau source/tests/fronts.luau`, `luau source/tests/bases-tab-mock.luau`,
+  `luau source/tests/basesview.luau`, `luau source/tests/basesquota.luau`.
