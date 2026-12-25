@@ -965,6 +965,11 @@ parents. The source fact itself has `parents={"1"}`.
   topic keys to display labels (`Front defense`, `Grievances`, `Favors`,
   `Betrayals`, `Humiliations`, `Interrogations`, `Recruitments`, `Losses`,
   `Decisions`).
+  The defended headline and `place` use the defended front: for a real
+  Memory fact that is the place entity in `target` (falling back to `place`
+  when unmapped); for the older normalized shape (`target` = attacker,
+  `place` = front) it is `place`, so the attacker's name never becomes the
+  article's place.
   `S.public` accepts it through `topics`, and `N.edition` prints causal
   entries once per `dedup` (or `eventId`) without applying the site/time
   `sameIncident` rollup to them. Existing articles keep their old path.
@@ -1028,6 +1033,16 @@ parents. The source fact itself has `parents={"1"}`.
   update, all built-in types), logging `Memory chronicle #<id> / <place or
   topic>` only when a new article is created. `rt.newsWritten=nil` after a
   successful record forces the next `worldNews` save.
+- **No re-announcement as a feed alert.** `Notices.collect` scans new
+  `w.news` entries and posts a toast for `who=="Betrayal"`. Tick-time causal
+  traces are therefore recorded after `Notices.tick` has collected the real
+  feed stories of that tick, and `rt.bulletins.head` is then moved to
+  `w.news[1]` so the collector skips the memory articles. A `betrayal` fact
+  now shows only its memory card (`Betrayal recorded`, or `Unconfirmed
+  rumor` for a spreading line); it is never followed by a second `Betrayal`
+  card built from the article text. Feed stories added later are still
+  collected normally. `defendFeedback` still records its pending
+  `Front defended` article immediately; that topic is not a feed alert.
 - **Persistence and reload.** Live traces live only in `w.news` (no new live
   `w` field); the runtime already persists `w.news` under its own
   `worldNews` storage key (`extra()` / `loadCampaign`). Because that key is
@@ -1336,16 +1351,18 @@ parents. The source fact itself has `parents={"1"}`.
 luau source/tests/causality.luau        -> All 14 causal feedback tests passed
 luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
 luau source/tests/runtime_feedback.luau -> All 6 runtime feedback helper tests passed
-luau source/tests/memory_chronicle.luau -> All 8 memory chronicle tests passed
+luau source/tests/memory_chronicle.luau -> All 9 memory chronicle tests passed
 luau source/tests/memory_notes.luau     -> All 4 memory notes tests passed
 luau source/tests/testlab.luau          -> All 14 test lab tests passed
-luau source/tests/memory.luau           -> All 18 memory bus tests passed
-luau source/tests/memory-decisions.luau -> All 5 memory decision storage tests passed
-luau source/tests/memory-decision.luau  -> All 7 memory decision tests passed
+luau source/tests/memory.luau           -> All 19 memory tests passed
+luau source/tests/memory-decisions.luau -> All 6 memory decision storage tests passed
+luau source/tests/memory-decision.luau  -> All 8 memory decision tests passed
 luau source/tests/memory-campaign.luau  -> All 5 memory campaign integration tests passed
+luau source/tests/memory-events.luau    -> All 4 memory event tests passed
+luau source/tests/memory-grievance.luau -> All 7 memory grievance tests passed
 luau source/tests/Run.luau              -> All campaign tests passed 102
 luau source/tests/golden.luau           -> All 4 Chantier 0 golden tests passed
-luau source/tests/fronts.luau           -> All 55 business-front tests passed
+luau source/tests/fronts.luau           -> All 56 business-front tests passed
 luau source/tests/contracts.luau        -> All 8 module contract tests passed
 18 tests/*-mock.luau                    -> all exit 0
 ```
@@ -1363,3 +1380,9 @@ actual `report` into both the packaged presenter and `C.select`: it checks
 direct confirmation, named rumours, accent preservation, raw-id fallback,
 dedup keys, max-line ordering across two facts, a `cause` parent on facts and
 every delivery, and all eight built-in fact types.
+The second QA pass added a regression check in `memory_chronicle.luau` that
+feeds a real `betrayal` fact through `C.select`/`C.toast`,
+`S.recordCausalArticle` and `Notices.tick`: the memory card must stay the
+only notice for that fact while regular `Betrayal`/`Death` feed stories are
+still announced. `testlab.luau` also pins the normalized `defended` article
+headline/place and the unchanged real Memory defended shape.

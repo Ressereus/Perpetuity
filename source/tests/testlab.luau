@@ -510,6 +510,21 @@ test("Article helpers handle normalized records without id and because aliases",
         because={kind="favor",id="f1",actor="fCrew",target="p7"}},{names=names},{time=1})
     assert(decision and decision.context=="Why: you did Marco a favor.")
     assert(#decision.causes==1 and decision.causes[1].id=="f1" and decision.parents[1]=="f1")
+    -- Normalized defended records carry the attacker in target and the front in
+    -- place; the article headline and place must name the defended front.
+    local normalized=C.newsArticle({id="f9",kind="defended",actor="fCrew",target="fKolt",place="l1",
+        witnesses={{person="p7",trait="Loyal",loyalty=3}}},nil,{names=names},{time=1})
+    assert(normalized.headline=="Front defended at Vespucci Arcade",normalized.headline)
+    assert(normalized.place=="Vespucci Arcade" and normalized.who=="Front defended")
+    assert(normalized.text=="You defended Vespucci Arcade against Kolt & Associates. Marco saw it.",normalized.text)
+    assert(normalized.context=="Why: Kolt & Associates failed to take Vespucci Arcade.",normalized.context)
+    local noPlace=C.newsArticle({id="f10",kind="defended",actor="fCrew",target="fKolt"},nil,{names=names},{time=1})
+    assert(noPlace.headline=="Front defended" and noPlace.place==nil and noPlace.context=="Why: Kolt & Associates failed to take the front.")
+    -- A real Memory defended fact still takes the front from its place target,
+    -- even when the optional place field is absent.
+    local real=C.newsArticle({id=9,type="defended",at=1,actor="fCrew",target="l1",settled=1,witnesses={},deliveries={}},nil,{names=names},{time=1})
+    assert(real.headline=="Front defended at Vespucci Arcade",real.headline)
+    assert(real.place=="Vespucci Arcade" and real.text=="You defended Vespucci Arcade. No witnesses.")
 end)
 
 print(string.format("All %d test lab tests passed",passed))

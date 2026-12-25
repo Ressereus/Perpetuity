@@ -1216,7 +1216,14 @@ function C.newsArticle(fact, report, ctx, opts)
         body=body.." "..spread.body
         reason=reason.." "..spread.reason
     end
-    local placeName=if kind=="defended" then lookupName(fact.target,base) else lookupName(fact.place,base)
+    -- Real Memory defended facts carry the defended place in target. The older
+    -- normalized shape carries the attacker in target and the front in place.
+    local placeName
+    if kind=="defended" and isPlaceRef(fact.target) then
+        placeName=lookupName(fact.target,base) or lookupName(fact.place,base)
+    else
+        placeName=lookupName(fact.place,base)
+    end
     local headlineRaw
     if kind=="defended" then
         headlineRaw=if placeName then direct.title.." at "..placeName else direct.title
