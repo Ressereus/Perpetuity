@@ -97,8 +97,12 @@ The campaign owns one memory in `w.memory`. `S.new` creates it, `S.update`
 settles it once per tick and `Mail.storage`/`Mail.restore` persist it. The
 runtime emits a `defended` fact when the player successfully defends a front;
 `F.daily` reads family rings to bias the daily attacker choice when that
-rumour reaches the attacking gang. Other gameplay modules do not emit facts
-or read memory for decisions yet.
+rumour reaches the attacking gang, and records an attacker decision for that
+choice. `F.attackGang` emits a `grievance` after a successful takeover, and
+`S.hired`, `S.question` and `S.spare` emit `recruitment`, `interrogation` and
+`favor` facts after their success paths. Each emission is guarded so a
+missing or corrupt memory never blocks the action. No other gameplay module
+emits facts or reads memory for decisions yet.
 
 ### Campaign lifecycle
 
