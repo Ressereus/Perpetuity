@@ -277,4 +277,47 @@ test("Corrupt packed decisions and invalid decision state are refused",function(
     assert(M.valid(mem))
 end)
 
+test("Decisions respect the byte budget and refused records change nothing",function()
+    local function bigEvent(i,withPlace)
+        local fam="Fam"..string.rep("x",20)
+        local dist="Dist"..string.rep("y",20)
+        local witnesses={}
+        for wi=1,6 do
+            witnesses[wi]={person=M.person(900000000+i*10+wi),trait="Hotheaded",loyalty=5,family=M.family(fam),district=M.district(dist),
+                kin={M.person(800000001+wi),M.person(800000011+wi),M.person(800000021+wi),M.person(800000031+wi)}}
+        end
+        return {type="betrayal",at=100000000+i,target=M.person(700000000+i),actor=M.family("Crew"..string.rep("z",19)),
+            place=if withPlace then M.place(999999999) else nil,district=M.district(dist),note=string.rep("n",24),witnesses=witnesses}
+    end
+    local function fill(withPlace,minBytes)
+        local mem=fresh()
+        for round=1,14 do
+            for i=1,M.limits.queue do assert(M.emit(mem,bigEvent((round-1)*M.limits.queue+i,withPlace))) end
+            assert(M.settle(mem,round))
+            if #assert(M.pack(mem))>=minBytes then break end
+        end
+        local cause
+        for fid in pairs(mem.facts) do if cause==nil or fid<cause then cause=fid end end
+        return mem,cause
+    end
+    local action=string.rep("é,;|~%",7)
+    -- Near the byte ceiling a new decision still fits by evicting the oldest one.
+    local mem,cause=fill(false,M.limits.bytes-642)
+    assert(#assert(M.pack(mem))>M.limits.bytes-642)
+    for i=1,4 do
+        local id=assert(M.recordDecision(mem,{at=i,decider=M.family("S4S"),action=action..i,effect=action,causes={cause},tone="negative"}))
+        assert(id=="d"..i and M.stats(mem).decisions==1,"the oldest decision must fade to fit the budget")
+        local packed=assert(M.pack(mem))
+        assert(#packed<=M.limits.bytes and M.valid(mem))
+        assert(M.pack(assert(M.unpack(packed)))==packed)
+    end
+    -- A single decision that no longer fits is refused without changing memory.
+    local full,causeFull=fill(true,M.limits.bytes-330)
+    assert(#assert(M.pack(full))>M.limits.bytes-330)
+    local before=assert(M.pack(full))
+    local id,err=M.recordDecision(full,{at=1,decider=M.family("S4S"),action=action.."1",effect=action,causes={causeFull},tone="negative"})
+    assert(id==nil and type(err)=="string" and full.decisions==nil)
+    assert(M.pack(full)==before and M.valid(full))
+end)
+
 print(string.format("All %d memory decision storage tests passed",passed))
