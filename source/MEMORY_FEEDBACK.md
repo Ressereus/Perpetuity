@@ -364,6 +364,12 @@ Exports of `require("./causality")` (or the packaged library):
   the cause facts/decisions in `ctx.records` (or `ctx.causes`) so `C.decision`
   can render `Because …`; `opts = {time?, world?}`. Article fields are in
   section 8.3.
+- `C.memoryNotes(facts, ctx, opts) -> {string,...}` — pure menu-note formatter
+  for a list of real Memory facts (typically `M.recent(mem,entity,limit)`):
+  newest fact id first, duplicates removed, at most `opts.limit` notes
+  (default 3, clamped 1..3), each one the `C.fact(...).reason` rendered in
+  `channel="menu"` (<=96 bytes). Unknown/non-fact records are skipped and
+  missing names use the normal honest fallbacks. No native call and no handle.
 - Data: `C.version`, `C.factKinds`, `C.tones`, `C.limits`
   (`C.limits[channel] = {title,body,reason}` in UTF-8 bytes), `C.defaultChannel`.
 
@@ -822,9 +828,10 @@ parents. The source fact itself has `parents={"1"}`.
 - **Packaging.** `build.cjs` loads `CausalityBook` beside `MemoryBook` in the
   main preamble; `contracts.cjs` declares `causality` in `main.requires` and
   `CONTRACTS.md` lists it. Packaged sizes after the build:
-  `InPerpetuity.luau` = 223,344 bytes, `inperpetuity_causality.luau` = 42,348
-  bytes, `inperpetuity_content.luau` = 218,326 bytes,
-  `inperpetuity_memory.luau` = 42,995 bytes, all below 262,144.
+  `InPerpetuity.luau` = 224,575 bytes, `inperpetuity_causality.luau` = 43,447
+  bytes, `inperpetuity_content.luau` = 218,326 bytes, `inperpetuity_crew.luau`
+  = 256,512 bytes, `inperpetuity_ui.luau` = 49,187 bytes,
+  `inperpetuity_memory.luau` = 43,004 bytes, all below 262,144.
 - **Defend capture.** Both `Fronts.input(...)` calls (tabs 8 and 9 in
   `runtime.luau`) capture `local outcome=...`; `defendFeedback(outcome)` runs
   only for `outcome.action=="Defend" and outcome.ok`. The existing numeric
@@ -1059,6 +1066,59 @@ parents. The source fact itself has `parents={"1"}`.
   `decisionSeen` is primed from `w.memory.decisions`, so it is neither
   duplicated in News nor replayed as a new decision or toast.
 
+### 8.4 What they remember: memory notes in Person and Family menus (sixth slice)
+
+- **Pure formatter.** `C.memoryNotes(facts,ctx,opts)` takes real Memory facts
+  (`M.recent` output), removes duplicate ids, sorts newest fact id first,
+  clamps `opts.limit` to 1..3 (default 3) and returns each fact's
+  `C.fact(C.fromMemory(fact),{channel="menu",names=ctx.names}).reason`
+  (<=96 bytes per line). No memory / empty ring / malformed records return
+  `{}` and the runtime stores `nil`, so nothing is drawn. It never mutates
+  `w.memory` and has no native call.
+- **Runtime fields (distinct from the old Connections view).** The existing
+  `v.memory=people.memory.view(...)` (Connections) is untouched. A new
+  `v.causalMemory` array is attached only while building the view:
+  - Person tab: `memoryNotesForEntity("person",p.uid,2)` → up to 2 notes from
+    `M.recent(w.memory,M.person(uid),4)`.
+  - Family/Crew tab: `memoryNotesForFamily(id,officerUid,2)` combines
+    `M.recent(w.memory,M.family(id),3)` with the selected officer's
+    `M.recent(w.memory,M.person(officerUid),3)` (deduped, newest first) → up
+    to 2 notes. Vacant/no selected officer uses family facts only.
+  - Names are rebuilt with `memoryNames()` only for the selected card, so
+    `p42`→`Élodie`, `fKolt`→`Kolt & Associates`, `fS4S`→`San4San`,
+    `l12`→`Vespucci Arcade`; unresolved keys fall back to `Someone` etc.
+  - Notes are derived from `w.memory` on view construction, never cached in
+    `rt`/`w` and never toasted. They persist/reload with Memory automatically.
+- **Rendering.**
+  - Person (`display.luau:908-925`): `v.causalMemory` lines are prepended to
+    the existing notes list with the title `Memory` (only the first line) and
+    then the old Connections notes follow. The existing rows/step/bottom
+    layout adapts the figure height, so no new panel or overlap is added. If
+    there are no old notes, `Memory` still renders alone.
+  - Family (`familyview.luau:210-222`, inside the existing crew/ui layout):
+    after the officer's history, a muted `Memory` label and up to 3 short
+    lines are drawn before the old Connections story/bond, which still draws
+    if vertical room remains. Missing `v.causalMemory` is a no-op.
+  - Example Person notes for Élodie after grievance/interrogation/recruitment:
+    `Memory  Élodie will remember it.` / `Answers were demanded from Élodie.` /
+    `Élodie will remember who made the offer.` (runtime caps to 2).
+  - Example Family note for Kolt after a defended front: `Memory  Vespucci
+    Arcade held.`
+- **New fact feedback verified with real Memory.** For `recruitment`,
+  `interrogation` and `favor`, the confirmed non-defended delivery line in
+  `C.select` is the fact itself, not `Confirmed report`:
+  - `Recruitment recorded` / positive / `You recruited Élodie.` / `Élodie will
+    remember who made the offer.`
+  - `Interrogation recorded` / info / `You questioned Élodie at Vespucci
+    Arcade.` / `Answers were demanded from Élodie.`
+  - `Favor done` / positive / `You did Élodie a favor.` / `Élodie will
+    remember the favor.`
+  With a witness, `C.select` adds the `Word is spreading` rumour line and
+  `C.newsArticle` produces one article (`who` = `Recruitment`,
+  `Interrogation` or `Favor`) with the direct body (`... François saw it.`),
+  the spreading body and `context="Why: <reason> Unconfirmed; reaching ..."`.
+  No raw ids appear; accents are preserved.
+
 ## 9. Risks and decisions to settle
 
 - **Decisions are detected by id, not by tick.** Memory keeps at most 16
@@ -1114,6 +1174,13 @@ parents. The source fact itself has `parents={"1"}`.
   from a new in-game measurement. Check long crew/gang/place names on the real
   font. A rumour still needs an explicit visual marker; the existing motif set
   has none.
+- **Menu note fit.** Person notes join the existing notes rows (figure height
+  adapts); Family notes are drawn in the existing right-column detail area
+  before the old Connections story, which may be shortened when vertical room
+  runs out. The Family edit is in `familyview.luau`, which is packaged into
+  `inperpetuity_crew.luau`: it grew from 256,130 to 256,512 bytes (5,632 bytes
+  under the 262,144 limit). `people`/`crew` source modules were not otherwise
+  changed. Real-font wrapping and overlap remain to check in game.
 - **Runtime coverage.** The pure runtime helpers are covered by
   `tests/runtime_feedback.luau` (names, witness rules, real `Memory.emit`,
   direct toast, spreading line, seen-key retry and no-witness case). The
@@ -1121,12 +1188,16 @@ parents. The source fact itself has `parents={"1"}`.
   article builder, in-place settle update, edition dedup, `Mail.storage/
   restore` + `S.rehydrateCausalNews`, bounded backup, simulated Defend flow,
   grievance toast/article, real `F.daily` decision -> article -> restore, and
-  decision `seen` semantics). The packaged runtime parses and all existing
-  headless suites plus the 18 mock suites pass, but no live game run was
-  performed in this slice: the actual `rt.actors` population at a defended
-  front, the real grievance emission timing from `F.attackGang`, font widths,
-  the News context line fit and the final notice stacking remain to validate
-  in game.
+  decision `seen` semantics). Menu notes and the new fact types are covered by
+  `tests/memory_notes.luau` (real `M.recent` person/family rings, mixed types,
+  newest-first, limit 1..3, bounded menu text, missing names, no memory, and
+  real `recruitment`/`interrogation`/`favor` reports with and without a
+  witness). The packaged runtime parses and all existing headless suites plus
+  the 18 mock suites pass, but no live game run was performed in this slice:
+  the actual `rt.actors` population at a defended front, the real grievance
+  emission timing from `F.attackGang`, font widths, the News context line fit,
+  the Person/Family `Memory` block fit against long names and the final notice
+  stacking remain to validate in game.
 
 ## 10. Verification
 
@@ -1135,6 +1206,7 @@ luau source/tests/causality.luau        -> All 14 causal feedback tests passed
 luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
 luau source/tests/runtime_feedback.luau -> All 5 runtime feedback helper tests passed
 luau source/tests/memory_chronicle.luau -> All 8 memory chronicle tests passed
+luau source/tests/memory_notes.luau     -> All 4 memory notes tests passed
 luau source/tests/memory.luau           -> All 18 memory bus tests passed
 luau source/tests/memory-decisions.luau -> All 5 memory decision storage tests passed
 luau source/tests/memory-decision.luau  -> All 7 memory decision tests passed

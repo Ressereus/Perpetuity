@@ -906,13 +906,23 @@ function Display.draw(ui,v,angle)
             -- Keep the person's name and last encounter anchored when
             -- moving between short records and long-running rivalries.
             local notes,rows={},0
-            if m then
-                local function note(title,text)
-                    if not text then return end
-                    local lines=if width(text,face(20))>513 then 2 else 1
-                    rows+=lines
-                    table.insert(notes,{title,text,lines})
+            local function note(title,text)
+                if not text then return end
+                local lines=if width(text,face(20))>513 then 2 else 1
+                rows+=lines
+                table.insert(notes,{title,text,lines})
+            end
+            if type(v.causalMemory)=="table" then
+                local shown=0
+                for _,text in ipairs(v.causalMemory) do
+                    if shown>=3 then break end
+                    if type(text)=="string" and text~="" then
+                        note(if shown==0 then "Memory" else "",text)
+                        shown+=1
+                    end
                 end
+            end
+            if m then
                 note("First meeting",m.first)
                 note("Former gang",v.formerGang)
                 note("Turning point",m.change or m.turn)

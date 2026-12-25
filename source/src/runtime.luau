@@ -104,6 +104,35 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function memoryContext(channel)
         return {channel=channel,names=memoryNames()}
     end
+    local function memoryNotesFor(facts,limit)
+        if not (CausalityBook and CausalityBook.memoryNotes) then return nil end
+        local notes=CausalityBook.memoryNotes(facts or {},{names=memoryNames()},{limit=limit or 2})
+        if #notes>0 then return notes end
+        return nil
+    end
+    local function memoryNotesForEntity(kind,id,limit)
+        local M=MemoryBook and MemoryBook.memory
+        if not (M and w and w.memory) then return nil end
+        local key=if kind=="person" then M.person(id) elseif kind=="family" then M.family(id) else nil
+        if not key then return nil end
+        return memoryNotesFor(M.recent(w.memory,key,(limit or 2)+2),limit)
+    end
+    local function memoryNotesForFamily(familyId,officerUid,limit)
+        local M=MemoryBook and MemoryBook.memory
+        if not (M and w and w.memory) then return nil end
+        local facts={}
+        local fk=M.family(familyId)
+        if fk then
+            for _,fact in ipairs(M.recent(w.memory,fk,(limit or 2)+1)) do facts[#facts+1]=fact end
+        end
+        if officerUid then
+            local pk=M.person(officerUid)
+            if pk then
+                for _,fact in ipairs(M.recent(w.memory,pk,(limit or 2)+1)) do facts[#facts+1]=fact end
+            end
+        end
+        return memoryNotesFor(facts,limit)
+    end
     local function recordMemoryArticle(fact,report)
         if not (fact and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
         local ok,article=pcall(CausalityBook.newsArticle,fact,report,{channel="news",names=memoryNames()},{time=w.t,world=w.world})
@@ -3025,6 +3054,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             if p then
                 local recruit=p.owner==CREW and S.crew.find(w,p.uid)
                 v.memory=people.memory.view(p.uid,recruit)
+                v.causalMemory=memoryNotesForEntity("person",p.uid,2)
                 local old=C.groups[(recruit and recruit.originCrew) or (v.memory and v.memory.priorCrew)]
                 if old then v.formerGang=old.label end
             end
@@ -3178,6 +3208,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     down=known and cl and cl.site==i,job=known and j and j.site==i,war=known and a and a.site==i,planned=known and w.plan and w.plan.site==i})
             end
             components.siteView.familySites(v,ui,w,S,C,rt,map,located,dist,timeLeft)
+            v.causalMemory=memoryNotesForFamily(id,nil,2)
             if tree.selected then
                 local officer=w.bases[ui.branch].head
                 if officer.due then
@@ -3186,6 +3217,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     tree.history=if w.bases[ui.branch].tasks then "Site objectives pending." else "The post will stay open until a replacement takes command."
                 else
                     v.memory=people.memory.view(officer.uid,if officer.originCrew then officer else nil)
+                    v.causalMemory=memoryNotesForFamily(id,officer.uid,2)
                     tree.temper=officer.trait
                     local history=journal:detail(officer.uid)
                     tree.trait=officer.trait.."   /   "..officer.wins..(if officer.wins==1 then " win" else " wins")

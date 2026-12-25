@@ -287,6 +287,7 @@ local function directReason(fact,ctx)
     local kind=factKind(fact)
     local actor=inline(nameOf(fact.actor,ctx,"Someone"))
     local target=nameOf(fact.target,ctx,"Someone")
+    local targetInline=inline(nameOf(fact.target,ctx,"someone"))
     local front=placeOf(fact,ctx,"the front")
     if kind=="favor" then return target.." will remember the favor."
     elseif kind=="grievance" then return target.." will remember it."
@@ -299,7 +300,7 @@ local function directReason(fact,ctx)
         return "The front held."
     elseif kind=="betrayal" then return target.." will remember the broken trust."
     elseif kind=="humiliation" then return target.." will remember the humiliation."
-    elseif kind=="interrogation" then return "Answers were demanded from "..inline(target).."."
+    elseif kind=="interrogation" then return "Answers were demanded from "..targetInline.."."
     elseif kind=="recruitment" then return target.." will remember who made the offer."
     elseif kind=="loss" then
         if lookupName(fact.actor,ctx) then return target.." blames "..actor.."." end
@@ -1239,6 +1240,44 @@ function C.newsArticle(fact, report, ctx, opts)
     }
     if world then article.world=world end
     return article
+end
+
+-- Short bounded memory notes for the Person/Family menus. facts is a list of
+-- real Memory facts (typically M.recent(mem,entity,limit)); newest fact id
+-- first, duplicates removed, at most opts.limit (default 3, clamped 1..3)
+-- reasons rendered in the menu channel. Unknown/non-fact records are skipped.
+function C.memoryNotes(facts, ctx, opts)
+    local out={}
+    if type(facts)~="table" then return out end
+    local limit=if type(opts)=="table" and finiteNumber(opts.limit) then math.floor(opts.limit) else 3
+    limit=math.clamp(limit,1,3)
+    local base=normalizeContext(ctx)
+    base.channel="menu"
+    base.limits=limits.menu
+    local list,seen={},{}
+    for _,fact in ipairs(facts) do
+        if type(fact)=="table" then
+            local id=if fact.id~=nil then tostring(fact.id) else nil
+            if id==nil or not seen[id] then
+                if id then seen[id]=true end
+                list[#list+1]={fact=fact,order=#list+1,id=if finiteNumber(fact.id) then fact.id else 0}
+            end
+        end
+    end
+    table.sort(list,function(a,b)
+        if a.id~=b.id then return a.id>b.id end
+        return a.order<b.order
+    end)
+    for _,item in ipairs(list) do
+        if #out>=limit then break end
+        local fact=item.fact
+        local normalized=if fact.kind~=nil then fact else C.fromMemory(fact)
+        if type(normalized)=="table" and factKind(normalized) then
+            local line=C.fact(normalized,base)
+            if type(line.reason)=="string" and line.reason~="" then out[#out+1]=line.reason end
+        end
+    end
+    return out
 end
 
 return C

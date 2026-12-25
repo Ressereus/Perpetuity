@@ -207,6 +207,17 @@ return function(v,rect,line,dot,label,paragraph,headingFit,face,width,badge,colo
     local detail=face(18)
     y=if perk then paragraph(perk,left,646,span,body,detail,21,2)+3 else 646
     y=paragraph(t.history or "",left,y,span,muted,detail,21,2)+3
+    if type(v.causalMemory)=="table" and #v.causalMemory>0 and y+20<=778 then
+        label("Memory",left,y,span,muted,face(18,true))
+        y+=20
+        for i=1,math.min(#v.causalMemory,3) do
+            local text=v.causalMemory[i]
+            if type(text)=="string" and text~="" and y+18<=778 then
+                local roomLines=math.max(1,math.min(2,math.floor((778-y)/21)))
+                y=paragraph(text,left,y,span,body,detail,21,roomLines)+2
+            end
+        end
+    end
     if m and not chosen.unknown and not chosen.due then
         local story=(m.arc~=m.trait and m.arc) or m.latest or m.change or m.turn or m.first
         local room=math.floor((778-y)/21)
