@@ -525,4 +525,113 @@ test("The view never mutates the campaign, the options or missing fronts state",
     assert(ok,tostring(err))
 end)
 
-print("PASS",passed,"basesview tests: pure Bases projection, statuses, rows, actions, sorting and summary")
+test("Missing heads and malformed entries stay pure and readable",function()
+    local w=world(1009)
+    local i=1
+    take(w,i)
+    local cand=S.identity(w,"Civilian")
+    w.bases[i].head=nil
+    w.fronts.stock[i]=77
+    local opts={outlook={Resourceful="Favors income"},distance=function(k) return "D"..k end}
+    local before=snapshot(w)
+    local row=assert(B.base(w,S,C,Fronts,i,opts))
+    assert(row.owned,"owned row with a missing head")
+    eq(row.manager.role,"Vacant","missing head reads as a vacant post")
+    eq(row.manager.name,nil,"vacant name"); eq(row.manager.wage,0,"vacant wage"); eq(row.manager.income,0,"vacant income"); eq(row.manager.defense,0,"vacant defense")
+    eq(row.rate,row.baseRate,"missing head keeps the base rate"); eq(row.rate,M.rate(w,i),"missing head rate matches M.rate")
+    eq(row.incomeBonus,0,"missing head no bonus"); eq(row.defense,0,"missing head no defense")
+    eq(row.stock,77,"stock still read"); eq(#row.posted,0,"no posted"); eq(#row.enRouteStaff,0,"no en route")
+    eq(actionsOf(row),"gps:GPS site,history:Site history,manage:Assign Crew,home:Set as Home","actions headless owned")
+    local proj=B.project(w,S,C,Fronts,opts)
+    eq(proj.count,1,"project includes the headless owned base"); eq(proj.rows[1].id,i,"row id"); eq(proj.summary.held,1,"held counts owned")
+    local budget=M.budget(w)
+    eq(budget.count,0,"no manager wage for a missing head"); eq(budget.gross,C.sites[i].rate,"base rate only on payroll")
+    eq(proj.summary.wages,budget.wages,"summary wages"); eq(proj.summary.gross,budget.gross,"summary gross"); eq(proj.summary.net,budget.net,"summary net")
+    eq(snapshot(w),before,"campaign untouched with a missing head")
+    local rowDef={uid=cand.uid,name=cand.name,owner="Civilian",role="Local",status="Met"}
+    local preview,why=M.offer(w,rowDef)
+    assert(preview and why==nil,"offer preview works beside a headless base")
+    eq(snapshot(w),before,"offer preview untouched")
+    -- A non-table head is read like a missing one.
+    w.bases[i].head="broken"
+    before=snapshot(w)
+    local oddHead=assert(B.base(w,S,C,Fronts,i,opts))
+    eq(oddHead.manager.role,"Vacant","malformed head reads as a vacant post")
+    eq(oddHead.rate,oddHead.baseRate,"malformed head keeps the base rate")
+    eq(oddHead.defense,0,"malformed head adds no defense")
+    eq(M.budget(w).count,0,"malformed head is not on payroll")
+    assert(M.offer(w,rowDef),"offer preview tolerates a malformed head")
+    eq(snapshot(w),before,"campaign untouched with a malformed head")
+    -- A malformed staff list is read as empty by the view and the crew helpers.
+    w.bases[i].staff="broken"
+    before=snapshot(w)
+    local bad=assert(B.base(w,S,C,Fronts,i,opts))
+    eq(#bad.posted,0,"malformed staff not listed as posted"); eq(#bad.enRouteStaff,0,"malformed staff not travelling")
+    eq(bad.manager.role,"Vacant","missing head still vacant")
+    eq(B.project(w,S,C,Fronts,opts).count,1,"project tolerates malformed staff")
+    local malformedBudget=M.budget(w)
+    eq(malformedBudget.count,0,"budget ignores malformed staff"); eq(malformedBudget.wages,0,"no wage for malformed staff")
+    assert(M.offer(w,rowDef),"offer preview tolerates malformed staff")
+    eq(snapshot(w),before,"campaign untouched with malformed staff")
+    -- Missing fronts, families and base slots are treated as absent, not written.
+    local w2=world(1010)
+    take(w2,1)
+    w2.fronts="broken"
+    w2.families=nil
+    local row2=assert(B.base(w2,S,C,Fronts,1,opts))
+    eq(row2.stock,0,"non-table fronts read as empty"); eq(row2.stockCap,Fronts.baseCap(C.sites[1]),"cap still computed")
+    local proj2=B.project(w2,S,C,Fronts,opts)
+    eq(proj2.summary.funds,0,"missing families funds read as zero"); eq(proj2.count,1,"project without families")
+    eq(w2.fronts,"broken","malformed fronts left alone")
+    local w3=world(1011)
+    take(w3,2)
+    local c3=S.identity(w3,"Civilian")
+    w3.bases[2]=true
+    eq(B.status(w3,S,C,2),nil,"malformed base slot has no status"); eq(B.base(w3,S,C,Fronts,2),nil,"malformed base slot has no row")
+    local proj3=B.project(w3,S,C,Fronts)
+    eq(proj3.count,0,"malformed base slot is not projected"); eq(proj3.summary.total,0,"no total for malformed base")
+    eq(M.budget(w3).count,0,"malformed base slot is not on payroll")
+    assert(M.offer(w3,{uid=c3.uid,name=c3.name,owner="Civilian",role="Local",status="Met"}),"offer preview tolerates a malformed base slot")
+    -- A false tasks marker is not a takeover: the rival site stays out of scope.
+    local w4=world(1012)
+    local rival=1
+    assert(w4.bases[rival].owner~=C.player and w4.bases[rival].owner~="Vacant","site 1 starts rival-owned")
+    w4.bases[rival].tasks=false
+    eq(assert(B.status(w4,S,C,rival)).key,"operating","false tasks is not objectives")
+    eq(B.project(w4,S,C,Fronts).count,0,"rival with false tasks not listed")
+end)
+
+test("Vacancy availability mirrors M.reserves for bodyguards and fallen recruits",function()
+    local w=world(1013)
+    local i=1
+    clear(w,i)
+    local p1=recruit(w,"Reserve One")
+    local p2=recruit(w,"Reserve Two")
+    local p3=recruit(w,"Reserve Three")
+    w.families[crew].funds=4321
+    S.guard={active=function() return p1.uid end}
+    local ok,err=pcall(function()
+        eq(#M.reserves(w),2,"active bodyguard excluded from reserves")
+        local row=assert(B.base(w,S,C,Fronts,i))
+        assert(row.vacancy,"vacancy present")
+        eq(row.vacancy.available,2,"vacancy excludes the active bodyguard"); eq(row.vacancy.available,#M.reserves(w),"vacancy matches M.reserves")
+        eq(row.vacancy.funds,4321,"vacancy funds are money")
+        local proj=B.project(w,S,C,Fronts)
+        eq(proj.summary.reserveCount,M.budget(w).reserves,"reserveCount follows the payroll budget")
+        eq(proj.summary.reserveCount,3,"budget still counts the bodyguard's place")
+        -- A fallen recruit is gone from both the reserves and the budget.
+        M.dead(w,p2.uid)
+        eq(#M.reserves(w),1,"fallen recruit excluded")
+        eq(assert(B.base(w,S,C,Fronts,i)).vacancy.available,1,"vacancy excludes the fallen recruit")
+        eq(M.budget(w).reserves,2,"budget counts bodyguard and survivor")
+        eq(B.project(w,S,C,Fronts).summary.reserveCount,2,"summary reserveCount follows budget after a death")
+        S.guard=nil
+        eq(assert(B.base(w,S,C,Fronts,i)).vacancy.available,2,"dismissed bodyguard is back in the reserves")
+        eq(#M.reserves(w),2,"reserves after dismissal")
+        eq(B.project(w,S,C,Fronts).summary.reserveCount,2,"summary reserveCount after dismissal")
+    end)
+    S.guard=nil
+    assert(ok,tostring(err))
+end)
+
+print("PASS",passed,"basesview tests: pure Bases projection, statuses, rows, actions, sorting, summary and malformed state")

@@ -144,8 +144,9 @@ local STATUS={
 
 -- First match wins. Raids and scheduled raids outrank every other state.
 local function statusKey(w,C,i)
+    if type(w)~="table" or type(w.bases)~="table" then return nil end
     local b=w.bases[i]
-    if not b then return nil end
+    if type(b)~="table" then return nil end
     if w.war and w.war.site==i then return "under_raid" end
     if w.plan and w.plan.site==i then return "raid_due" end
     local claim=w.claim and w.claim.site==i and w.claim
@@ -192,15 +193,17 @@ local function build(w,S,C,Fronts,i,opts,budget)
     if owned then defense=S.crew.defense(w,i)+S.crew.personal(w,b.head,true) end
     local stock=0
     local fronts=w.fronts
-    if fronts and type(fronts.stock)=="table" then
+    if type(fronts)=="table" and type(fronts.stock)=="table" then
         local amount=fronts.stock[i]
         if amount~=nil then stock=amount end
     end
     local stockCap=Fronts.baseCap(site)
+    -- Missing or malformed staff lists read as empty, like S.crew.budget.
+    local staff=if type(b.staff)=="table" then b.staff else {}
 
     local head=b.head
     local role=nil
-    if owned and head then
+    if owned and type(head)=="table" then
         if head.originCrew and not head.fallen then
             role="Manager"
         elseif not head.originCrew and not head.due and not head.fallen then
@@ -238,7 +241,7 @@ local function build(w,S,C,Fronts,i,opts,budget)
     -- never appears here. Posted recruits earn their wage but no bonus.
     local posted={}
     if owned and not b.staffDue then
-        for _,p in ipairs(b.staff or {}) do
+        for _,p in ipairs(staff) do
             table.insert(posted,{uid=p.uid,name=displayName(S,p),trait=p.trait,wage=budget.wage,income=0,defense=0})
         end
     end
@@ -247,7 +250,7 @@ local function build(w,S,C,Fronts,i,opts,budget)
     local enRouteStaff={}
     local etaSeconds,etaMinutes
     if travelling then
-        for k,p in ipairs(b.staff or {}) do
+        for k,p in ipairs(staff) do
             table.insert(enRouteStaff,{
                 uid=p.uid,name=displayName(S,p),trait=p.trait,trust=p.trust,wage=budget.wage,
                 first=k==1,futureRole=if k==1 then "Manager" else "Staff",
@@ -259,13 +262,13 @@ local function build(w,S,C,Fronts,i,opts,budget)
 
     local vacancy=nil
     if key=="staff_needed" then
-        local family=w.families and w.families[C.player]
+        local family=type(w.families)=="table" and w.families[C.player] or nil
         vacancy={
             need=S.crew.staffNeed(i),
             each=S.crew.deployEach(i),
             total=S.crew.deployCost(w,i),
             available=#S.crew.reserves(w),
-            funds=if family then family.funds else 0,
+            funds=if type(family)=="table" and family.funds then family.funds else 0,
         }
     end
 
@@ -318,7 +321,8 @@ local function build(w,S,C,Fronts,i,opts,budget)
 end
 
 function B.base(w,S,C,Fronts,i,opts)
-    if not w or not w.bases or not w.bases[i] or not C.sites[i] then return nil end
+    if type(w)~="table" or type(w.bases)~="table" or type(C.sites[i])~="table" then return nil end
+    if type(w.bases[i])~="table" then return nil end
     local budget=S.crew.budget(w)
     return build(w,S,C,Fronts,i,opts or {},budget)
 end
@@ -332,10 +336,12 @@ function B.project(w,S,C,Fronts,opts)
     for i,site in ipairs(C.sites) do
         if not site.retired then
             local b=w.bases[i]
-            if b then
+            if type(b)=="table" then
                 local owned=b.owner==C.player
                 local waiting=b.owner=="Vacant" and b.vacantUntil~=nil
-                local taking=b.tasks~=nil or (w.claim~=nil and w.claim.site==i)
+                -- Truthiness matches statusKey: a false tasks value is not a
+                -- takeover in progress.
+                local taking=b.tasks or (w.claim~=nil and w.claim.site==i)
                 -- Player scope only: owned, secured/en route and takeovers.
                 -- Rival sites that are merely known stay on Map/Operations.
                 if owned or waiting or taking then
@@ -354,7 +360,7 @@ function B.project(w,S,C,Fronts,opts)
         if a.name~=b.name then return a.name<b.name end
         return a.id<b.id
     end)
-    local family=w.families and w.families[C.player]
+    local family=type(w.families)=="table" and w.families[C.player] or nil
     local summary={
         held=held,
         secured=secured,
@@ -368,7 +374,7 @@ function B.project(w,S,C,Fronts,opts)
         reserveCount=budget.reserves,
         wage=budget.wage,
         signing=budget.signing,
-        funds=if family then family.funds else 0,
+        funds=if type(family)=="table" and family.funds then family.funds else 0,
     }
     return {summary=summary,rows=rows,count=#rows}
 end

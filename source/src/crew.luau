@@ -14,13 +14,17 @@ return function(C,S)
     local function name(p)
         return if S.displayName then S.displayName(p) else p.name
     end
+    -- Missing or malformed staff lists are read as empty, never iterated raw.
+    local function staffList(b)
+        return if type(b)=="table" and type(b.staff)=="table" then b.staff else {}
+    end
     local function manager(b)
-        if b.owner==crew and b.head.originCrew and not b.head.fallen then return b.head end
+        if type(b)=="table" and b.owner==crew and type(b.head)=="table" and b.head.originCrew and not b.head.fallen then return b.head end
         return nil
     end
     function M.find(w,id)
         for n,p in ipairs(w.crew or {}) do if p.uid==id then return p,0,n end end
-        for i,b in ipairs(w.bases) do if b.head.uid==id and manager(b) then return b.head,i end end
+        for i,b in ipairs(w.bases) do if type(b)=="table" and type(b.head)=="table" and b.head.uid==id and manager(b) then return b.head,i end end
         return nil
     end
     function M.list(w)
@@ -67,18 +71,26 @@ return function(C,S)
         end
         local pool,slot
         for i,b in ipairs(w.bases) do
-            if b.head.uid==id then return nil,"Already holds a senior post." end
-            local staff=b.staff or {}
+            if type(b)~="table" then continue end
+            if type(b.head)=="table" and b.head.uid==id then return nil,"Already holds a senior post." end
+            local staff=staffList(b)
             -- Posted recruits and teams still on their way keep their identity:
             -- none of them can be hired a second time.
             for _,p in ipairs(staff) do
                 if p.uid==id then return nil,"Already in your crew." end
             end
-            if manager(b) then count+=1 end
-            -- Posted staff occupy roster places and wages exactly like the
-            -- Roster and M.budget. A team en route (owner Vacant) is only
-            -- counted once it arrives and the base belongs to the crew.
-            if b.owner==crew and not C.sites[i].retired then count+=#staff end
+            local site=C.sites[i]
+            if site and not site.retired then
+                if manager(b) then count+=1 end
+                -- Posted staff and teams still travelling already hold crew
+                -- places. M.budget only charges a travelling team on arrival,
+                -- but the twelve-person limit counts it from the moment it
+                -- leaves the reserve; otherwise a full reserve plus an
+                -- arriving team would exceed the limit.
+                if b.owner==crew or (b.owner=="Vacant" and b.vacantUntil~=nil and b.staffDue~=nil) then
+                    count+=#staff
+                end
+            end
             for n,p in ipairs(b.vets or {}) do
                 if p.uid~=id then continue end
                 if b.owner~=owner or busy(w,i) or pool then return nil,"Still on duty." end
@@ -147,7 +159,7 @@ return function(C,S)
         return w.hq==i and w.bases[i]~=nil and w.bases[i].owner==crew
     end
     function M.homeWait(w)
-        local minutes=math.ceil(((w.homeMoveAt or 0)-w.world)/60)
+        local minutes=math.ceil(((w.homeMoveAt or 0)-(w.world or 0))/60)
         if minutes>0 then return string.format("%dh %02dm",math.floor(minutes/60),minutes%60) end
         return nil
     end
@@ -173,7 +185,7 @@ return function(C,S)
         local b=w.bases[i]
         if not b or b.owner~=crew then return "Choose an owned site." end
         if busy(w,i) then return "Wait until the raid ends." end
-        if present(b.head.uid) then return "Leave the site before changing managers." end
+        if type(b.head)=="table" and present(b.head.uid) then return "Leave the site before changing managers." end
         return nil
     end
     -- Put the previous foreman back on duty if they still serve here.
@@ -247,12 +259,14 @@ return function(C,S)
         S.city.track(w,i)
         b.head=p
         S.city.track(w,i)
-        if prior.originCrew then
-            if not prior.fallen then reserve(w,prior,"Reserve") end
-        elseif not prior.due then
-            for _,q in ipairs(b.vets or {}) do q.relief=nil end
-            prior.relief=true
-            S.contact(w,i,prior)
+        if type(prior)=="table" then
+            if prior.originCrew then
+                if not prior.fallen then reserve(w,prior,"Reserve") end
+            elseif not prior.due then
+                for _,q in ipairs(b.vets or {}) do q.relief=nil end
+                prior.relief=true
+                S.contact(w,i,prior)
+            end
         end
         if S.onCrew then S.onCrew(p,i,"Manager") end
         return say(w,name(p).." now runs "..C.sites[i].label..".")
@@ -337,7 +351,7 @@ return function(C,S)
     -- Called by the campaign clock once the paid team's travel time is over.
     function M.arrive(w,i)
         local b=w.bases[i]
-        local team=b and b.staff
+        local team=b and type(b.staff)=="table" and b.staff or nil
         if not team or #team==0 then return false end
         local extras={}
         for k=2,#team do table.insert(extras,team[k]) end
@@ -369,13 +383,33 @@ return function(C,S)
         if w.hq==i then w.hq=nil w.homeMoveAt=nil end
         local p=manager(w.bases[i])
         if p then reserve(w,p,"Reserve") end
-        for _,q in ipairs(w.bases[i].staff or {}) do reserve(w,q,"Reserve") end
+        for _,q in ipairs(staffList(w.bases[i])) do reserve(w,q,"Reserve") end
     end
     function M.dead(w,id)
         local p,_,n=M.find(w,id)
         if p then
             p.fallen=true
             if n then table.remove(w.crew,n) end
+            return
+        end
+        -- Posted recruits and travelling teams are crew members too. A fallen
+        -- recruit must not keep a crew place, a wage or a posted row. If the
+        -- whole travelling team dies, the site simply waits for another one.
+        for _,b in ipairs(w.bases) do
+            if type(b)~="table" then continue end
+            local staff=staffList(b)
+            local removed=false
+            for k=#staff,1,-1 do
+                if staff[k].uid==id then
+                    staff[k].fallen=true
+                    table.remove(staff,k)
+                    removed=true
+                end
+            end
+            if removed and #staff==0 then
+                b.staff=nil
+                if b.staffDue then b.staffDue=nil end
+            end
         end
     end
 
@@ -401,7 +435,7 @@ return function(C,S)
     end
     -- The foreman's actual contribution also includes experience and recent injuries.
     function M.personal(w,p,defending)
-        if not p or p.due then return 0 end
+        if type(p)~="table" or p.due then return 0 end
         local n=math.min(4,p.wins or 0)
         if p.trait=="Bold" then n+=2 end
         if defending and p.trait=="Loyal" then n+=4 end
@@ -425,9 +459,10 @@ return function(C,S)
         local idle=#(w.crew or {})+(if preview then 1 else 0)
         local count,gross=idle,0
         for i,b in ipairs(w.bases) do
+            if type(b)~="table" then continue end
             if b.owner~=crew or C.sites[i].retired then continue end
             if manager(b) then count+=1 end
-            count+=#(b.staff or {})
+            count+=#staffList(b)
             if not b.vacantUntil and not b.tasks then gross+=M.rate(w,i) end
         end
         local wages=count*wage
