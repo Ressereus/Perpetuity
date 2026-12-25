@@ -1,0 +1,53 @@
+-- Settings integration for the manual price test mode. Run after packaging.
+local book=require("../release/Perpetuity/scripts/lib/inperpetuity_options")
+local O,Features=book.options,book.features
+local C=require("../src/catalog")
+local baseConfig=require("../src/config")
+assert(baseConfig.testMode==true,"the manual-test build enables test mode by default")
+local function config() return table.clone(baseConfig) end
+local padInput={bind=function(k) return k end,hotkeys={"F3","F2"},keyName=function(k) return k end}
+
+local function freshWorld()
+    local w={}
+    O.load(w,padInput,C)
+    return w
+end
+local function viewFor(w,cfg)
+    local v={}
+    local ui={option=17,updates={state="Not checked",hint=""}}
+    local S={discovered=function() return false end,explored=function() return 0,0,38 end}
+    local ops={}
+    for i=1,38 do ops[i]=i end
+    O.view(v,w,S,cfg,ui,"SARC0010",ops,padInput)
+    return v
+end
+
+-- A new campaign keeps the build default until the toggle is used.
+local cfg=config()
+local w=freshWorld()
+assert(w.options.testMode==nil,"a fresh load leaves the build default implicit")
+local v=viewFor(w,cfg)
+assert(#v.settings==20,"Options now has twenty rows")
+assert(v.settings[17][1]=="Test mode" and v.settings[17][2]=="On","Test mode row must be visible and ON by default")
+assert(v.settings[18][1]=="Check for updates" and v.settings[19][1]=="Restart mod" and v.settings[20][1]=="Reset campaign","system rows keep their order after Test mode")
+
+-- Toggling in Options flips the runtime setting and persists it on the campaign.
+local saves=0
+local function save() saves+=1 return true end
+O.apply({option=17},w,nil,cfg,nil,save,padInput,{})
+assert(cfg.testMode==false and w.options.testMode==false and saves==1,"first activation turns test mode OFF")
+assert(viewFor(w,cfg).settings[17][2]=="Off")
+O.load(w,padInput,C)
+assert(w.options.testMode==false,"reload keeps the saved OFF choice")
+O.apply({option=17},w,nil,cfg,nil,save,padInput,{})
+assert(cfg.testMode==true and w.options.testMode==true and saves==2,"second activation turns test mode back ON")
+O.load(w,padInput,C)
+assert(w.options.testMode==true,"reload keeps the saved ON choice")
+
+-- Other options still toggle and never alter the test-mode choice.
+O.apply({option=14},w,nil,cfg,nil,save,padInput,{})
+assert(cfg.testMode==true and w.options.testMode==true and w.options.sounds==false,"sounds toggle leaves Test mode untouched")
+
+-- The feature switches remain intact.
+assert(Features.on(w,"sites")==true and Features.on(w,"contracts")==true,"existing Gameplay switches still work")
+print("All test mode settings checks passed")

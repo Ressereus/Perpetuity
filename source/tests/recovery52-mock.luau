@@ -3287,9 +3287,10 @@ if not lethal then
     enter("F3") enter("Q")
     if view.tabs then enter("DOWN") end
     for _=1,11 do enter("DOWN") end
-    assert(view.selected==12 and #view.settings==18 and view.settings[12][1]=="Easy contract mode")
+    assert(view.selected==12 and #view.settings==20 and view.settings[12][1]=="Easy contract mode")
     assert(view.settings[12][2]=="Off" and not w.options.easy and view.settings[15][1]=="Map Key")
-    assert(view.settings[16][1]=="Menu hotkey" and view.settings[17][1]=="Check for updates" and view.settings[18][1]=="Restart mod")
+    assert(view.settings[16][1]=="Menu hotkey" and view.settings[17][1]=="Test mode" and view.settings[18][1]=="Check for updates")
+    assert(view.settings[19][1]=="Restart mod" and view.settings[20][1]=="Reset campaign")
     enter("ENTER")
     local pin=assert(findMarker("Target - "..j.name))
     assert(w.options.easy and store.options.easy and view.settings[12][2]=="On")

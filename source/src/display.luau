@@ -1174,7 +1174,12 @@ function Display.draw(ui,v,angle)
                 [10]={"BuckMe","Last credit   +$120"},[11]={"Search area","Look for the person in the letter."},
                 [14]={"Menu open","New message from John Dog","Promotion, loss or revenge"},
                 [13]={"Nova Auto Junkyard","GTA tasks 3   /   Regroup no","Defenders 8   /   Reassigned 0   /   Raiders 0"}})[k]
-            if opt[2]=="Off" then label("Hidden during play",854,556,532,muted,small,.5)
+            if k==17 then
+                rect(853,522,534,104,panel,18)
+                label("Test mode",875,540,490,white,face(23,true))
+                label(if opt[2]=="On" then "Purchase prices divided by 1000." else "Normal purchase prices.",875,572,490,body,face(20))
+                label("Fronts, homes and garages only.",875,604,490,body,face(20))
+            elseif opt[2]=="Off" then label("Hidden during play",854,556,532,muted,small,.5)
             elseif k==9 then
                 left+=925*scale top+=522*scale
                 sites.draw({id="M7",owner="M7",title="Nova Auto Junkyard",action="Alerted",status="Leader active",remaining=8},

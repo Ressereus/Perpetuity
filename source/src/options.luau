@@ -1,6 +1,6 @@
 local M={}
 local installed="__PERPETUITY_VERSION__"
-local checkRow=17
+local checkRow=18
 local resetRow=checkRow+2
 
 -- A check belongs to the running script, never to a campaign or a save slot.
@@ -84,7 +84,7 @@ function M.load(w,padInput,C)
     local prev=tonumber(o.names) or 2
     local names=if o.labelVersion==3 then prev elseif prev==1 then 1 elseif o.labelVersion==2 and prev>2 then 3 else 2
     local who=if o.labelVersion==3 then tonumber(o.who) or 1 elseif o.labelVersion~=2 then 1 elseif prev==3 then 4 elseif prev==4 then 3 else 1
-    w.options={sites=o.sites~=false,names=math.clamp(math.floor(names),1,3),who=math.clamp(math.floor(who),1,4),labelVersion=3,alerts=o.alerts~=false,receipts=o.receipts~=false}
+    w.options={sites=o.sites~=false,names=math.clamp(math.floor(names),1,3),who=math.clamp(math.floor(who),1,4),labelVersion=3,alerts=o.alerts~=false,receipts=o.receipts~=false,testMode=if type(o.testMode)=="boolean" then o.testMode else nil}
     w.options.opacity=math.clamp(math.floor((tonumber(o.opacity) or 100)/10+.5)*10,20,100)
     w.options.nameRange=C.nameRanges[table.find(C.nameRanges,o.nameRange) or 1]
     w.options.nameSize=C.nameSizes[table.find(C.nameSizes,o.nameSize) or 3]
@@ -127,6 +127,7 @@ function M.view(v,w,S,cfg,ui,slot,operations,padInput)
         {"Menu and event sounds",if o.sounds~=false then "On" else "Off","Play a short sound when you open the menu, receive a contract or hear major news."},
         {"Map Key","Open","See which gang owns each crest and how to recognize raids, encounters and contract markers."},
         {"Menu hotkey",o.menuKey,"Choose the key that opens and closes Perpetuity in this save slot. The controller shortcut stays the same."},
+        {"Test mode",if cfg.testMode~=false then "On" else "Off","Temporarily divide the purchase prices of fronts, homes and garages by 1000 for manual testing. Resale values follow the price paid. Rent, upkeep and other costs stay unchanged."},
         {"Check for updates",u.state,u.hint},
         {"Restart mod",if ui.restartConfirm then "Confirm restart" else "Perpetuity",
             ui.restartError or (if ui.restartConfirm then "Restart now? Your campaign will be saved. Nearby characters may return in new positions. Go back to cancel."
@@ -172,6 +173,10 @@ function M.apply(ui,w,S,cfg,map,save,padInput,rt)
     elseif ui.option==12 then o.easy=not o.easy
     elseif ui.option==13 then o.diagnostics=not o.diagnostics
     elseif ui.option==14 then o.sounds=not o.sounds
+    elseif ui.option==17 then
+        local on=not (cfg.testMode~=false)
+        cfg.testMode=on
+        o.testMode=on
     else return end
     save()
 end

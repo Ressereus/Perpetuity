@@ -8,7 +8,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     S.storyApi=vise.story
     Display.useGroups(C.groups)
     local function log(text) vise.log("[Perpetuity] "..tostring(text)) end
-    if Fronts.setTestMode then pcall(Fronts.setTestMode,cfg.testMode~=false) end
+    local defaultTestMode=cfg.testMode~=false
+    if Fronts.setTestMode then pcall(Fronts.setTestMode,defaultTestMode) end
     local function handle(h) return type(h)=="string" and #h==16 and h~=string.rep("\0",16) end
     local errors={}
     local function call(name,sig,...)
@@ -183,6 +184,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
             local on=if type(state)=="boolean" then state else Fronts.testMode==true
             cfg.testMode=on
+            if type(w.options)=="table" then w.options.testMode=on end
+            if save then save() end
             lab.msg=if on then "Price test mode ON - prices divided by 1000." else "Price test mode OFF - normal prices."
             lab.good=on
             log("Testlab price mode "..(if on then "ON" else "OFF"))
@@ -405,6 +408,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         S.upgradeMembers(w,journal.index)
         components.options.load(w,padInput,C)
+        -- Test mode is a per-campaign option saved with the other settings.
+        -- Older campaigns without the field use the build default.
+        local savedTestMode=if type(w.options.testMode)=="boolean" then w.options.testMode else defaultTestMode
+        cfg.testMode=savedTestMode
+        w.options.testMode=savedTestMode
+        if Fronts.setTestMode then pcall(Fronts.setTestMode,savedTestMode) end
         w.requestNo=math.max(w.requestNo or 0,highWater)
         highWater=w.requestNo
         rt.alertSeq=w.seq
@@ -2394,6 +2403,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
         elseif ui.tab==7 then
             components.options.apply(ui,w,S,cfg,map,save,padInput,rt)
+            if Fronts.setTestMode then pcall(Fronts.setTestMode,cfg.testMode~=false) end
         end
     end
     -- Navigation follows the visible rows. Horizontal input only changes tabs on the tab bar.

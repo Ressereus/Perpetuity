@@ -19,6 +19,8 @@ In **Options → Menu hotkey**, press Enter, choose F3, F1, F2, Page Up or Page 
 
 In **Options → Check for updates**, press Enter or the controller confirm button to compare your version with the latest public Windows release and preview its notes. You can keep playing while it checks GitHub. If an update is available, close GTA and your runner, then run the Perpetuity installer again.
 
+In **Options → Test mode**, press Enter to turn the manual testing prices on or off for the current campaign. When it is on, fronts, homes and garages cost one thousandth of their normal purchase price; resale value follows the price paid, while rent, upkeep and other costs stay unchanged. The setting is saved per campaign and is also shown in the **Tests** tab, where the same toggle is available. The **Tests** tab can emit real memory events (favor, grievance, defended front, betrayal, humiliation, interrogation, recruitment, loss), a remembered decision, and can reset campaign memory. Test facts are real saved facts; reset memory does not erase fronts, money or News articles already written.
+
 ## Choose what runs
 
 Open **Options → Gameplay**. Use Up and Down to highlight a feature and Enter or the controller confirm button to switch it on or off. Each Story Mode slot keeps its own choices. Existing campaigns start with every feature enabled.
