@@ -1,5 +1,6 @@
 -- A small set of personal histories, separate from the injury log. Only scalar
 -- facts and persistent campaign IDs go into the save. No live entity handles.
+local Memory=if MemoryBook then MemoryBook.memory else require("./memory").memory
 local function connections(C,S,w,rivals)
     local M,index={},{}
     rivals=rivals or {}
@@ -466,6 +467,18 @@ local function connections(C,S,w,rivals)
         r.peace=nil r.ally=nil r.owes=nil r.fought=nil r.harm=0 r.slights=nil r.settled=r.blames
         r.warningOnly=nil
         r.spared=nil r.hunted=nil r.crossed=nil r.tactic=nil r.lossAt=nil
+        if type(w)=="table" and type(w.memory)=="table" and type(Memory)=="table" and type(Memory.emit)=="function" then
+            pcall(function()
+                return Memory.emit(w.memory,{
+                    type="recruitment",
+                    at=math.floor(w.t),
+                    actor=Memory.family(C.player),
+                    target=Memory.person(p.uid),
+                    value=1,
+                    note="Joined your crew",
+                })
+            end)
+        end
     end
     function S.won(p,i,first)
         if first then earn(p) end

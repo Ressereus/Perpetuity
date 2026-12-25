@@ -16,7 +16,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_markers.luau` | Map marker controller `{mapMarkers}` | — |
 | `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
 | `lib/inperpetuity_causality.luau` | Pure causal feedback presenter: facts, reports, decisions → bounded player-readable lines | — |
-| `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui` |
+| `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui`, `memory` |
 | `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts`, `memory` |
 | `lib/inperpetuity_ui.luau` | `Display` renderer | `crew`, `people`, `content` |
 
@@ -237,6 +237,11 @@ any witness; `betrayal` and `loss` remain person-only. The family form packs
 and unpacks exactly like the person form (the target entity key is stored in
 the same fact field).
 
+`recruitment` targets a person, `interrogation` targets a person with an
+optional place, and `favor` targets a person with an optional place. None of
+these emissions invents witnesses: the direct target receives the confirmed
+fact, while the witness channels remain available for future witnesses.
+
 `M.defineType({name, code, valence, gravity, channels, place?, targets?})`
 extends the catalogue at load time. Names are unique, codes are unique and
 at most three uppercase alphanumerics. The packed form stores the code, so a
@@ -341,6 +346,39 @@ fact id (or nil when nothing was emitted), and the confirm path of
 `Defend` outcome is unchanged. The packaged fronts interface requires
 `inperpetuity_memory`; the source falls back to `require("./memory")`.
 
+### Recruitment, interrogation and favor emissions
+
+Three campaign actions emit a fact after their existing success path. Every
+emission goes through a guarded helper (`pcall`, `w.memory` must be a table,
+`M.emit` must exist); a missing, corrupt, full or out-of-range memory never
+blocks the action, adds no RNG draw and leaves the existing return values
+unchanged. No handle enters a fact.
+
+- **Recruitment** — `S.hired(p)` in `connections.luau`, called by `crew.luau`
+  `M.hire` only after a successful hire (not `M.offer` previews and not
+  `M.release`): `{type="recruitment", at=math.floor(w.t), actor=M.family(C.player), target=M.person(p.uid), value=1, note="Joined your crew"}`.
+  No place and no witnesses. The target person receives the confirmed fact;
+  a recruit from a rival family does not deliver anything directly to the old
+  family ring. The people bundle carries `MemoryBook` and declares `memory`.
+- **Interrogation** — `S.question(w, person, id, role, topic, score, r)` in
+  `sim.luau`, on the three success returns only: the `tip` branch (raid site),
+  the `name` branches (boss or vacancy site) and the `memorial` branch (no
+  base site, so `place` is omitted). The local `disclose(site, tip, key)`
+  helper emits once and returns the original triple unchanged:
+  `{type="interrogation", at=math.floor(w.t), actor=M.family(C.player), target=M.person(person.uid), place=M.place(site) if known, value=-1, note="Gave up a lead"}`.
+  Refusals (`told`, `repeatAsk`, `wait`, `unknown`, `noVacancy`, `vacant`,
+  `noLead`, `fear`, `odds==0` or a failed roll, and the `"boss"`/topic
+  refusal keys) emit nothing.
+- **Favor** — `S.spare(w, uid)` in `sim.luau`, only when `S.canSpare` is true
+  and the existing mercy/truce path succeeds:
+  `{type="favor", at=math.floor(w.t), actor=M.family(C.player), target=M.person(uid), place=M.place(j.site) if the site is valid, value=2, note="Spared your life"}`.
+  A failed `S.spare` emits nothing. Other favor acts are not emitted yet.
+
+`recruitment`, `interrogation` and `favor` facts are ordinary Memory facts:
+they are queued by `emit`, applied by the next `M.settle`, validated by
+`M.valid`, and preserved by `M.pack`/`M.unpack` and `Mail.storage`/`Mail.restore`.
+The `Causality.fromMemory`/`Causality.fact` presenter already renders them.
+
 ## Options and display
 
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
@@ -361,6 +399,7 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
 - Run the headless suites after `node source/build.cjs --release`:
   `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
   `luau source/tests/memory-decisions.luau`, `luau source/tests/memory-decision.luau`,
-  `luau source/tests/memory-grievance.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/memory-grievance.luau`, `luau source/tests/memory-events.luau`,
+  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
   `luau source/tests/fronts.luau`.

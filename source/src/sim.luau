@@ -2,6 +2,16 @@
 local function campaign(C, cfg)
     local S = {}
     local M=if MemoryBook then MemoryBook.memory else require("./memory").memory
+    local function emitMemory(w,event)
+        if type(w)~="table" or type(w.memory)~="table" then return nil end
+        if type(M)~="table" or type(M.emit)~="function" then return nil end
+        local ok,id=pcall(function()
+            local payload=if type(event)=="function" then event() else event
+            return M.emit(w.memory,payload)
+        end)
+        if ok and type(id)=="number" then return id end
+        return nil
+    end
     local E=if personnel then personnel.encounters else require("./encounters")
     local enabled=(if components then components.features else require("./features")).on
     S.enabled=enabled
@@ -664,9 +674,15 @@ local function campaign(C, cfg)
         if not S.canSpare(w,uid) then return false end
         local j=w.job
         local p=w.bases[j.site].head
+        local site=if type(j.site)=="number" and C.sites[j.site] then j.site else nil
         S.contractChoice(p,j.site,"mercy")
         jobs.record(w,j,"mercy")
         retire(w,"You let "..j.name.." walk. Truce agreed. No payment.","Spared")
+        emitMemory(w,function()
+            local place=if site and C.sites[site] then M.place(site) else nil
+            return {type="favor",at=math.floor(w.t),actor=M.family(C.player),target=M.person(uid),
+                place=place,value=2,note="Spared your life"}
+        end)
         return true
     end
 
@@ -1463,6 +1479,14 @@ local function campaign(C, cfg)
             answers[q]=value
             r.intel=table.concat({answers[1],answers[2],math.ceil(10*(w.t+2.5)),answers[3]},",")
         end
+        local function disclose(site,tip,key)
+            emitMemory(w,function()
+                local place=if type(site)=="number" and C.sites[site] then M.place(site) else nil
+                return {type="interrogation",at=math.floor(w.t),actor=M.family(C.player),
+                    target=M.person(person.uid),place=place,value=-1,note="Gave up a lead"}
+            end)
+            return site,tip,key
+        end
         if odds==0 or pick(w,100)>odds then
             decide(score+10)
             if not r.answer then r.answer="Refused to talk" end
@@ -1474,7 +1498,7 @@ local function campaign(C, cfg)
             decide(-1)
             rememberTip(r,"Funeral / "..loss.name.." / "..spot.label)
             S.say(w,person.name,tip)
-            return nil,tip,"memorial"
+            return disclose(nil,tip,"memorial")
         end
         if q==1 and not w.war and not w.plan then S.contest(w,id) end
         local event=w.war or w.plan
@@ -1488,7 +1512,7 @@ local function campaign(C, cfg)
             decide(-1)
             rememberTip(r,"Raid / "..C.sites[site].label.." / "..when)
             S.say(w,person.name,tip,nil,nil,if w.plan then "Planned" else nil)
-            return site,tip,"tip"
+            return disclose(site,tip,"tip")
         end
         local b=w.bases[bossSite]
         if q==3 then
@@ -1499,7 +1523,7 @@ local function campaign(C, cfg)
             decide(-1)
             rememberTip(r,"Vacancy / "..place.." / "..wait)
             S.say(w,person.name,tip)
-            return bossSite,tip,"name"
+            return disclose(bossSite,tip,"name")
         end
         local boss=b.head
         local rank=S.rank(w,bossSite)
@@ -1513,7 +1537,7 @@ local function campaign(C, cfg)
         decide(-1)
         rememberTip(r,rank.." / "..boss.name.." / "..place)
         S.say(w,person.name,tip)
-        return bossSite,tip,"name"
+        return disclose(bossSite,tip,"name")
     end
     local function updatePlan(w,x,y)
         local plan=w.plan

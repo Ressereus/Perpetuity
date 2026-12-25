@@ -52,7 +52,7 @@ const modules={
   people:{
     file:"lib/inperpetuity_people.luau",
     role:"People and world facade. Re-exports options, the extended fronts table and the other shared libraries.",
-    requires:["options","crew","fronts_ui"],
+    requires:["options","crew","fronts_ui","memory"],
   },
   content:{
     file:"lib/inperpetuity_content.luau",
