@@ -124,6 +124,13 @@ test("Memory library is a self-contained headless {memory=M} contract",function(
         local d=M.types[name]
         assert(type(d)=="table" and type(d.code)=="string" and type(d.channels)=="table" and type(d.targets)=="table","missing memory type "..name)
     end
+    local grievanceFamily,grievancePerson=false,false
+    for _,target in ipairs(M.types.grievance.targets) do
+        if target=="family" then grievanceFamily=true elseif target=="person" then grievancePerson=true end
+    end
+    assert(grievanceFamily and grievancePerson and #M.types.grievance.targets==2,"grievance must target person or family")
+    assert(#M.types.betrayal.targets==1 and M.types.betrayal.targets[1]=="person","betrayal stays person-only")
+    assert(#M.types.loss.targets==1 and M.types.loss.targets[1]=="person","loss stays person-only")
     assert(type(M.limits)=="table" and M.limits.ring>0 and M.limits.queue>0 and M.limits.bytes>0 and M.limits.bytes<=262144)
     assert(M.limits.decisions==16 and M.limits.decisionCauses==4 and M.limits.decisionText==64)
     for _,name in ipairs({"input","view","draw","syncPins","bank","balance","mail","chronicle","people","runtime"}) do

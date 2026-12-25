@@ -12,7 +12,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_crew.luau` | Personnel, economy, catalogue, journal | — |
 | `lib/inperpetuity_options.luau` | `{features, options}` | — |
 | `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | `memory` |
-| `lib/inperpetuity_fronts_ui.luau` | Fronts interface: bank bridge, menus, pins, notices, doors | `fronts` |
+| `lib/inperpetuity_fronts_ui.luau` | Fronts interface: bank bridge, menus, pins, notices, doors | `fronts`, `memory` |
 | `lib/inperpetuity_markers.luau` | Map marker controller `{mapMarkers}` | — |
 | `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
 | `lib/inperpetuity_causality.luau` | Pure causal feedback presenter: facts, reports, decisions → bounded player-readable lines | — |
@@ -221,13 +221,21 @@ channels, targets):
 | Type | Code | Valence | Gravity | Channels | Targets |
 |---|---|---:|---:|---|---|
 | `favor` | `F` | +2 | 1 | kin, family | person |
-| `grievance` | `G` | -1 | 1 | kin, family | person |
+| `grievance` | `G` | -1 | 1 | kin, family | person, family |
 | `defended` | `D` | +1 | 2 | family, district (+ place) | place |
 | `betrayal` | `B` | -2 | 3 | kin, family, district | person |
 | `humiliation` | `H` | -1 | 2 | family, district | person |
 | `interrogation` | `Q` | -1 | 1 | kin, family | person |
 | `recruitment` | `R` | +1 | 1 | family, district | person |
 | `loss` | `L` | -2 | 3 | kin, family, district | person |
+
+`grievance` keeps its code `G` and its channels. For a collective gang
+grievance, `actor` is the offender (`f<C.player>`, the player family) and
+`target` is the keeper of the grievance, either a person or a family. A
+direct family target receives the fact through the `target` channel without
+any witness; `betrayal` and `loss` remain person-only. The family form packs
+and unpacks exactly like the person form (the target entity key is stored in
+the same fact field).
 
 `M.defineType({name, code, valence, gravity, channels, place?, targets?})`
 extends the catalogue at load time. Names are unique, codes are unique and
@@ -274,25 +282,35 @@ from the facts retained in that family's memory ring:
 
 `weight(family) = 1 + max(0, -F.relation(w, family, C.player)) + memoryBias(w, C, family)`
 
-`memoryBias` is `min(6, 2 * count)`. A fact counts only when all of these
-hold: the live `w.memory` is a valid Memory state (`M.valid` succeeds), the
-fact is in `M.recent(w.memory, M.family(family))`, its type is `defended`,
-its actor is `M.family(C.player)`, its target is a known front `l<id>` with
-`1 <= id <= #F.catalog`, and the family ring received it through a `family`
-delivery from a witness whose `family` is that same family. Grievances,
-betrayals, facts delivered only to another family, another district, another
+`memoryBias` is `min(6, 2 * count)`. The live `w.memory` must be a valid
+Memory state (`M.valid` succeeds), and only facts in
+`M.recent(w.memory, M.family(family))` count. Two kinds qualify:
+
+- `defended`: actor is `M.family(C.player)`, target is a known front `l<id>`
+  with `1 <= id <= #F.catalog`, and the family ring received it through a
+  `family` delivery from a witness whose `family` is that same family.
+- `grievance`: actor is `M.family(C.player)`, target is exactly
+  `M.family(family)`, and the family ring received it through a direct
+  `target` delivery (`via=""`). Its `place` names the taken front when known.
+
+Betrayals, facts delivered only to another family, another district, another
 actor, pending facts, evicted facts and packed/corrupt memories contribute
-zero. `M.recent` returns newest first, so the newest relevant fact supplies
-the explanation and the `fact` id. The cap means at most three facts count.
+zero. `M.recent` returns newest first, so the newest qualifying fact of
+either kind supplies the explanation and the `fact` id, even when defended
+rumours and grievances are mixed. The cap means at most three facts count.
 
 When the chosen attacker has a positive bonus, the existing `"War"` event
 keeps its `who`, `text` and `signal` fields and its existing sentences, then
-appends `They remember you defending <front name>.` (the front name comes
-from `F.catalog[targetId][1]`, never a raw entity id). The same event carries
-the optional structured fields `cause="memory"`, `reason=<that sentence>`
-and `fact=<newest relevant fact id>`. Without a positive bonus those fields
-are absent and no decision is recorded. `F.daily` never calls `F.pick` for
-memory; the RNG sequence is identical with or without memory.
+appends a readable sentence chosen by the newest qualifying fact: for a
+`defended` rumour `They remember you defending <front name>.`; for a direct
+grievance `They remember you taking <front name>.` (or
+`They remember what you did.` if the grievance has no known place). Front
+names come from `F.catalog[targetId][1]`, never a raw entity id. The same
+event carries the optional structured fields `cause="memory"`,
+`reason=<that sentence>` and `fact=<newest qualifying fact id>`. Without a
+positive bonus those fields are absent and no decision is recorded. `F.daily`
+never calls `F.pick` for memory; the RNG sequence is identical with or
+without memory.
 
 When `w.memory` is a table and the chosen attacker has a positive bonus,
 `F.daily` also calls `M.recordDecision(w.memory, ...)` with:
@@ -307,6 +325,21 @@ never modified.
 `S.update` still copies only `who`, `text` and `signal` into the campaign
 feed, so existing consumers are unaffected; the structured fields remain on
 the event tables returned by `F.daily`/`F.accrue`.
+
+### Grievance emission on a taken front
+
+`F.attackGang(w, C, id, call)` in `frontsui.luau` emits one `grievance` fact
+after a successful takeover (and only then; failed attacks emit nothing).
+With `owner` the robbed rival family and `id` the taken front:
+`type="grievance"`, `at=math.floor(w.t)`, `actor=M.family(C.player)`,
+`target=M.family(owner)`, `place=M.place(id)`, `note="Lost the front"`,
+`value=-1`, no witnesses. The owner family receives it directly through the
+`target` channel. The emit is wrapped so a missing, corrupt or full memory
+never blocks the takeover; the third return of `F.attackGang` is the emitted
+fact id (or nil when nothing was emitted), and the confirm path of
+`F.input` returns `{action="Attack", id, ok, fact}` while the existing
+`Defend` outcome is unchanged. The packaged fronts interface requires
+`inperpetuity_memory`; the source falls back to `require("./memory")`.
 
 ## Options and display
 
@@ -328,6 +361,6 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
 - Run the headless suites after `node source/build.cjs --release`:
   `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
   `luau source/tests/memory-decisions.luau`, `luau source/tests/memory-decision.luau`,
-  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/memory-grievance.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
   `luau source/tests/fronts.luau`.

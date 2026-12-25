@@ -500,7 +500,15 @@ end
 -- Memory read for the daily attacker weights. Only a valid live memory is
 -- consulted; a missing, packed or corrupt memory contributes zero. A family
 -- counts a defended front only when the fact was delivered to its ring by a
--- witness belonging to that same family and the actor is the player family.
+-- witness belonging to that same family, and a grievance only when the family
+-- is its direct target and the actor is the player family.
+local function frontInfo(key)
+    if type(key)~="string" then return nil end
+    local raw=key:match("^l([1-9]%d*)$")
+    local id=raw and tonumber(raw)
+    if id and id>=1 and id<=#PROPS and PROPS[id] then return id,PROPS[id][1] end
+    return nil
+end
 local function memoryInfluence(w,C,family)
     local info={bonus=0,count=0}
     local mem=w.memory
@@ -514,33 +522,56 @@ local function memoryInfluence(w,C,family)
     local recentOk,recent=pcall(Memory.recent,mem,familyKey)
     if not recentOk or type(recent)~="table" then return info end
     for _,fact in ipairs(recent) do
-        if type(fact)=="table" and fact.type=="defended" and fact.actor==playerKey and type(fact.target)=="string" then
-            local raw=fact.target:match("^l([1-9]%d*)$")
-            local targetId=raw and tonumber(raw)
-            if targetId and targetId>=1 and targetId<=#PROPS and PROPS[targetId] then
-                local witnessed=false
-                if type(fact.witnesses)=="table" and type(fact.deliveries)=="table" then
-                    local fromFamily={}
-                    for _,witness in ipairs(fact.witnesses) do
-                        if type(witness)=="table" and type(witness.person)=="string" and witness.family==familyKey then
-                            fromFamily[witness.person]=true
+        if type(fact)=="table" and fact.actor==playerKey then
+            local qualifies,kind=false,nil
+            local targetId,targetName=nil,nil
+            if fact.type=="defended" and type(fact.target)=="string" then
+                targetId,targetName=frontInfo(fact.target)
+                if targetId then
+                    local witnessed=false
+                    if type(fact.witnesses)=="table" and type(fact.deliveries)=="table" then
+                        local fromFamily={}
+                        for _,witness in ipairs(fact.witnesses) do
+                            if type(witness)=="table" and type(witness.person)=="string" and witness.family==familyKey then
+                                fromFamily[witness.person]=true
+                            end
+                        end
+                        for _,delivery in ipairs(fact.deliveries) do
+                            if type(delivery)=="table" and delivery.to==familyKey and delivery.channel=="family" and type(delivery.via)=="string" and fromFamily[delivery.via] then
+                                witnessed=true break
+                            end
                         end
                     end
+                    if witnessed then qualifies=true kind="defended" end
+                end
+            elseif fact.type=="grievance" and fact.target==familyKey then
+                local delivered=false
+                if type(fact.deliveries)=="table" then
                     for _,delivery in ipairs(fact.deliveries) do
-                        if type(delivery)=="table" and delivery.to==familyKey and delivery.channel=="family" and type(delivery.via)=="string" and fromFamily[delivery.via] then
-                            witnessed=true break
+                        if type(delivery)=="table" and delivery.to==familyKey and delivery.channel=="target" and delivery.via=="" then
+                            delivered=true break
                         end
                     end
                 end
-                if witnessed then
-                    info.count+=1
-                    if not info.fact then
-                        info.fact=fact.id
-                        info.frontId=targetId
-                        info.frontName=PROPS[targetId][1]
-                    end
-                    if info.count*F.memoryBiasPerFact>=F.memoryBiasCap then break end
+                if delivered then
+                    qualifies=true kind="grievance"
+                    targetId,targetName=frontInfo(fact.place)
                 end
+            end
+            if qualifies then
+                info.count+=1
+                if not info.fact then
+                    info.fact=fact.id
+                    info.kind=kind
+                    info.frontId=targetId
+                    info.frontName=targetName
+                    if kind=="grievance" then
+                        info.reason=if targetName then "They remember you taking "..targetName.."." else "They remember what you did."
+                    else
+                        info.reason="They remember you defending "..targetName.."."
+                    end
+                end
+                if info.count*F.memoryBiasPerFact>=F.memoryBiasCap then break end
             end
         end
     end
@@ -614,8 +645,8 @@ function F.daily(w,C,f,now,events)
             f.attacks[target]={gang=attacker,deadline=now+86400,stolen=stolen}
             local text=C.groups[attacker].label.." are attacking "..PROPS[target][1].."! Defend it before noon tomorrow. "..F.money(stolen).." of dirty cash was stolen."
             local info=influence[attacker]
-            if info and info.bonus>0 and info.fact and info.frontName then
-                local reason="They remember you defending "..info.frontName.."."
+            if info and info.bonus>0 and info.fact and info.reason then
+                local reason=info.reason
                 text..=" "..reason
                 local decisionId=nil
                 if type(w.memory)=="table" and type(Memory)=="table" and type(Memory.recordDecision)=="function" then

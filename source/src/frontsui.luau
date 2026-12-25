@@ -5,6 +5,8 @@
 local cliModule=require
 local Fronts=if type(vise)=="table" then require("inperpetuity_fronts") else cliModule("./fronts")
 local F=Fronts.fronts or Fronts
+local MemoryBook=if type(vise)=="table" then require("inperpetuity_memory") else cliModule("./memory")
+local Memory=MemoryBook.memory or MemoryBook
 -- Explicit read-only view of the simulation contract used by the interface.
 local PROPS=F.catalog
 local KINDS=F.kinds
@@ -631,7 +633,22 @@ function F.attackGang(w,C,id,call)
     f.up[id]=nil
     f.attacks[id]=nil
     F.adjustRelation(w,owner,C.player,-15)
-    return true,"Took "..p[1].." from "..C.groups[owner].label.." for "..F.money(fee).." in operation costs. It is now yours."
+    local factId
+    if type(w.memory)=="table" and type(Memory)=="table" and type(Memory.emit)=="function" then
+        local okEmit,id=pcall(function()
+            return Memory.emit(w.memory,{
+                type="grievance",
+                at=math.floor(w.t),
+                actor=Memory.family(C.player),
+                target=Memory.family(owner),
+                place=Memory.place(id),
+                note="Lost the front",
+                value=-1,
+            })
+        end)
+        if okEmit and type(id)=="number" then factId=id end
+    end
+    return true,"Took "..p[1].." from "..C.groups[owner].label.." for "..F.money(fee).." in operation costs. It is now yours.",factId
 end
 function F.actions(w,C,id)
     local f=F.ensure(w,C)
@@ -876,11 +893,12 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
             return
         end
         a.confirm=nil
-        local ok,msg
+        local ok,msg,factId,wasAttack
         if rt and rt.noSave then
             ok=false msg="Storage unavailable. Actions are paused until the campaign can save."
         elseif f.estate[id] then
-            ok,msg=F.attackGang(w,C,id,call)
+            wasAttack=true
+            ok,msg,factId=F.attackGang(w,C,id,call)
         else
             ok,msg=F.buy(w,id,call)
         end
@@ -889,6 +907,7 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
             if S and S.say then S.say(w,"Fronts",msg) end
             if save then save() end
         end
+        if wasAttack then return {action="Attack",id=id,ok=ok,fact=factId} end
     end
 end
 function F.view(v,ui,w,S,C,rt,cfg)

@@ -193,10 +193,11 @@ local function builtin(name,code,valence,gravity,channels,place,targets)
     local d,err=defineType({name=name,code=code,valence=valence,gravity=gravity,channels=channels,place=place,targets=targets})
     assert(d,err)
 end
--- Favor and grievance stay personal; public acts reach crew and district;
--- betrayal and loss travel widely because their gravity is high.
+-- Favor stays personal. Grievance keeps the same channels but may target a
+-- person or a family: actor is the offender, target is who keeps the grudge.
+-- Public acts reach crew and district; betrayal and loss travel widely.
 builtin("favor","F",2,1,{"kin","family"},false,{"person"})
-builtin("grievance","G",-1,1,{"kin","family"},false,{"person"})
+builtin("grievance","G",-1,1,{"kin","family"},false,{"person","family"})
 builtin("defended","D",1,2,{"family","district"},true,{"place"})
 builtin("betrayal","B",-2,3,{"kin","family","district"},false,{"person"})
 builtin("humiliation","H",-1,2,{"family","district"},false,{"person"})

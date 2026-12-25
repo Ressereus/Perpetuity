@@ -92,7 +92,7 @@ fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_fronts.luau'),fronts);
 // simulation table. Keep them in their own module so the rules stay headless.
 // The source module is also required directly by standalone tests ("../src/frontsui");
 // its packaged fallback resolves the generated library beside it.
-const frontsuiSource=section("FrontsUI","frontsui").replace('cliModule("./fronts")','cliModule("./inperpetuity_fronts")');
+const frontsuiSource=section("FrontsUI","frontsui").replace('cliModule("./fronts")','cliModule("./inperpetuity_fronts")').replace('cliModule("./memory")','cliModule("./inperpetuity_memory")');
 const frontsui=compact((frontsuiSource+'\nreturn FrontsUI\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
 if(Buffer.byteLength(frontsui)>contracts.maxBytes) throw Error("VISE fronts interface module size limit exceeded: "+Buffer.byteLength(frontsui));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_fronts_ui.luau'),frontsui);

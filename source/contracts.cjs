@@ -30,7 +30,7 @@ const modules={
   fronts_ui:{
     file:"lib/inperpetuity_fronts_ui.luau",
     role:"Fronts interface: bank bridge, purchases, pins, menus, notices and native door leases. Extends the simulation table through its public fields.",
-    requires:["fronts"],
+    requires:["fronts","memory"],
   },
   markers:{
     file:"lib/inperpetuity_markers.luau",
