@@ -43,6 +43,12 @@ const modules={
     requires:[],
     maxBytes:maxBytes,
   },
+  causality:{
+    file:"lib/inperpetuity_causality.luau",
+    role:"Pure headless player-feedback presenter: turns typed facts, witness reports, rumours and motivated decisions into bounded readable lines for toast, feed, news, menus and chronicle. Exports the presenter table.",
+    requires:[],
+    maxBytes:maxBytes,
+  },
   people:{
     file:"lib/inperpetuity_people.luau",
     role:"People and world facade. Re-exports options, the extended fronts table and the other shared libraries.",

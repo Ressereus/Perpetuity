@@ -15,6 +15,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_fronts_ui.luau` | Fronts interface: bank bridge, menus, pins, notices, doors | `fronts` |
 | `lib/inperpetuity_markers.luau` | Map marker controller `{mapMarkers}` | — |
 | `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
+| `lib/inperpetuity_causality.luau` | Pure causal feedback presenter: facts, reports, decisions → bounded player-readable lines | — |
 | `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui` |
 | `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts` |
 | `lib/inperpetuity_ui.luau` | `Display` renderer | `crew`, `people`, `content` |

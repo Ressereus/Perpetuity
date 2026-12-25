@@ -109,6 +109,12 @@ const memory=compact((section("Memory","memory")+'\nreturn Memory\n').replace(/^
 if(Buffer.byteLength(memory)>contracts.maxBytes) throw Error("VISE memory module size limit exceeded: "+Buffer.byteLength(memory));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_memory.luau'),memory);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_memory.luau'),memory);
+// Causal feedback is pure too: memory facts and decisions enter as plain
+// records, bounded player-readable lines leave. No UI or VISE dependency.
+const causality=compact((section("Causality","causality")+'\nreturn Causality\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+if(Buffer.byteLength(causality)>contracts.maxBytes) throw Error("VISE causality module size limit exceeded: "+Buffer.byteLength(causality));
+fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_causality.luau'),causality);
+fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_causality.luau'),causality);
 // Keep all sources below VISE's 256 KiB per-file limit.
 fs.cpSync(path.join(__dirname,"art/InPerpetuityAudio"),path.join(base,"scripts/InPerpetuityAudio"),{recursive:true});
 const packaged=compact(s.replace(/^[ \t]*--(?! Perpetuity)[^\n]*\n/gm,'').replace(/^[ \t]+/gm,'')
@@ -133,7 +139,7 @@ for(const [name,spec] of Object.entries(contracts.modules)){
 let tests=fs.readFileSync(path.join(__dirname,'tests/campaign.luau'),'utf8')
 .replace('require("../src/sim")','Systems').replace('require("../src/catalog")','World').replace('require("../src/config")','Settings');
 let full='local Systems,World,Settings,Start,Interface,Mail=table.unpack(require("../scripts/InPerpetuity"))\n'+tests;
-console.log('Luau bytes / main, people, content, crew, fronts, options, ui, markers, memory, frontsui:',...[packaged,library,content,personnel,fronts,options,ui,markers,memory,frontsui].map(x=>Buffer.byteLength(x)));
+console.log('Luau bytes / main, people, content, crew, fronts, options, ui, markers, memory, causality, frontsui:',...[packaged,library,content,personnel,fronts,options,ui,markers,memory,causality,frontsui].map(x=>Buffer.byteLength(x)));
 const bridge=path.join(__dirname,'tests/bridge.luau');
 if(!process.argv.includes('--release') && fs.existsSync(bridge)){
   let smoke=fs.readFileSync(bridge,'utf8');

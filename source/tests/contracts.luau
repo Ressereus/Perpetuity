@@ -142,6 +142,21 @@ test("Memory library is a self-contained headless {memory=M} contract",function(
 end)
 
 local people=require("../release/Perpetuity/scripts/lib/inperpetuity_people")
+local causality=require("../release/Perpetuity/scripts/lib/inperpetuity_causality")
+test("Causal feedback library is a pure bounded presenter",function()
+    assert(type(causality)=="table","causality must export its presenter table")
+    requireAll(causality,{"present","line","fact","report","decision","chain","aggregate","fromMemory"},"causality")
+    requireFields(causality,{"version","factKinds","tones","limits","defaultChannel"},"causality")
+    local lines=causality.present({id="m1",kind="defended",actor="p1",target="f1",place="l1",witnesses={"p2"}},
+        {channel="toast",names={p1="You",p2="Élodie",f1="Kolt",l1="Vespucci Arcade"}})
+    assert(#lines==1 and lines[1].title=="Front defended" and lines[1].tone=="positive")
+    assert(lines[1].body:find("Élodie saw it",1,true) and lines[1].body:find("Vespucci Arcade",1,true))
+    assert(type(causality.fromMemory({type="defended",id="m1",target="l1"}))=="table")
+    for _,name in ipairs({"draw","notify","syncPins","bank","mail","chronicle","people","runtime"}) do
+        assert(causality[name]==nil,"runtime method leaked into causality: "..name)
+    end
+end)
+
 test("People facade re-exports options, display data and the extended fronts table",function()
     requireFields(people,{"features","options","neighborhoods","siteView","funds","brand","mapKey","atlas","fronts","orders","injuries","figure","people","ambient","localSpawns"},"people facade")
     assert(people.fronts==frontsui.fronts,"people.fronts must be the extended interface table")
@@ -151,4 +166,4 @@ test("People facade re-exports options, display data and the extended fronts tab
     assert(type(people.people)=="function","people renderer must be callable")
 end)
 
-print(string.format("All %d Chantier 0 module contract tests passed",passed))
+print(string.format("All %d module contract tests passed",passed))
