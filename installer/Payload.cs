@@ -1,6 +1,6 @@
 ﻿internal static class Payload { internal static readonly string[,] Files = new string[,] {
   { @"Files\Perpetuity\plugins\InPerpetuity.asi", "b9d067c0e66b877af9a40c2e5c68c649c6f3bc024853e4b392a3086c0f5fa66b" },
-  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "cc217b3ec389fcf7b03b0bc8379865c81fef795a1d44c173748c04b4faf32b7e" },
+  { @"Files\Perpetuity\scripts\InPerpetuity.luau", "4fb67fdd2a76fe6fe7c962dac9f9200589ae3de70add43d9e651998819efe4e5" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\death.wav", "c7f427f457aeef7e2f9313d10f2e401bbee09b596dec5a6194e3d0d0cfa785ba" },
@@ -17,8 +17,8 @@
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "1511d3a8b5025572360798e1ab271cd1e6c97ba0b11d0ab27084229e4c3ec831" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "9fc7bb2807acd949592d3e946a9d0426b169a5c6be57c4f3506dd3a0d533da50" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "11df236390adf0a2cda40afabc2e34f95e077372b061b041f874bbb3b378eccc" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "29f1e6f77a1fedf72bf5113bfb09789b3188c88c6e1f5242219d08e54348d7bd" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "366fa0c4ad485e8ee77ec75b8a0739d57a799c8a3f4baa38fc419715cc064116" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "41e124b940c5e51b603362e5bc51e920e0f43681ec0cc95d24963835948005bf" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "12fbdd234b572a712732bd9271485e2dfd3c8d02bc93b4651e458c52cfd0944b" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_markers.luau", "8fba615f531e45064ff97eaf136bcd41998b71aa5a1478462484729a4e4015f8" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "2463983c7e99c2276471c5c8cfaf60975f376214fbf90a3d87bb6c27b61101bb" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_memory.luau", "e8f212de9c27406db7b18d6cb2bb9f9269a55c2f54549ec108163b90c3a1c30b" },
@@ -63,6 +63,7 @@
   { @"Files\VISE\vise_core.dll", "db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e" },
   { @"Files\VISE\xinput1_4.dll", "bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d" },
 };}
+
 
 
 
