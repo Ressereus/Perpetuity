@@ -11,7 +11,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `InPerpetuity.luau` | Runtime orchestrator | `crew`, `people`, `content`, `ui`, `markers`, `memory` |
 | `lib/inperpetuity_crew.luau` | Personnel, economy, catalogue, journal | — |
 | `lib/inperpetuity_options.luau` | `{features, options}` | — |
-| `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | — |
+| `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | `memory` |
 | `lib/inperpetuity_fronts_ui.luau` | Fronts interface: bank bridge, menus, pins, notices, doors | `fronts` |
 | `lib/inperpetuity_markers.luau` | Map marker controller `{mapMarkers}` | — |
 | `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
@@ -27,7 +27,8 @@ packing, ownership rules, daily rival moves, laundering, payouts and the pure
 HUD card presenter `F.card`. It reads no global `vise`, calls no native
 function and never calls the interface. Its inputs are the state table, the
 world catalogue and explicit callbacks. It exports the table `F` through
-`{fronts=F}`.
+`{fronts=F}`. The packaged fronts library requires `inperpetuity_memory`; the
+source module falls back to `require("./memory")` for standalone tests.
 
 The interface lives in `src/frontsui.luau` and reads only these public
 simulation fields:
@@ -40,10 +41,11 @@ simulation fields:
   `securityCost`, `upkeepOf`, `upkeep`, `defense`, `playerForce`, `protect`,
   `gangAssets`, `gangFronts`, `ownerOf`, `pick`, `relation`,
   `adjustRelation`, `valid`, `pack`, `unpack`, `steal`, `daily`, `payNoon`,
-  `earn`, `lose`, `summary`, `accrue`, `noonWait`, `card`;
+  `earn`, `lose`, `summary`, `accrue`, `noonWait`, `card`, `memoryBias`,
+  `attackWeight`;
 - limits and identity: `cashCap`, `sellShare`, `noonSecond`, `trickle`,
   `startFunds`, `theftShare`, `guardCost`, `guardWage`, `bankBucket`,
-  `maxLevel`, `rentRate`.
+  `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`.
 
 The interface adds the bank bridge, purchases and sales, guards, attacks,
 menus, pins, notices, save wiping and native door leases. It returns the same
@@ -66,6 +68,10 @@ Rules for changes:
 5. Money moves between the fronts' dirty reservoirs, clean balance, pending
    BuckMe payout and arrears. `F.accrue` may only mint strip receipts; rents
    and base income enter at noon; fees and upkeep are the only expenses.
+6. The daily attacker choice may read `w.memory` only through the pure
+   `memoryBias`/`attackWeight` rules. Memory never changes the RNG sequence:
+   with an absent, empty, packed or corrupt memory the legacy weights and the
+   event text are byte-for-byte unchanged.
 
 ## Map markers
 
@@ -86,8 +92,9 @@ only module-level state is the fact-type catalogue extended by
 `M.new` or `M.unpack`; `M.pack` returns one bounded canonical string.
 
 The campaign owns one memory in `w.memory`. `S.new` creates it, `S.update`
-settles it once per tick and `Mail.storage`/`Mail.restore` persist it. No
-gameplay module emits facts or reads memory for a decision yet.
+settles it once per tick and `Mail.storage`/`Mail.restore` persist it.
+`F.daily` reads family rings to bias the daily attacker choice; emitting the
+first facts remains the runtime's job.
 
 ### Campaign lifecycle
 
@@ -222,6 +229,36 @@ The contract test loads `lib/inperpetuity_memory.luau` directly,
 `tests/memory-campaign.luau` covers campaign creation, tick settling,
 old-save migration, save/restore and corrupt-memory refusal.
 
+### First memory-driven decision: daily attacker weights
+
+`F.daily` adds a bounded integer bonus to each rival family's attacker weight
+from the facts retained in that family's memory ring:
+
+`weight(family) = 1 + max(0, -F.relation(w, family, C.player)) + memoryBias(w, C, family)`
+
+`memoryBias` is `min(6, 2 * count)`. A fact counts only when all of these
+hold: the live `w.memory` is a valid Memory state (`M.valid` succeeds), the
+fact is in `M.recent(w.memory, M.family(family))`, its type is `defended`,
+its actor is `M.family(C.player)`, its target is a known front `l<id>` with
+`1 <= id <= #F.catalog`, and the family ring received it through a `family`
+delivery from a witness whose `family` is that same family. Grievances,
+betrayals, facts delivered only to another family, another district, another
+actor, pending facts, evicted facts and packed/corrupt memories contribute
+zero. `M.recent` returns newest first, so the newest relevant fact supplies
+the explanation and the `fact` id. The cap means at most three facts count.
+
+When the chosen attacker has a positive bonus, the existing `"War"` event
+keeps its `who`, `text` and `signal` fields and its existing sentences, then
+appends `They remember you defending <front name>.` (the front name comes
+from `F.catalog[targetId][1]`, never a raw entity id). The same event carries
+the optional structured fields `cause="memory"`, `reason=<that sentence>`
+and `fact=<newest relevant fact id>`. Without a positive bonus those three
+fields are absent. `F.daily` never calls `F.pick` for memory and never
+mutates `w.memory`; the RNG sequence is identical with or without memory.
+`S.update` still copies only `who`, `text` and `signal` into the campaign
+feed, so existing consumers are unaffected; the structured fields remain on
+the event tables returned by `F.daily`/`F.accrue`.
+
 ## Options and display
 
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
@@ -241,6 +278,6 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   verifies save/restore and mid-run resume.
 - Run the headless suites after `node source/build.cjs --release`:
   `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
-  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/memory-decision.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
   `luau source/tests/fronts.luau`.

@@ -25,7 +25,7 @@ const modules={
   fronts:{
     file:"lib/inperpetuity_fronts.luau",
     role:"Fronts, homes and garages data plus the headless simulation. Exports {fronts=F}; F has no VISE callback or menu method.",
-    requires:[],
+    requires:["memory"],
   },
   fronts_ui:{
     file:"lib/inperpetuity_fronts_ui.luau",

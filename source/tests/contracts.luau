@@ -30,13 +30,13 @@ local simulationFunctions={
     "attackCost","securityCost","upkeepOf","upkeep","defense","playerForce",
     "protect","gangAssets","gangFronts","ownerOf","pick","relation",
     "adjustRelation","valid","pack","unpack","steal","daily","payNoon","earn",
-    "lose","summary","accrue","noonWait","card",
+    "lose","summary","accrue","noonWait","card","memoryBias","attackWeight",
 }
 local simulationFields={
     "catalog","kinds","homes","garages","rentRate","homeHasGarage",
     "homeDistrictValues","homeFilterDefs","defaultHomeFilters","cashCap",
     "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost",
-    "guardWage","bankBucket","maxLevel",
+    "guardWage","bankBucket","maxLevel","memoryBiasPerFact","memoryBiasCap",
 }
 -- Everything below belongs to the interface and must not leak into the
 -- headless library. Runtime callbacks are never part of the simulation.

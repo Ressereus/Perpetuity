@@ -84,7 +84,7 @@ const ui=compact(uiSource.replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,
 if(Buffer.byteLength(ui)>262144) throw Error("VISE interface module size limit exceeded: "+Buffer.byteLength(ui));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_ui.luau'),ui);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_ui.luau'),ui);
-const fronts=compact((section("FrontsData","frontscatalog")+section("HomeData","homecatalog")+section("GarageData","garagecatalog")+section("Fronts","fronts")+'\nreturn {fronts=Fronts}\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+const fronts=compact((section("FrontsData","frontscatalog")+section("HomeData","homecatalog")+section("GarageData","garagecatalog")+section("Fronts","fronts").replace('cliModule("./memory")','cliModule("./inperpetuity_memory")')+'\nreturn {fronts=Fronts}\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
 if(Buffer.byteLength(fronts)>262144) throw Error("VISE fronts module size limit exceeded: "+Buffer.byteLength(fronts));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_fronts.luau'),fronts);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_fronts.luau'),fronts);

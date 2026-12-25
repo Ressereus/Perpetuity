@@ -4,6 +4,9 @@
 -- a fee. The clean net waits for the daily noon BuckMe credit. Strip clubs
 -- also generate dirty receipts; all other fronts only launder.
 -- Catalogue adapted from extralifemike/gta6-rent-mod v1.0.
+local cliModule=require
+local MemoryBook=if type(vise)=="table" then require("inperpetuity_memory") else cliModule("./memory")
+local Memory=MemoryBook.memory or MemoryBook
 local F={}
 local BANK=0x545AA73A
 local SELL_SHARE=.5
@@ -27,6 +30,8 @@ F.guardCost=GUARD_COST
 F.guardWage=GUARD_WAGE
 F.bankBucket=BANK
 F.maxLevel=MAX_LEVEL
+F.memoryBiasPerFact=2
+F.memoryBiasCap=6
 -- rate: percentage of every dirty reservoir washed per cycle.
 -- fee: percentage kept by the front. trade: price divisor for dirty receipts
 -- generated each cycle (strip clubs only).
@@ -482,6 +487,71 @@ end
 local function event(events,who,text,signal)
     if events then table.insert(events,{who=who,text=text,signal=signal}) end
 end
+local function eventWith(events,who,text,signal,extra)
+    if events then
+        local row={who=who,text=text,signal=signal}
+        row.cause=extra.cause
+        row.reason=extra.reason
+        row.fact=extra.fact
+        table.insert(events,row)
+    end
+end
+-- Memory read for the daily attacker weights. Only a valid live memory is
+-- consulted; a missing, packed or corrupt memory contributes zero. A family
+-- counts a defended front only when the fact was delivered to its ring by a
+-- witness belonging to that same family and the actor is the player family.
+local function memoryInfluence(w,C,family)
+    local info={bonus=0,count=0}
+    local mem=w.memory
+    if type(mem)~="table" or type(mem.rings)~="table" or type(mem.facts)~="table" then return info end
+    if type(Memory)~="table" or type(Memory.valid)~="function" or type(Memory.recent)~="function" or type(Memory.family)~="function" then return info end
+    local validOk,valid=pcall(Memory.valid,mem)
+    if not validOk or not valid then return info end
+    local familyKey=Memory.family(family)
+    local playerKey=Memory.family(C.player)
+    if type(familyKey)~="string" or type(playerKey)~="string" then return info end
+    local recentOk,recent=pcall(Memory.recent,mem,familyKey)
+    if not recentOk or type(recent)~="table" then return info end
+    for _,fact in ipairs(recent) do
+        if type(fact)=="table" and fact.type=="defended" and fact.actor==playerKey and type(fact.target)=="string" then
+            local raw=fact.target:match("^l([1-9]%d*)$")
+            local targetId=raw and tonumber(raw)
+            if targetId and targetId>=1 and targetId<=#PROPS and PROPS[targetId] then
+                local witnessed=false
+                if type(fact.witnesses)=="table" and type(fact.deliveries)=="table" then
+                    local fromFamily={}
+                    for _,witness in ipairs(fact.witnesses) do
+                        if type(witness)=="table" and type(witness.person)=="string" and witness.family==familyKey then
+                            fromFamily[witness.person]=true
+                        end
+                    end
+                    for _,delivery in ipairs(fact.deliveries) do
+                        if type(delivery)=="table" and delivery.to==familyKey and delivery.channel=="family" and type(delivery.via)=="string" and fromFamily[delivery.via] then
+                            witnessed=true break
+                        end
+                    end
+                end
+                if witnessed then
+                    info.count+=1
+                    if not info.fact then
+                        info.fact=fact.id
+                        info.frontId=targetId
+                        info.frontName=PROPS[targetId][1]
+                    end
+                    if info.count*F.memoryBiasPerFact>=F.memoryBiasCap then break end
+                end
+            end
+        end
+    end
+    info.bonus=math.min(F.memoryBiasCap,info.count*F.memoryBiasPerFact)
+    return info
+end
+function F.memoryBias(w,C,family)
+    return memoryInfluence(w,C,family).bonus
+end
+function F.attackWeight(w,C,family)
+    return 1+math.max(0,-F.relation(w,family,C.player))+memoryInfluence(w,C,family).bonus
+end
 -- One slow rival move per game day: income, at most one purchase, then at
 -- most one attack (on the player or between gangs). AI never erases the last
 -- asset of another gang; only the player can do that.
@@ -525,10 +595,12 @@ function F.daily(w,C,f,now,events)
                 r-=PROPS[id][7]
                 if r<=0 then target=id break end
             end
-            local weights,sum={},0
+            local weights,sum,influence={},0,{}
             for _,family in ipairs(C.rivals) do
-                local wgt=1+math.max(0,-F.relation(w,family,C.player))
+                local info=memoryInfluence(w,C,family)
+                local wgt=1+math.max(0,-F.relation(w,family,C.player))+info.bonus
                 weights[family]=wgt
+                influence[family]=info
                 sum+=wgt
             end
             local pick=F.pick(f,sum)
@@ -539,7 +611,15 @@ function F.daily(w,C,f,now,events)
             end
             local stolen=F.steal(f,THEFT)
             f.attacks[target]={gang=attacker,deadline=now+86400,stolen=stolen}
-            event(events,"Fronts",C.groups[attacker].label.." are attacking "..PROPS[target][1].."! Defend it before noon tomorrow. "..F.money(stolen).." of dirty cash was stolen.", "War")
+            local text=C.groups[attacker].label.." are attacking "..PROPS[target][1].."! Defend it before noon tomorrow. "..F.money(stolen).." of dirty cash was stolen."
+            local info=influence[attacker]
+            if info and info.bonus>0 and info.fact and info.frontName then
+                local reason="They remember you defending "..info.frontName.."."
+                text..=" "..reason
+                eventWith(events,"Fronts",text,"War",{cause="memory",reason=reason,fact=info.fact})
+            else
+                event(events,"Fronts",text,"War")
+            end
         end
     elseif roll<=35 then
         local candidates={}
