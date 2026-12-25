@@ -423,8 +423,8 @@ keep normal prices and identical fingerprints.
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
 dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
 `tabCount`, `noticeCount`, `draw`, `bases`). The people facade re-exports both.
-`Display.order` is `{1,3,11,4,5,6,8,9,10,7}`: Contracts, Crew, Bases, Map,
-People, News, Fronts, Living, Tests, Options. `Display.tabCount` is 10 and the
+`Display.order` is `{1,4,6,5,3,9,11,8,7,10}`: Contracts, Map, News, People,
+Crew, Living, Bases, Fronts, Options, Tests. `Display.tabCount` is 10 and the
 navigation bar draws ten icons and labels between its shoulder hints.
 
 ## Bases presenter

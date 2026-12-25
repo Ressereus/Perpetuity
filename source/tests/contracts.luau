@@ -118,7 +118,8 @@ test("Display library exports the renderer directly",function()
     requireAll(Display,{"useGroups","draw"},"Display")
     assert(type(Display.order)=="table" and type(Display.tabCount)=="number" and type(Display.noticeCount)=="number")
     assert(type(Display.bases)=="table" and type(Display.bases.project)=="function","Display.bases must expose the pure project presenter")
-    assert(Display.tabCount==10 and table.find(Display.order,11),"Bases is the tenth tab")
+    assert(Display.tabCount==10 and table.concat(Display.order,",")=="1,4,6,5,3,9,11,8,7,10",
+        "menu order must be Contracts, Map, News, People, Crew, Living, Bases, Fronts, Options, Tests")
 end)
 
 local memory=require("../release/Perpetuity/scripts/lib/inperpetuity_memory")

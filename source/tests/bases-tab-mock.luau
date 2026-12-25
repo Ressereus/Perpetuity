@@ -2988,26 +2988,30 @@ local function noTruncated()
     for _,s in ipairs(drawn) do assert(not s:find("...",1,true),"truncated text: "..s) end
 end
 
--- 1. Public order: Bases is the third tab, between Crew (3) and Map (4).
+-- 1. Public order: Contracts, Map, News, People, Crew, Living, Bases, Fronts, Options, Tests.
 assert(type(Interface.bases)=="table" and type(Interface.bases.project)=="function","Display.bases.project missing")
 assert(Interface.tabCount==10,"Bases brings the tab count to 10")
 local pos={}
 for k,v in ipairs(Interface.order) do pos[v]=k end
-assert(pos[11] and pos[3] and pos[4] and pos[11]==pos[3]+1 and pos[4]==pos[11]+1,"Bases must sit between Crew and Map")
-assert(pos[10] and pos[7] and pos[10]<pos[7],"Tests stays before Options")
-print("PASS Bases order 1,3,11,4,5,6,8,9,10,7 / tabCount 10")
+assert(table.concat(Interface.order,",")=="1,4,6,5,3,9,11,8,7,10","menu order changed")
+assert(pos[1]==1 and pos[4]==2 and pos[6]==3 and pos[5]==4 and pos[3]==5,"first five tabs out of order")
+assert(pos[9]==6 and pos[11]==7 and pos[8]==8 and pos[7]==9 and pos[10]==10,"last five tabs out of order")
+assert(pos[11]==pos[9]+1 and pos[8]==pos[11]+1,"Bases must sit between Living and Fronts")
+assert(pos[10]==10 and pos[7]==9,"Tests is last, after Options")
+print("PASS Bases order 1,4,6,5,3,9,11,8,7,10 / tabCount 10")
 
 -- 2. Keyboard navigation reaches the tab, shows the useful empty state and returns.
 tap("F3")
 assert(view.open and view.tab==1 and view.tabs)
-tap("E") assert(view.tab==3 and view.tabs)
-tap("E") assert(view.tab==11 and view.tabs,"E must reach Bases after Crew")
+tap("E") assert(view.tab==4 and view.tabs,"E must reach Map right after Contracts")
+for _=1,5 do tap("E") end -- News, People, Crew, Living, then Bases.
+assert(view.tab==11 and view.tabs,"E must reach Bases after Living")
 assert(view.back=="Close")
 assert(view.bases and #view.bases.rows==0 and view.bases.summary.held==0)
 sees("No operations yet")
 sees("Bases held") sees("Gross / cycle") sees("Crew reserves")
 noTruncated()
-tap("Q") assert(view.tab==3 and view.tabs,"Q returns to Crew")
+tap("Q") assert(view.tab==9 and view.tabs,"Q returns to Living")
 tap("E") assert(view.tab==11 and view.tabs)
 tap("DOWN")
 assert(view.open and view.tab==11 and not view.tabs and view.bases)
@@ -3112,7 +3116,7 @@ local function chooseAction(id)
 end
 
 tap("F3")
-for _=1,2 do tap("E") end
+for _=1,6 do tap("E") end -- Map, News, People, Crew, Living, Bases.
 assert(view.tab==11 and view.tabs)
 tap("DOWN")
 assert(not view.tabs and view.bases)
@@ -3271,8 +3275,9 @@ print("PASS Back closes action menu, then list, then tab")
 -- Cross opens actions, Circle backs out. No keyboard is used here.
 tap("F3")
 assert(view.open and view.tab==1)
-tap("RB") assert(view.tab==3 and not view.tabs)
-tap("RB") assert(view.tab==11 and not view.tabs and view.bases,"RB must reach Bases and enter it")
+tap("RB") assert(view.tab==4 and view.tabs,"RB reaches Map first and stays on the tab bar")
+for _=1,5 do tap("RB") end -- News, People, Crew, Living, then Bases.
+assert(view.tab==11 and not view.tabs and view.bases,"RB must reach Bases and enter it")
 assert(view.bases.rows[view.bases.sel].id==siteC)
 tap("DPAD_DOWN")
 assert(view.bases.rows[view.bases.sel].id==siteD)
@@ -3452,7 +3457,7 @@ assert(not view.tabs and view.bases)
 tap("RIGHT")
 assert(view.bases.action==1)
 tap("E")
-assert(view.tab==4 and view.bases==nil,"leaving Bases must clear its ephemeral state")
+assert(view.tab==8 and view.bases==nil,"leaving Bases must clear its ephemeral state")
 tap("Q")
 assert(view.tab==11 and view.tabs and view.bases and view.bases.msg==nil and view.bases.sel==1 and view.bases.action==nil,"returning to Bases must start fresh")
 local savedProjection=Mail.storage(w)
@@ -3614,7 +3619,7 @@ tap("F3")
 assert(not view.open)
 tap("F3")
 assert(view.open and view.tab==1)
-tap("E")
+for _=1,4 do tap("E") end -- Map, News, People, Crew.
 assert(view.tab==3 and view.tabs)
 tap("DOWN")
 assert(view.open and view.tab==3 and not view.tabs and view.team,"Crew tab must open its team panel")

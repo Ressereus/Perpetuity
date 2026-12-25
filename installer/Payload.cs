@@ -1,5 +1,5 @@
 ﻿internal static class Payload { internal static readonly string[,] Files = new string[,] {
-  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "1eea0c7833e31328de7f311476add5ed252008c9ed3da72a3983cfabd4e3d876" },
+  { @"Files\Perpetuity\plugins\InPerpetuity.asi", "1246750d3426daa2da84c2a5bdeb6550865453bd9cab9e1bffe78e1f5114f65f" },
   { @"Files\Perpetuity\scripts\InPerpetuity.luau", "8faf94023c8c4b642a11a331a7c3894c28111f83b07d6389d208136e8b8babe6" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\betrayal.wav", "98049d1e8117e780761f7580210571afb1bf0f507654d8d8afd43cab4cd872ec" },
   { @"Files\Perpetuity\scripts\InPerpetuityAudio\contract.wav", "10b2c8a73565aec91d2fe1185b00d99e35cb0f0c5a3e128a78743bf94be66197" },
@@ -18,7 +18,7 @@
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "9fc7bb2807acd949592d3e946a9d0426b169a5c6be57c4f3506dd3a0d533da50" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "41b6daca1239a6eef27678451ec213f81fbb3405c282a007e3d16e115a3ccdf6" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "bc759c35822cc317914d7d039f75e1550480e1e05855cb642754c940e49a97e9" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "c0c720f7fcdbf55ea44d113f115a95d8a429f887b08e473b22906d3ad5bf40eb" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "0427d5d25eda2bfa6fe28bc795a3d886c9f7c8888a1527dfb94d9125ed5b7b63" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_markers.luau", "8fba615f531e45064ff97eaf136bcd41998b71aa5a1478462484729a4e4015f8" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "f3e183d53d239fafa17bbc2a0ca387d343d6302e70f10ba612d5d7c13f539152" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_memory.luau", "d99d61ec490e64d332639ef181afaaac658f5851a8d59be84496b07bdbe286c6" },
@@ -63,6 +63,7 @@
   { @"Files\VISE\vise_core.dll", "db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e" },
   { @"Files\VISE\xinput1_4.dll", "bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d" },
 };}
+
 
 
 

@@ -46,7 +46,7 @@ end
 local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living",[10]="Tests",[11]="Bases"}
 local categories={"All","Gang members","Civilians","Animals","Dead","Rivals"}
 local categoryWidths={65,161,109,107,81,122}
-Display.order={1,3,11,4,5,6,8,9,10,7}
+Display.order={1,4,6,5,3,9,11,8,7,10}
 Display.tabCount=#Display.order
 Display.noticeCount=4
 local portrait={}

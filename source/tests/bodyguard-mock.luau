@@ -3054,7 +3054,7 @@ bgBase.head=S.newMember(w,World.player)
 bgBase.paidAt,bgBase.since=w.t,w.t
 S.city.track(w,1)
 local initial=ids
-tap("F3") tap("RB")
+tap("F3") for _=1,4 do tap("RB") end -- Map, News, People, Crew.
 assert(view.team.tab==2 and view.team.n==3 and view.team.rows[3].tag=="Foreman" and view.team.budget.count==2)
 assert(view.team.title==first.name and view.primary=="Manage" and not S.guard.active())
 sees("Maximum accuracy")
@@ -3516,7 +3516,7 @@ advance(7)
 assert(not member and not S.guard.active() and first.fallen and not S.crew.find(w,first.uid))
 assert(not findMarker("Bodyguard - "),"dead bodyguard left a marker")
 assert(entities[h] and entities[h].dead and S.crew.find(w,second.uid)==second and not changedGroup)
-tap("F3") for _=1,4 do tap("RB") end
+tap("F3") for _=1,3 do tap("RB") end -- Map, News, People.
 local seen=0
 for _,row in ipairs(view.people) do
     if row.uid==first.uid then

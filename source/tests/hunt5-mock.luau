@@ -2989,7 +2989,7 @@ local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
 local function enter(k) advance(1,k) advance(1) end
 local function gameplay()
-    enter("F3") enter("Q")
+    enter("F3") enter("Q") enter("Q") -- Contracts > Tests > Options.
     if view.tabs then enter("DOWN") end
     assert(view.selected==1 and view.settings[1][1]=="Gameplay")
     enter("ENTER")
@@ -2999,7 +2999,7 @@ end
 do
     local respond=assert(listeners["inperpetuity.update.result"])
     local function updates()
-        enter("F3") enter("Q")
+        enter("F3") enter("Q") enter("Q") -- Contracts > Tests > Options.
         if view.tabs then enter("DOWN") end
         for _=1,17 do enter("DOWN") end
         assert(view.selected==18 and view.update and view.settings[18][1]=="Check for updates")
@@ -3361,7 +3361,7 @@ if not lethal then
     cfg.encounters=false
     print("PASS search keeps the original party and tension without street events, extra people or early identification")
     local journal=w.sightings
-    enter("F3") enter("Q")
+    enter("F3") enter("Q") enter("Q") -- Contracts > Tests > Options.
     if view.tabs then enter("DOWN") end
     for _=1,11 do enter("DOWN") end
     assert(view.selected==12 and #view.settings==20 and view.settings[12][1]=="Easy contract mode")
@@ -3431,7 +3431,7 @@ advance(4)
 assert(h.found,"binocular label didn't identify target")
 sees(j.name)
 enter("F3")
-for _=1,4 do enter("RB") end
+for _=1,3 do enter("RB") end -- Map, News, People.
 local present=false
 for _,person in ipairs(view.people or {}) do
     if person.uid==j.uid then
@@ -3445,7 +3445,7 @@ player.equipped=nil fov=55
 advance(3)
 assert(not table.find(drawn,j.name) and h.found)
 enter("F3")
-if view.tab==5 then for _=1,4 do enter("LB") end end
+if view.tab==5 then for _=1,3 do enter("LB") end end
 enter("DOWN") sees("GPS target") enter("F3")
 row.hurt=p
 advance(1)

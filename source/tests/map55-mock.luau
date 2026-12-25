@@ -2964,13 +2964,13 @@ for i,site in ipairs(World.sites) do if not site.retired then S.discover(w,i) en
 S.known=function(world,i) return world.bases[i]~=nil and not World.sites[i].retired end
 local function tap(k) advance(1,k) advance(1) end
 tap("F3")
-for _,tab in ipairs({1,3,11,4,5,6,8,9,10,7}) do
+for _,tab in ipairs({1,4,6,5,3,9,11,8,7,10}) do
     assert(view.tab==tab and view.tabs)
     assert(not table.find(drawn,"Families"))
     tap("E")
 end
 assert(view.tab==1)
-tap("RIGHT") tap("RIGHT") tap("RIGHT")
+tap("RIGHT") -- Map is the second tab, right after Contracts.
 assert(view.tab==4 and view.atlas and not view.atlas.selectedOwner)
 tap("DOWN")
 local owners=view.atlas.order

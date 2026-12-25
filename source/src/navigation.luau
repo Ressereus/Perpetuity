@@ -60,9 +60,9 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
         end
     end
     local x=266
-    -- Ten tabs share the bar between the two shoulder hints. Bases sits third,
-    -- between Crew and Map, with its own 84 px slot so the row still ends
-    -- before the right shoulder at x=1144.
+    -- Ten tabs share the bar between the two shoulder hints. Widths are keyed
+    -- by the stable tab id; the visible sequence comes from Display.order.
+    -- Summed in any order, the row still ends before the right shoulder at x=1144.
     local widths={[1]=110,[3]=72,[4]=62,[5]=92,[6]=76,[7]=96,[8]=84,[9]=92,[10]=64,[11]=84}
     local function center(index)
         local at=266
