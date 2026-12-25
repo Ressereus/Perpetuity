@@ -50,4 +50,28 @@ assert(cfg.testMode==true and w.options.testMode==true and w.options.sounds==fal
 
 -- The feature switches remain intact.
 assert(Features.on(w,"sites")==true and Features.on(w,"contracts")==true,"existing Gameplay switches still work")
+
+-- A campaign saved OFF keeps its own choice even before the runtime has
+-- copied it into cfg: the Options screen and the toggle read the campaign.
+local savedCfg=config()
+local saved=freshWorld()
+O.apply({option=17},saved,nil,savedCfg,nil,save,padInput,{})
+assert(saved.options.testMode==false and savedCfg.testMode==false)
+local reloaded=freshWorld()
+reloaded.options=table.clone(saved.options)
+O.load(reloaded,padInput,C)
+local staleCfg=config()
+assert(staleCfg.testMode==true,"the build default is still ON before runtime sync")
+assert(viewFor(reloaded,staleCfg).settings[17][2]=="Off","the persisted OFF choice must be displayed")
+O.apply({option=17},reloaded,nil,staleCfg,nil,save,padInput,{})
+assert(staleCfg.testMode==true and reloaded.options.testMode==true,"toggling from persisted OFF turns test mode ON")
+assert(viewFor(reloaded,staleCfg).settings[17][2]=="On")
+
+-- Older saves without the field use the build default; non-boolean values
+-- are discarded instead of leaking into the campaign options.
+local legacy=freshWorld()
+legacy.options.testMode="off"
+O.load(legacy,padInput,C)
+assert(legacy.options.testMode==nil)
+assert(viewFor(legacy,config()).settings[17][2]=="On","an older save follows the build default")
 print("All test mode settings checks passed")

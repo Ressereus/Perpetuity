@@ -104,6 +104,8 @@ function M.view(v,w,S,cfg,ui,slot,operations,padInput)
     v.slot=slot
     v.installed=installed
     local u=ui.updates
+    -- The campaign's saved choice wins; a campaign without one uses the build default.
+    local testMode=if type(o.testMode)=="boolean" then o.testMode else cfg.testMode~=false
     v.hotkeys,v.activeKey=padInput.hotkeys,padInput.keyName
     local seen=0
     for _,i in ipairs(operations) do if S.discovered(w,i) then seen+=1 end end
@@ -127,7 +129,7 @@ function M.view(v,w,S,cfg,ui,slot,operations,padInput)
         {"Menu and event sounds",if o.sounds~=false then "On" else "Off","Play a short sound when you open the menu, receive a contract or hear major news."},
         {"Map Key","Open","See which gang owns each crest and how to recognize raids, encounters and contract markers."},
         {"Menu hotkey",o.menuKey,"Choose the key that opens and closes Perpetuity in this save slot. The controller shortcut stays the same."},
-        {"Test mode",if cfg.testMode~=false then "On" else "Off","Temporarily divide the purchase prices of fronts, homes and garages by 1000 for manual testing. Resale values follow the price paid. Rent, upkeep and other costs stay unchanged."},
+        {"Test mode",if testMode then "On" else "Off","Temporarily divide the purchase prices of fronts, homes and garages by 1000 for manual testing. Resale values follow the price paid. Rent, upkeep and other costs stay unchanged."},
         {"Check for updates",u.state,u.hint},
         {"Restart mod",if ui.restartConfirm then "Confirm restart" else "Perpetuity",
             ui.restartError or (if ui.restartConfirm then "Restart now? Your campaign will be saved. Nearby characters may return in new positions. Go back to cancel."
@@ -174,7 +176,8 @@ function M.apply(ui,w,S,cfg,map,save,padInput,rt)
     elseif ui.option==13 then o.diagnostics=not o.diagnostics
     elseif ui.option==14 then o.sounds=not o.sounds
     elseif ui.option==17 then
-        local on=not (cfg.testMode~=false)
+        local current=if type(o.testMode)=="boolean" then o.testMode else cfg.testMode~=false
+        local on=not current
         cfg.testMode=on
         o.testMode=on
     else return end
