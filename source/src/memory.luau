@@ -830,8 +830,13 @@ function Memory.new(opts)
 end
 local EVENT_KEYS={type=true,at=true,target=true,actor=true,place=true,district=true,value=true,note=true,cause=true,witnesses=true}
 function Memory.emit(mem,event)
-    if type(mem)~="table" or mem.version~=1 then return nil,"invalid memory" end
-    if type(mem.queue)~="table" or #mem.queue>=LIMITS.queue then return nil,"queue is full" end
+    if type(mem)~="table" or mem.version~=1 or not intIn(mem.tick,0,MAX_TICK) then return nil,"invalid memory" end
+    if type(mem.queue)~="table" or type(mem.facts)~="table" or type(mem.rings)~="table"
+        or (mem.decisions~=nil and type(mem.decisions)~="table") then return nil,"invalid memory" end
+    if #mem.queue>=LIMITS.queue then return nil,"queue is full" end
+    for i=1,#mem.queue do
+        if type(mem.facts[mem.queue[i]])~="table" then return nil,"invalid memory" end
+    end
     if not intIn(mem.serial,0,MAX_SERIAL-1) then return nil,"serial is exhausted" end
     if type(event)~="table" then return nil,"event must be a table" end
     for k in pairs(event) do if not EVENT_KEYS[k] then return nil,"unknown event field "..tostring(k) end end
@@ -878,8 +883,16 @@ function Memory.emit(mem,event)
 end
 function Memory.settle(mem,tick)
     if type(mem)~="table" or mem.version~=1 then return nil,"invalid memory" end
+    if not intIn(mem.tick,0,MAX_TICK) then return nil,"invalid memory" end
+    if type(mem.queue)~="table" or type(mem.facts)~="table" or type(mem.rings)~="table"
+        or (mem.decisions~=nil and type(mem.decisions)~="table") then return nil,"invalid memory" end
     if not intIn(tick,0,MAX_TICK) then return nil,"tick must be an integer from 0 to "..MAX_TICK end
     if tick<=mem.tick then return 0,{} end
+    -- Refuse a malformed queue before advancing the clock or dropping entries.
+    for i=1,#mem.queue do
+        local fact=mem.facts[mem.queue[i]]
+        if type(fact)~="table" or fact.settled~=0 then return nil,"invalid memory" end
+    end
     mem.tick=tick
     local queue=mem.queue
     mem.queue={}
@@ -919,7 +932,7 @@ function Memory.recent(mem,entity,limit)
     if type(mem)~="table" or type(mem.rings)~="table" or type(mem.facts)~="table" then return {} end
     if type(entity)~="string" or kindOf(entity)==nil then return {} end
     local ring=mem.rings[entity]
-    if not ring then return {} end
+    if type(ring)~="table" then return {} end
     if limit==nil then limit=LIMITS.ring end
     if not intIn(limit,1,LIMITS.ring) then limit=math.clamp(if type(limit)=="number" and finite(limit) then math.floor(limit) else LIMITS.ring,1,LIMITS.ring) end
     local out={}
@@ -959,12 +972,21 @@ function Memory.recentDecisions(mem,entity,limit)
     return out
 end
 function Memory.stats(mem)
-    local entities,entries,facts,pending=0,0,0,0
+    local entities,entries,facts,pending,decisions=0,0,0,0,0
     if type(mem)~="table" then return {facts=0,pending=0,entities=0,entries=0,decisions=0,bytes=0} end
-    for _,ring in pairs(mem.rings or {}) do entities+=1 entries+=#ring end
-    for _,f in pairs(mem.facts or {}) do facts+=1 if f.settled==0 then pending+=1 end end
-    local bytes=if type(mem.version)=="number" and mem.version==1 and mem.queue and mem.rings and mem.facts then #encode(mem) else 0
-    local decisions=if type(mem.decisions)=="table" then #mem.decisions else 0
+    if type(mem.rings)=="table" then
+        for _,ring in pairs(mem.rings) do if type(ring)=="table" then entities+=1 entries+=#ring end end
+    end
+    if type(mem.facts)=="table" then
+        for _,f in pairs(mem.facts) do if type(f)=="table" then facts+=1 if f.settled==0 then pending+=1 end end end
+    end
+    if type(mem.decisions)=="table" then decisions=#mem.decisions end
+    local bytes=0
+    if type(mem.version)=="number" and mem.version==1 and type(mem.queue)=="table" and type(mem.rings)=="table"
+        and type(mem.facts)=="table" and (mem.decisions==nil or type(mem.decisions)=="table") then
+        local ok,text=pcall(encode,mem)
+        if ok and type(text)=="string" then bytes=#text end
+    end
     return {facts=facts,pending=pending,entities=entities,entries=entries,decisions=decisions,bytes=bytes}
 end
 function Memory.explain(fact)

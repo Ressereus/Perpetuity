@@ -603,4 +603,36 @@ test("Equal seeds and actions produce identical state and reports",function()
     assert(typeNames()==catalogBefore,"emit/settle must not create catalogue state")
 end)
 
+test("Malformed memory state is refused without raising or mutating",function()
+    local cases={
+        {name="empty",state={version=1}},
+        {name="tick string",state={version=1,seed=1,tick="x",serial=0,queue={},rings={},facts={}}},
+        {name="queue string",state={version=1,seed=1,tick=0,serial=0,queue="bad",rings={},facts={}}},
+        {name="facts string",state={version=1,seed=1,tick=0,serial=0,queue={},rings={},facts="bad"}},
+        {name="rings string",state={version=1,seed=1,tick=0,serial=0,queue={},rings="bad",facts={}}},
+        {name="decisions string",state={version=1,seed=1,tick=0,serial=0,queue={},rings={},facts={},decisions="bad"}},
+        {name="non-table queued fact",state={version=1,seed=1,tick=0,serial=1,queue={1},rings={},facts={1}}},
+    }
+    for _,case in ipairs(cases) do
+        local function refused(label,fn)
+            local state=copy(case.state)
+            local ok,a,b=pcall(fn,state)
+            assert(ok,label.." raised on "..case.name..": "..tostring(a))
+            assert(a==nil and type(b)=="string",label.." must refuse "..case.name)
+            assert(same(state,case.state),label.." must not mutate a refused state: "..case.name)
+        end
+        refused("settle",function(state) return M.settle(state,5) end)
+        refused("emit",function(state) return M.emit(state,{type="defended",at=1,target=place(1)}) end)
+        local state=copy(case.state)
+        local ok,stats=pcall(M.stats,state)
+        assert(ok and type(stats)=="table" and type(stats.facts)=="number" and type(stats.bytes)=="number",
+            "stats must survive "..case.name..": "..tostring(stats))
+        state=copy(case.state)
+        local recentOk,recent=pcall(M.recent,state,family("Kolt"))
+        assert(recentOk and type(recent)=="table" and #recent==0,"recent must survive "..case.name)
+        state=copy(case.state)
+        assert(not M.valid(state),"valid must refuse "..case.name)
+    end
+end)
+
 print(string.format("All %d memory tests passed",passed))
