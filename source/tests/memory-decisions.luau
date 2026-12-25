@@ -239,6 +239,7 @@ test("Corrupt packed decisions and invalid decision state are refused",function(
     corrupt("|D","|")
     corrupt("d1~120","d1~bad")
     corrupt("attacked","attacked%%ZZ")
+    corrupt("attacked","%%61ttacked")
     corrupt("~negative","~angry")
     corrupt(";d2~",";d1~")
     corrupt(",d1~positive",",d9~positive")

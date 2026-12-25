@@ -521,6 +521,12 @@ local function scanData(value,seen,depth)
     seen[value]=nil
     return true
 end
+local function sameKin(a,b)
+    if a==nil or b==nil then return a==nil and b==nil end
+    if #a~=#b then return false end
+    for i=1,#a do if a[i]~=b[i] then return false end end
+    return true
+end
 local function validateFact(id,f,tick)
     if type(f)~="table" then return false,"fact must be a table" end
     for k in pairs(f) do if not FACT_KEYS[k] then return false,"unknown fact field "..tostring(k) end end
@@ -553,7 +559,9 @@ local function validateFact(id,f,tick)
         if not nw then return false,err end
         if wmap[nw.person] then return false,"duplicate witness" end
         wmap[nw.person]=nw
-        if w.trait~=nw.trait or w.loyalty~=nw.loyalty then return false,"non-normalized witness" end
+        if w.trait~=nw.trait or w.loyalty~=nw.loyalty or w.family~=nw.family or w.district~=nw.district or not sameKin(w.kin,nw.kin) then
+            return false,"non-normalized witness"
+        end
     end
     if type(f.deliveries)~="table" then return false,"fact deliveries must be a table" end
     local dcount=0 for _ in pairs(f.deliveries) do dcount+=1 end
@@ -674,7 +682,7 @@ local function validate(mem)
     end
     local text=encode(mem)
     if #text>LIMITS.bytes then return false,"packed memory exceeds byte budget" end
-    return true
+    return true,nil,text
 end
 function Memory.valid(mem)
     local ok,err=validate(mem)
@@ -790,16 +798,21 @@ local function factCount(mem)
     for _ in pairs(mem.facts) do n+=1 end
     return n
 end
+local function withinLimits(mem)
+    return factCount(mem)<=LIMITS.facts and #encode(mem)<=LIMITS.bytes
+end
 local function enforceLimits(mem)
-    while factCount(mem)>LIMITS.facts or #encode(mem)>LIMITS.bytes do
+    local ok=withinLimits(mem)
+    while not ok do
         local oldest=nil
         for fid,f in pairs(mem.facts) do
             if f.settled>0 and (oldest==nil or fid<oldest) then oldest=fid end
         end
         if not oldest then break end
         dropFact(mem,oldest)
+        ok=withinLimits(mem)
     end
-    return factCount(mem)<=LIMITS.facts and #encode(mem)<=LIMITS.bytes
+    return ok
 end
 
 -- Lifecycle -----------------------------------------------------------------
@@ -894,7 +907,9 @@ function Memory.settle(mem,tick)
             applied+=1
         end
     end
-    enforceLimits(mem)
+    -- Nothing was attached or delivered: the state was already within bounds,
+    -- so an idle tick must not re-encode the whole memory.
+    if applied>0 then enforceLimits(mem) end
     return applied,report
 end
 Memory.step=Memory.settle
@@ -983,10 +998,8 @@ end
 
 -- Pack / unpack -------------------------------------------------------------
 function Memory.pack(mem)
-    local ok,err=validate(mem)
+    local ok,err,text=validate(mem)
     if not ok then return nil,err end
-    local text=encode(mem)
-    if #text>LIMITS.bytes then return nil,"packed memory exceeds byte budget" end
     return text
 end
 function Memory.unpack(text)
@@ -1106,6 +1119,11 @@ function Memory.unpack(text)
             local action=decodeDecisionText(fields[4])
             local effect=if fields[6]=="" then nil else decodeDecisionText(fields[6])
             if not at or not action or (fields[6]~="" and not effect) then return nil,"malformed memory decision" end
+            -- Packing is canonical: an accepted decision must re-encode to
+            -- the exact bytes it was read from.
+            if encodeDecisionText(action)~=fields[4] or (effect and encodeDecisionText(effect)~=fields[6]) then
+                return nil,"non-canonical memory decision text"
+            end
             if fields[7]=="" then return nil,"malformed memory decision causes" end
             local causeParts=split(fields[7],",")
             if #causeParts<1 or #causeParts>LIMITS.decisionCauses then return nil,"malformed memory decision causes" end

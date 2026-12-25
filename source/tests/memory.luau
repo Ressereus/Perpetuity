@@ -461,6 +461,7 @@ test("Unpack refuses corruption, handles and causal cycles",function()
     corrupt("~Held~", "~Held~extra~")
     corrupt("~p4:L:3:fKolt:dVice City:p5~", "~p4:Z:3:fKolt:dVice City:p5~")
     corrupt("~p4:L:3:fKolt:dVice City:p5~", "~p4:L:9:fKolt:dVice City:p5~")
+    corrupt("~p4:L:3:fKolt:dVice City:p5~", "~p4:L:3:fKolt:dVice City:p5+p5~")
     corrupt("l3::t", "l3::z")
     corrupt("fKolt:p4:f", "fM7:p4:f")
     -- State-level corruption: handles, cycles, non-finite numbers, extra fields.
@@ -491,6 +492,8 @@ test("Unpack refuses corruption, handles and causal cycles",function()
     invalid(function(s) s.rings[place(3)]={id,id} end)
     invalid(function(s) s.rings[place(3)][1]=nil end)
     invalid(function(s) s.facts[id].witnesses[1].extra=true end)
+    invalid(function(s) s.facts[id].witnesses[1].kin={} end)
+    invalid(function(s) s.facts[id].witnesses[1].kin={person(5),person(5)} end)
     invalid(function(s) s.facts[id].deliveries[1].confirmed=true end)
     invalid(function(s) s.rings.self=s.rings end)
     invalid(function(s) s.facts[id].witnesses[1].kin={s.facts[id].witnesses[1]} end)
@@ -521,6 +524,28 @@ test("Emit and settle never mutate caller inputs or create foreign state",functi
     local before=assert(M.pack(mem))
     refused(M.emit,mem,{type="defended",at=7,target=place(1),witnesses={{person=person(2),trait="Loyal",loyalty=99}}})
     assert(M.pack(mem)==before)
+end)
+
+test("Idle settle ticks advance only the clock",function()
+    local mem=fresh(13)
+    for i=1,20 do
+        emitSettle(mem,i,{type="defended",at=i,target=place(i%7+1),actor=family("Kolt"),place=place(i%7+1),district=district("Vice City"),note="Held "..i,witnesses={
+            {person=person(i),trait="Hotheaded",loyalty=2,family=family("Kolt"),district=district("Vice City"),kin={person(i+1),person(i+2)}},
+        }})
+    end
+    local before=M.stats(mem)
+    local packed=assert(M.pack(mem))
+    for tick=1000,1200 do
+        local applied,report=settle(mem,tick)
+        assert(applied==0 and #report==0 and mem.tick==tick)
+    end
+    local after=M.stats(mem)
+    for _,key in ipairs({"facts","pending","entities","entries","decisions"}) do
+        assert(before[key]==after[key],"idle ticks must not change "..key)
+    end
+    assert(after.bytes==#assert(M.pack(mem)),"stats bytes must match the packed size")
+    assert(assert(M.pack(mem)):match("^M1|13|%d+|(.*)$")==packed:match("^M1|13|%d+|(.*)$"),"only the tick header may change")
+    assert(M.valid(mem))
 end)
 
 test("Equal seeds and actions produce identical state and reports",function()
