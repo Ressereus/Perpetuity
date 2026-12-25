@@ -281,4 +281,31 @@ test("No witnesses: direct fact still renders and settle produces no spreading l
     assert(#C.select(report,ctx,{max=2,seen=seen})==0)
 end)
 
+test("Notice copy marks a spreading rumour as unconfirmed and keeps confirmed titles",function()
+    local mem=assert(M.new({seed=5}))
+    local event=C.testEvent("defended",{M=M,player="Crew",now=10,catalog=catalog,frontId=1,
+        rivals={"Kolt","S4S"},realPeople={}})
+    local id=assert(M.emit(mem,event))
+    local applied,report=assert(M.settle(mem,10))
+    assert(applied==1 and #report==4)
+    local names=C.memoryNames({player="Crew",groups=groups,catalog=catalog})
+    local lines=C.select(report,{channel="toast",names=names},{max=2})
+    assert(#lines==2)
+    local confirmed,spread=lines[1],lines[2]
+    assert(confirmed.tone=="info" and C.toast(confirmed).title==confirmed.title)
+    assert(spread.title=="Word is spreading" and spread.tone=="rumour" and spread.confirmed==false)
+    assert(not spread.title:find("Unconfirmed",1,true) and not spread.body:find("Unconfirmed",1,true),
+        "the presenter line carries the unconfirmed wording only in its reason")
+    local card=C.toast(spread)
+    assert(card.title=="Unconfirmed rumor" and card.body==spread.body)
+    assert(#card.title<=C.limits.toast.title and #card.body<=C.limits.toast.body)
+    assert(card.body:find("spreading the word",1,true))
+    noRaw(card.title.." "..card.body)
+    -- Direct fact lines keep their specific title.
+    local fact=assert(M.get(mem,id))
+    local direct=C.fact(C.fromMemory(fact),{channel="toast",names=names})
+    assert(C.toast(direct).title=="Front defended" and C.toast(direct).body==direct.body)
+    assert(C.toast(nil).title=="" and C.toast({}).body=="")
+end)
+
 print(string.format("All %d runtime feedback helper tests passed",passed))

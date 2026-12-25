@@ -101,16 +101,18 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function memoryNames()
         if not (CausalityBook and CausalityBook.memoryNames) then return {} end
         local guard=if rt.guard and rt.guard.identity then {rt.guard.identity} else nil
-        return CausalityBook.memoryNames({player=CREW,groups=C.groups,catalog=Fronts.catalog,rows=rt.actors,
+        local ok,names=pcall(CausalityBook.memoryNames,{player=CREW,groups=C.groups,catalog=Fronts.catalog,rows=rt.actors,
             crew=w and w.crew,links=w and w.links,bases=w and w.bases,displaced=w and w.displaced,people=guard})
+        return if ok and type(names)=="table" then names else {}
     end
     local function memoryContext(channel)
         return {channel=channel,names=memoryNames()}
     end
     local function memoryNotesFor(facts,limit)
         if not (CausalityBook and CausalityBook.memoryNotes) then return nil end
-        local notes=CausalityBook.memoryNotes(facts or {},{names=memoryNames()},{limit=limit or 2})
-        if #notes>0 then return notes end
+        if type(facts)~="table" or #facts==0 then return nil end
+        local ok,notes=pcall(CausalityBook.memoryNotes,facts,{names=memoryNames()},{limit=limit or 2})
+        if ok and type(notes)=="table" and #notes>0 then return notes end
         return nil
     end
     local function memoryNotesForEntity(kind,id,limit)
@@ -140,133 +142,29 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if CausalityBook and type(CausalityBook.testActions)=="table" then return CausalityBook.testActions end
         return {}
     end
-    local function testLabOpts()
-        local people={}
-        if type(w.crew)=="table" and type(w.crew[1])=="table" then
-            local p=w.crew[1]
-            if type(p.uid)=="number" and p.uid>0 then people[#people+1]={uid=p.uid,name=p.name or "Crew member"} end
-        end
-        for _,row in ipairs(rt.actors or {}) do
-            local id=row.identity
-            if type(id)=="table" and type(id.uid)=="number" and id.uid>0 then
-                people[#people+1]={uid=id.uid,name=id.name or "Actor"}
-            end
-        end
-        if type(w.bases)=="table" and type(w.bases[1])=="table" and type(w.bases[1].head)=="table" then
-            local h=w.bases[1].head
-            if type(h.uid)=="number" and h.uid>0 then people[#people+1]={uid=h.uid,name=h.name or "Officer"} end
-        end
-        local frontId=1
-        if type(w.fronts)=="table" and type(w.fronts.owned)=="table" then
-            local id=next(w.fronts.owned)
-            if type(id)=="number" and Fronts.catalog and Fronts.catalog[id] then frontId=id end
-        end
-        return {M=MemoryBook.memory,now=w.t,player=CREW,rivals=C.rivals,catalog=Fronts.catalog,frontId=frontId,realPeople=people}
-    end
     local function runTestAction(actionId,save)
         local lab=ui.testlab or {choice=1}
         ui.testlab=lab
-        if actionId~="reset" then lab.confirmReset=nil end
-        if not (MemoryBook and CausalityBook and w and w.memory) then
-            lab.msg="Campaign memory is unavailable." lab.good=false
+        if not (CausalityBook and CausalityBook.testLabAction) then
+            lab.msg="Test actions are unavailable in this build." lab.good=false
             return false
         end
-        local M=MemoryBook.memory
-        if actionId=="pricemode" then
-            if not Fronts.setTestMode then
-                lab.msg="Price test mode is unavailable in this build." lab.good=false
-                return false
-            end
-            local ok,state=pcall(Fronts.setTestMode,not (Fronts.testMode==true))
-            if not ok then
-                lab.msg="Could not toggle price test mode: "..tostring(state) lab.good=false
-                return false
-            end
-            local on=if type(state)=="boolean" then state else Fronts.testMode==true
-            cfg.testMode=on
-            if type(w.options)=="table" then w.options.testMode=on end
-            if save then save() end
-            lab.msg=if on then "Price test mode ON - prices divided by 1000." else "Price test mode OFF - normal prices."
-            lab.good=on
-            log("Testlab price mode "..(if on then "ON" else "OFF"))
-            return true
-        end
-        if actionId=="reset" then
-            if not lab.confirmReset or w.t>lab.confirmReset then
-                lab.confirmReset=w.t+5
-                lab.msg="Press again to erase ALL campaign memory. Fronts and money are kept."
-                lab.good=false
-                return true
-            end
-            lab.confirmReset=nil
-            local mem,err=CausalityBook.testReset(M,{seed=w.memory.seed or w.rng,tick=w.memory.tick or 0})
-            if not mem then
-                lab.msg="Memory reset failed: "..tostring(err) lab.good=false
-                return false
-            end
-            w.memory=mem
-            rt.memorySeen={} rt.decisionSeen={}
-            if save then save() end
-            lab.msg="Campaign memory reset. Fronts and money were kept."
-            lab.good=true
-            log("Testlab memory reset")
-            return true
-        end
-        local opts=testLabOpts()
-        local function emitFact(kind)
-            local okEmit,event=pcall(CausalityBook.testEvent,kind,opts)
-            if not okEmit or not event then return nil,if not okEmit then tostring(event) else "unavailable" end
-            local ok,id,err=pcall(M.emit,w.memory,event)
-            if not ok then return nil,tostring(id) end
-            if not id then return nil,tostring(err or "emission refused") end
-            return id
-        end
-        if actionId=="decision" then
-            local factId,err=emitFact("defended")
-            if not factId then
-                lab.msg="Could not emit the test fact: "..tostring(err) lab.good=false
-                return false
-            end
-            local okDec,decision=pcall(CausalityBook.testDecision,opts,factId)
-            if not okDec or not decision then
-                lab.msg="Test fact emitted, but the decision is unavailable." lab.good=false
-                return false
-            end
-            local okRec,id,recErr=pcall(M.recordDecision,w.memory,decision)
-            if not okRec then
-                lab.msg="Test fact emitted, decision error: "..tostring(id) lab.good=false
-                return false
-            end
-            if not id then
-                lab.msg="Test fact emitted, decision refused: "..tostring(recErr) lab.good=false
-                return false
-            end
-            if save then save() end
-            lab.msg="Emitted: front defended (fact #"..tostring(factId)..") and decision "..tostring(id).."."
-            lab.good=true
-            log("Testlab emitted defended #"..tostring(factId).." and decision "..tostring(id))
-            return true
-        end
-        local id,err=emitFact(actionId)
-        if not id then
-            lab.msg="Could not emit "..tostring(actionId)..": "..tostring(err) lab.good=false
-            return false
-        end
-        if save then save() end
-        lab.msg="Emitted: "..tostring(actionId).." (fact #"..tostring(id)..")."
-        lab.good=true
-        log("Testlab emitted "..tostring(actionId).." #"..tostring(id))
-        return true
+        return CausalityBook.testLabAction(actionId,{M=MemoryBook and MemoryBook.memory,w=w,cfg=cfg,Fronts=Fronts,
+            rt=rt,lab=lab,player=CREW,rivals=C.rivals,catalog=Fronts.catalog,rows=rt.actors,
+            save=save,log=log,notify=notify,context=memoryContext})
+    end
+    local function saveCausalArticle(article,label,fallback)
+        local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
+        if not okSave then log("Memory chronicle failed: "..tostring(saved)) return end
+        if saved then rt.newsWritten=nil end
+        if isNew and saved then log(label.." / "..tostring(saved.place or fallback or saved.who or "memory")) end
     end
     local function recordMemoryArticle(fact,report)
         if not (fact and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
         local ok,article=pcall(CausalityBook.newsArticle,fact,report,{channel="news",names=memoryNames()},{time=w.t,world=w.world})
         if not ok then log("Memory chronicle skipped: "..tostring(article)) return end
         if not article then return end
-        local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
-        if not okSave then log("Memory chronicle failed: "..tostring(saved)) return end
-        if saved then rt.newsWritten=nil end
-        if isNew and saved then log("Memory chronicle #"..tostring(fact.id).." / "..tostring(saved.place or saved.who or "memory")) end
+        saveCausalArticle(article,"Memory chronicle #"..tostring(fact.id))
     end
     local function decisionSeenMap(mem)
         local seen={}
@@ -296,10 +194,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local ok,article=pcall(CausalityBook.newsArticle,decision,nil,ctx,{time=w.t,world=w.world})
         if not ok then log("Memory decision chronicle skipped: "..tostring(article)) return end
         if not article then return end
-        local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
-        if not okSave then log("Memory decision chronicle failed: "..tostring(saved)) return end
-        if saved then rt.newsWritten=nil end
-        if isNew and saved then log("Memory decision chronicle "..tostring(decision.id).." / "..tostring(saved.place or "decision")) end
+        saveCausalArticle(article,"Memory decision chronicle "..tostring(decision.id),"decision")
     end
     local function defendFeedback(outcome)
         if not (MemoryBook and CausalityBook and outcome and outcome.action=="Defend" and outcome.ok) then return end
@@ -324,7 +219,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return CausalityBook.fact(CausalityBook.fromMemory(fact),memoryContext("toast"))
         end)
         if not okLine or type(line)~="table" then log("Defend feedback skipped: "..tostring(line)) return end
-        notify(line.title,line.body,8)
+        local toast=if CausalityBook.toast then CausalityBook.toast(line) else line
+        notify(toast.title,toast.body,8)
         rt.memorySeen=rt.memorySeen or {}
         -- The confirmed delivery for this fact would repeat the direct toast:
         -- remember its stable key so the next settle only adds the spreading line.
@@ -3245,7 +3141,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local rows={}
             for _,a in ipairs(actions) do rows[#rows+1]={id=a.id,label=a.label,desc=a.desc or ""} end
             v.testlab={title="Tests",rows=rows,choice=lab.choice,msg=lab.msg,good=lab.good,
-                intro="Trigger real memory events to check toasts, News and menu notes. Each test emits a real fact into campaign memory.",
+                intro="Trigger real memory events to check toasts, News and menu notes. Each fact test emits a real fact into campaign memory.",
                 mode=Fronts.testMode==true,scale=Fronts.testScale or 1000}
             v.nav="Action" v.primary="Run" v.back="Close"
             return v
@@ -3872,7 +3768,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif type(lines)=="table" and #lines>0 then
                 local rumors=0
                 for _,line in ipairs(lines) do
-                    notify(line.title,line.body,6)
+                    local toast=if CausalityBook.toast then CausalityBook.toast(line) else line
+                    notify(toast.title,toast.body,6)
                     rt.memorySeen[line.dedup or line.key]=true
                     if line.tone=="rumour" then rumors+=1 end
                 end
@@ -3898,7 +3795,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         -- Remembered decisions are recorded in w.memory.decisions during
         -- S.update (F.daily). Prime decisionSeen on load so old decisions are
         -- never replayed as new; each new id is traced once in News.
-        if MemoryBook and CausalityBook and w.memory and type(w.memory.decisions)=="table" then
+        if MemoryBook and CausalityBook and type(w.memory)=="table" and type(w.memory.decisions)=="table" then
             rt.decisionSeen=rt.decisionSeen or {}
             for _,decision in ipairs(w.memory.decisions) do
                 if type(decision)=="table" and decision.id~=nil then

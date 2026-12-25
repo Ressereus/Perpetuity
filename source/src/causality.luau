@@ -928,6 +928,17 @@ function C.select(report,context,options)
     return lines
 end
 
+-- Copy for one notice card. The card renders only title and body, never the
+-- presenter reason, so an unconfirmed rumour must say so on the card itself.
+-- The presenter line stays unchanged for News, chronicles and menus.
+function C.toast(line)
+    if type(line)~="table" then return {title="",body=""} end
+    local title=if type(line.title)=="string" then line.title else ""
+    local body=if type(line.body)=="string" then line.body else ""
+    if line.tone=="rumour" then title="Unconfirmed rumor" end
+    return {title=title,body=body}
+end
+
 -- Runtime feedback helpers. Pure functions: the caller supplies Memory, the
 -- catalogue, groups and safe callbacks; nothing here reads a native or a save.
 local function finiteNumber(n)
@@ -1126,7 +1137,7 @@ function C.decisionArticle(decision, ctx, opts)
     local articleReason=fit(line.reason,lim.reason,"Because the reason was not recorded.")
     local why=articleReason
     if why:sub(1,8)=="Because " then why=why:sub(9) end
-    local causes=if type(normalized.causes)=="table" then normalized.causes else {}
+    local causes=decisionCauses(normalized)
     local parents={}
     for _,cause in ipairs(causes) do
         local cid=if type(cause)=="table" then (idText(cause.id) or "?") else tostring(cause)
@@ -1218,7 +1229,8 @@ function C.newsArticle(fact, report, ctx, opts)
     local headline=fit(headlineRaw,lim.title,"Incident recorded")
     local articleBody=fit(body,lim.body,direct.body)
     local articleReason=fit(reason,lim.reason,direct.reason)
-    local parents={tostring(fact.id)}
+    local factId=idText(fact.id) or ("fact:"..factKey(normalized))
+    local parents={factId}
     local cause=idText(fact.cause)
     if cause and cause~=parents[1] then parents[#parents+1]=cause end
     local time=if type(opts)=="table" and finiteNumber(opts.time) then math.floor(opts.time)
@@ -1235,8 +1247,8 @@ function C.newsArticle(fact, report, ctx, opts)
         count=#entries,
         parents=parents,
         cause=fact.cause,
-        eventId=fact.id,
-        dedup="news|"..tostring(kind).."|"..tostring(fact.id),
+        eventId=if fact.id~=nil then fact.id else factId,
+        dedup="news|"..tostring(kind).."|"..factId,
         memoryTrace=true,
     }
     if world then article.world=world end
@@ -1299,7 +1311,7 @@ C.testActions={
     {id="recruitment",label="Recruitment",desc="Recruit a target into your crew."},
     {id="loss",label="Loss",desc="A target loses someone close."},
     {id="decision",label="Remembered decision",desc="Emit a defended fact, then a rival's attack decision caused by it."},
-    {id="pricemode",label="Price test mode",desc="Toggle the front price test scale."},
+    {id="pricemode",label="Price test mode",desc="Toggle the purchase price test scale for fronts, homes and garages."},
     {id="reset",label="Reset memory",desc="Erase all campaign memory. Fronts and money are kept. Requires two presses."},
 }
 
@@ -1399,7 +1411,7 @@ end
 -- retained fact id. The decider is the first known rival family.
 function C.testDecision(opts, causeId)
     if type(opts)~="table" or type(opts.M)~="table" then return nil end
-    if not finiteNumber(causeId) or causeId<1 then return nil end
+    if not finiteNumber(causeId) or causeId<1 or causeId%1~=0 then return nil end
     local M=opts.M
     local rivals=if type(opts.rivals)=="table" then opts.rivals else {}
     local r1=if type(rivals[1])=="string" then rivals[1] else "Kolt"
@@ -1431,6 +1443,189 @@ function C.testReset(M, opts)
         if not valid then return nil,why end
     end
     return mem
+end
+
+-- Live Tests-tab runner. All game state and side effects are injected through
+-- env so the exact action flow is headless-testable:
+-- env={M, w, cfg, Fronts, rt, lab, player, rivals, catalog, rows,
+--      save?, log?, notify?, context?}. lab is the ephemeral ui.testlab table
+-- ({choice,msg,good,confirmReset}); the function returns true when the action
+-- ran and false on a refusal, after writing an English message to lab.msg.
+local function testLabOptions(env)
+    local w=env.w
+    local people={}
+    if type(w)=="table" and type(w.crew)=="table" and type(w.crew[1])=="table" then
+        local p=w.crew[1]
+        if type(p.uid)=="number" and p.uid>0 then people[#people+1]={uid=p.uid,name=p.name or "Crew member"} end
+    end
+    for _,row in ipairs(type(env.rows)=="table" and env.rows or {}) do
+        if type(row)=="table" then
+            local id=row.identity
+            if type(id)=="table" and type(id.uid)=="number" and id.uid>0 then
+                people[#people+1]={uid=id.uid,name=id.name or "Actor"}
+            end
+        end
+    end
+    if type(w)=="table" and type(w.bases)=="table" and type(w.bases[1])=="table"
+        and type(w.bases[1].head)=="table" then
+        local h=w.bases[1].head
+        if type(h.uid)=="number" and h.uid>0 then people[#people+1]={uid=h.uid,name=h.name or "Officer"} end
+    end
+    local catalog=if type(env.catalog)=="table" then env.catalog else nil
+    local frontId=1
+    if type(w)=="table" and type(w.fronts)=="table" and type(w.fronts.owned)=="table" then
+        local id=next(w.fronts.owned)
+        if type(id)=="number" and catalog and catalog[id] then frontId=id end
+    end
+    return {M=env.M,now=if type(w)=="table" then w.t else nil,player=env.player,rivals=env.rivals,
+        catalog=catalog,frontId=frontId,realPeople=people}
+end
+
+function C.testLabAction(actionId, env)
+    if type(env)~="table" then return false end
+    if type(env.lab)~="table" then env.lab={} end
+    local lab=env.lab
+    local w=env.w
+    local M=env.M
+    local function log(text) if type(env.log)=="function" then pcall(env.log,text) end end
+    local function saveNow()
+        if type(env.save)~="function" then return true end
+        local ok,done=pcall(env.save)
+        return ok and done~=false
+    end
+    if actionId~="reset" then lab.confirmReset=nil end
+    if actionId=="pricemode" then
+        local Fronts=env.Fronts
+        if not (type(Fronts)=="table" and type(Fronts.setTestMode)=="function") then
+            lab.msg="Price test mode is unavailable in this build." lab.good=false
+            return false
+        end
+        local ok,state=pcall(Fronts.setTestMode,not (Fronts.testMode==true))
+        if not ok then
+            lab.msg="Could not toggle price test mode: "..tostring(state) lab.good=false
+            return false
+        end
+        local on=if type(state)=="boolean" then state else Fronts.testMode==true
+        if type(env.cfg)=="table" then env.cfg.testMode=on end
+        if type(w)=="table" then
+            if type(w.options)~="table" then w.options={} end
+            w.options.testMode=on
+        end
+        saveNow()
+        lab.msg=if on then "Price test mode ON - prices divided by 1000." else "Price test mode OFF - normal prices."
+        lab.good=true
+        log("Testlab price mode "..(if on then "ON" else "OFF"))
+        return true
+    end
+    if not (type(M)=="table" and type(w)=="table") then
+        lab.msg="Campaign memory is unavailable." lab.good=false
+        return false
+    end
+    if actionId=="reset" then
+        if type(M.new)~="function" then
+            lab.msg="Campaign memory is unavailable." lab.good=false
+            return false
+        end
+        local now=if finiteNumber(w.t) then w.t else 0
+        if not finiteNumber(lab.confirmReset) or now>lab.confirmReset then
+            lab.confirmReset=now+5
+            lab.msg="Press again to erase ALL campaign memory. Fronts and money are kept."
+            lab.good=false
+            return true
+        end
+        lab.confirmReset=nil
+        local seed,tick,hasSeed=1,0,false
+        if type(w.memory)=="table" then
+            if finiteNumber(w.memory.seed) then seed=w.memory.seed hasSeed=true end
+            if finiteNumber(w.memory.tick) then tick=w.memory.tick end
+        end
+        if not hasSeed and finiteNumber(w.rng) then seed=w.rng end
+        local ok,mem,err=pcall(C.testReset,M,{seed=seed,tick=tick})
+        if not ok then err=mem mem=nil end
+        if type(mem)~="table" then
+            lab.msg="Memory reset failed: "..tostring(err or "memory refused") lab.good=false
+            return false
+        end
+        w.memory=mem
+        if type(env.rt)=="table" then env.rt.memorySeen={} env.rt.decisionSeen={} end
+        saveNow()
+        lab.msg="Campaign memory reset. Fronts and money were kept."
+        lab.good=true
+        log("Testlab memory reset")
+        return true
+    end
+    if type(w.memory)~="table" then
+        lab.msg="Campaign memory is unavailable." lab.good=false
+        return false
+    end
+    local opts=testLabOptions(env)
+    local function emitFact(kind)
+        local okEmit,event=pcall(C.testEvent,kind,opts)
+        if not okEmit then return nil,nil,tostring(event) end
+        if type(event)~="table" then return nil,nil,"unavailable" end
+        local ok,id,err=pcall(M.emit,w.memory,event)
+        if not ok then return nil,nil,tostring(id) end
+        if not id then return nil,nil,tostring(err or "emission refused") end
+        return id,event
+    end
+    local function showDefended(factId,event)
+        if type(env.notify)~="function" then return end
+        local ok,line=pcall(function()
+            local fact=if type(M.get)=="function" then M.get(w.memory,factId) else nil
+            fact=fact or {id=factId,type="defended",at=event.at,actor=event.actor,target=event.target,
+                place=event.place,district=event.district,value=0,witnesses=event.witnesses or {}}
+            local ctx=if type(env.context)=="function" then env.context("toast") else {channel="toast",names={}}
+            return C.fact(C.fromMemory(fact),ctx)
+        end)
+        if not ok or type(line)~="table" then return end
+        local toast=C.toast(line)
+        local shown=pcall(env.notify,toast.title,toast.body,8)
+        if not shown then return end
+        if type(env.rt)=="table" then
+            env.rt.memorySeen=env.rt.memorySeen or {}
+            -- The settle report's confirmed delivery repeats this direct toast.
+            env.rt.memorySeen["report|"..tostring(factId).."|"..tostring(event.target).."|true"]=true
+        end
+    end
+    if actionId=="decision" then
+        local factId,event,err=emitFact("defended")
+        if not factId then
+            lab.msg="Could not emit the test fact: "..tostring(err) lab.good=false
+            return false
+        end
+        showDefended(factId,event)
+        local okDec,decision=pcall(C.testDecision,opts,factId)
+        if not okDec or type(decision)~="table" then
+            lab.msg="Test fact emitted, but the decision is unavailable."..(if okDec then "" else ": "..tostring(decision))
+            lab.good=false
+            return false
+        end
+        local okRec,id,recErr=pcall(M.recordDecision,w.memory,decision)
+        if not okRec then
+            lab.msg="Test fact emitted, decision error: "..tostring(id) lab.good=false
+            return false
+        end
+        if not id then
+            lab.msg="Test fact emitted, decision refused: "..tostring(recErr) lab.good=false
+            return false
+        end
+        saveNow()
+        lab.msg="Emitted: front defended (fact #"..tostring(factId)..") and decision "..tostring(id).."."
+        lab.good=true
+        log("Testlab emitted defended #"..tostring(factId).." and decision "..tostring(id))
+        return true
+    end
+    local id,event,err=emitFact(actionId)
+    if not id then
+        lab.msg="Could not emit "..tostring(actionId)..": "..tostring(err) lab.good=false
+        return false
+    end
+    if actionId=="defended" then showDefended(id,event) end
+    saveNow()
+    lab.msg="Emitted: "..tostring(actionId).." (fact #"..tostring(id)..")."
+    lab.good=true
+    log("Testlab emitted "..tostring(actionId).." #"..tostring(id))
+    return true
 end
 
 return C

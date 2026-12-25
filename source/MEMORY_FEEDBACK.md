@@ -1,10 +1,10 @@
 # Memory feedback: causal consequences the player can read
 
-This is the design note for the first slice of Chantier 1's player-facing
-layer. It is deliberately independent of `Memory`: the pure presenter in
-[src/causality.luau](src/causality.luau) takes normalized facts, reports and
-decisions and returns bounded English lines. Nothing is wired into the runtime
-in this slice; no save, golden or native surface changes.
+This is the design note for Chantier 1's player-facing causal feedback layer.
+The pure presenter in [src/causality.luau](src/causality.luau) takes normalized
+facts, reports and decisions and returns bounded English lines and stays
+independent of `Memory`; the runtime wiring and its ephemeral seen maps are
+described in section 8.
 
 The player must be able to answer three questions after every consequence:
 what happened, who made it happen or carried it, and why the next decision
@@ -341,6 +341,11 @@ Exports of `require("./causality")` (or the packaged library):
   selection for one tick's report list (real or normalized), with
   `options = {max=2, channel?, seen?}`. See section 7 for the exact rules.
   Returns `{}` for an empty report; `opts.seen` is read-only.
+- `C.toast(line) -> {title, body}` — notice-card copy for one selected line.
+  Notice cards render only title and body, never the presenter reason, so a
+  `rumour` line gets the explicit title `Unconfirmed rumor`; confirmed and
+  direct lines keep their specific title. News, chronicles and menus keep the
+  original presenter line.
 - `C.memoryNames(data)` — pure entity-key -> display-name map for runtime
   feedback. `data = {player, groups, catalog, people?, rows?, crew?, links?,
   bases?, displaced?}`. Maps the player family to `You`, rival families to
@@ -391,9 +396,18 @@ Exports of `require("./causality")` (or the packaged library):
 - `C.testDecision(opts, causeId)` — pure `M.recordDecision` payload:
   decider = first rival family, action `attacked your front <front>`, effect
   `Attacking <front>.`, target = front place, `causes={causeId}`,
-  `tone="negative"`, clipped to `M.limits.decisionText`.
+  `tone="negative"`, clipped to `M.limits.decisionText`; `causeId` must be a
+  positive integer.
 - `C.testReset(M, opts)` — returns a fresh valid empty memory from
   `M.new({seed?,tick?})` without mutating the old one, or `nil, err`.
+- `C.testLabAction(actionId, env)` — live Tests-tab runner with all game state
+  and side effects injected through `env = {M, w, cfg, Fronts, rt, lab,
+  player, rivals, catalog, rows, save?, log?, notify?, context?}`. `lab` is
+  the ephemeral `ui.testlab` table; the function writes `lab.msg`, `lab.good`
+  and `lab.confirmReset` and returns true when the action ran. Price mode
+  needs only `Fronts.setTestMode` (not Memory); reset needs only `M.new` and
+  can recover a missing or corrupt `w.memory`; fact/decision actions require a
+  valid table memory and report Memory's refusal reason without throwing.
 - Data: `C.version`, `C.factKinds`, `C.tones`, `C.limits`
   (`C.limits[channel] = {title,body,reason}` in UTF-8 bytes), `C.defaultChannel`.
 
@@ -909,6 +923,11 @@ parents. The source fact itself has `parents={"1"}`.
   `Memory feedback: <n> toast(s), <r> rumor(s)`; an empty/nil report logs
   nothing. `CausalityBook.select` is called through `pcall`, so an old mock or
   malformed report cannot break the tick.
+  The notice copy goes through `C.toast(line)`: a spreading summary is shown
+  on the card as `Unconfirmed rumor` (body unchanged), because the card does
+  not render the `reason` that carries `Unconfirmed; reaching ...`. The
+  presenter line itself keeps the title `Word is spreading` for News,
+  chronicles and tests.
 - **Dedup lifetime.** `rt.memorySeen` is created empty in `rt`, cleared in
   `clearSession()` (slot change, restart, reset, reload) and never written to
   `w`. Keys are marked only after `notify`.
@@ -1149,17 +1168,21 @@ parents. The source fact itself has `parents={"1"}`.
 - **Navigation.** Tab id `10`, label `Tests`, `Display.order =
   {1,3,4,5,6,8,9,10,7}` (after Living, before Options; existing ids and
   `tabCount` derive automatically). `navigation.luau` gained `[10]=72` width
-  and uses the default outline symbol. `map55-mock.luau` expects the new
+  and a checklist outline symbol distinct from the Options sliders. `map55-mock.luau` expects the new
   order. `Q/E`, `LB/RB` or tab-bar arrows reach it; Enter/A opens; Up/Down
   changes the selected action; Enter/A runs it; Backspace/B closes like the
   other tabs. `ui.testlab={choice=1}` is ephemeral, reset by `selectTab` and
-  `clearSession`, never stored in `w`.
+  `clearSession`, never stored in `w`. Reopening the menu always starts on
+  Contracts, so the Tests tab restarts clean.
 - **Rendering.** `v.testlab={title,rows,choice,msg,good,intro,mode,scale}` is
   built in `buildView` for `v.tab==10`. `display.luau` draws the left list of
   11 actions with selection, the selected action's description, the price
   mode line (`Test mode: ON - prices divided by 1000` / `Test mode: OFF -
   normal prices`), the last result message in mint/red, and a note that
   reset erases all campaign memory but not fronts or money.
+  The mode paragraph reads `Front, home and garage purchase prices use the
+  test scale. Income and upkeep stay unchanged.` — only purchase prices are
+  scaled (`effectivePurchase`), not payouts or income.
 - **Actions and real emissions.** Each fact action calls
   `CausalityBook.testEvent(kind,opts)` then `Memory.emit(w.memory,event)` under
   `pcall`; the next `S.update` settles it and the existing toast/article
@@ -1173,29 +1196,48 @@ parents. The source fact itself has `parents={"1"}`.
   then calls `M.recordDecision(w.memory,C.testDecision(opts,factId))`; the
   runtime's normal `decisionSeen` loop creates the News `Decision` article on
   the next tick, with no simulated seen state.
+  The runtime delegates the whole flow to `CausalityBook.testLabAction`, which
+  is headless-tested in `tests/testlab.luau`. For `Front defended` and
+  `Remembered decision`, the action shows the direct `Front defended` toast
+  immediately (with the witnesses) and marks the confirmed delivery key in
+  `rt.memorySeen`, exactly like `defendFeedback`; the settle report then only
+  adds the `Word is spreading` card and the News article. If the notice
+  callback fails, the key is not marked and the settle line still appears.
 - **Price test mode.** At launch the runtime calls
   `if Fronts.setTestMode then pcall(Fronts.setTestMode,cfg.testMode~=false) end`.
   Toggle uses `Fronts.setTestMode(not (Fronts.testMode==true))`, reads the
-  returned real state, sets `cfg.testMode=state`, and reports ON/OFF. In this
-  worktree's base (`bca410e`) the price-test API is not present yet; the call
-  is guarded and the tab reports "Price test mode is unavailable in this
-  build." until the cherry-pick supplies it. `fronts.luau`/`config.luau` were
-  not modified.
+  returned real state, sets `cfg.testMode=state`, `w.options.testMode=state`
+  (creating `w.options` if needed), saves the campaign and reports ON/OFF.
+  Both directions are successful actions (`lab.good=true`, mint), including
+  turning the mode OFF. The toggle works even when `w.memory` is missing or
+  corrupt because it does not need Memory. When the API is absent or throws,
+  the tab reports the error in red without touching cfg/options. Options row
+  17, the runtime and the Tests tab share the same `cfg.testMode`,
+  `w.options.testMode` and `Fronts.testMode`; `loadCampaign` restores the
+  saved per-campaign value or the build default for older saves.
 - **Reset memory.** Requires two Enter/A presses on the same selected Reset
   row within 5 seconds; moving selection cancels. `C.testReset(M,{seed=
   w.memory.seed or w.rng,tick=w.memory.tick or 0})` builds a fresh valid empty
   memory; the runtime assigns it to `w.memory`, clears `rt.memorySeen` and
   `rt.decisionSeen`, saves, and reports "Campaign memory reset. Fronts and
   money were kept." Existing News traces are historical and remain. On any
-  failure the old `w.memory` is kept and an error message is shown.
+  failure the old `w.memory` is kept and an error message is shown. Reset
+  reads seed/tick only from a table memory with finite values (falling back to
+  `w.rng`/0), is wrapped in `pcall`, and therefore also recovers a missing or
+  corrupt non-table `w.memory` without throwing. The current memory tick is
+  preserved; the next `S.update` advances it normally.
 - **Names.** `C.memoryNames` appends `C.testNames` only where no real name
   exists, so test witnesses render `Élodie (test)` / `François (test)` in
   toasts, spreading lines, News articles and menu notes, never `p990001`.
 - **Coverage.** `tests/testlab.luau` emits every event into the packaged
   Memory, settles it, checks toast titles/bodies/reasons/tones and News
   `Why:`/dedup for all eight types, the two-witness defended spread, real
-  person preference, reserved-name priority, decision acceptance/citation and
-  reset validity/purity.
+  person preference, reserved-name priority, decision acceptance/citation,
+  reset validity/purity, and the full `C.testLabAction` flow: direct defended
+  toast and seen key, decision d1, price toggle without memory and OFF as
+  success, missing/throwing price API, reset double press/expiry/cancel/corrupt
+  recovery, missing/corrupt/full memory refusals, throwing Memory/notify
+  callbacks, owned-front selection and reserved fallbacks.
 
 ## 9. Risks and decisions to settle
 
@@ -1273,26 +1315,30 @@ parents. The source fact itself has `parents={"1"}`.
   witness). The Tests tab helpers are covered by `tests/testlab.luau` (all
   eight events accepted/settled by packaged Memory, toasts/articles/Why,
   two-witness spread, reserved names and real-name priority, decision
-  acceptance/citation, reset validity/purity). The packaged runtime parses and
+  acceptance/citation, reset validity/purity, and the live `testLabAction`
+  runner). The packaged runtime parses and
   all existing headless suites plus the 18 mock suites pass (map55 expects the
   new tab order), but no live game run was performed in this slice: the actual
   `rt.actors` population at a defended front, the real grievance emission
   timing from `F.attackGang`, the Tests-tab layout/key repeat, font widths,
   the News context line fit, the Person/Family `Memory` block fit against long
-  names and the final notice stacking remain to validate in game. The price
-  test API is not in this worktree's base (`bca410e`): the launch/toggle calls
-  are guarded and the tab reports it unavailable until the other agent's
-  cherry-pick lands.
+  names and the final notice stacking remain to validate in game. The Tests
+  tab was additionally exercised through a temporary full-runtime headless
+  harness (navigation, every action, News traces, decision dedup, reset
+  preservation, price sync/save and close/reopen); the harness was not
+  committed. Remaining risks: decisions recorded while News is disabled are
+  marked seen and are not backfilled when News is re-enabled, and the menu
+  note path still rebuilds the name map per frame when facts exist.
 
 ## 10. Verification
 
 ```text
 luau source/tests/causality.luau        -> All 14 causal feedback tests passed
 luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
-luau source/tests/runtime_feedback.luau -> All 5 runtime feedback helper tests passed
+luau source/tests/runtime_feedback.luau -> All 6 runtime feedback helper tests passed
 luau source/tests/memory_chronicle.luau -> All 8 memory chronicle tests passed
 luau source/tests/memory_notes.luau     -> All 4 memory notes tests passed
-luau source/tests/testlab.luau          -> All 7 test lab tests passed
+luau source/tests/testlab.luau          -> All 14 test lab tests passed
 luau source/tests/memory.luau           -> All 18 memory bus tests passed
 luau source/tests/memory-decisions.luau -> All 5 memory decision storage tests passed
 luau source/tests/memory-decision.luau  -> All 7 memory decision tests passed

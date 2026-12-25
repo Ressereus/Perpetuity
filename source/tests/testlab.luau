@@ -212,4 +212,304 @@ test("testReset returns a valid empty memory without touching the old one",funct
     assert(nilMem==nil and type(why)=="string")
 end)
 
+local function newEnv(extra)
+    local env={}
+    env.w={t=100,rng=77,memory=assert(M.new({seed=21,tick=5})),options={testMode=true,sounds=true},
+        crew={{uid=7,name="Marco"}},bases={{head={uid=8,name="Nina"}}},fronts={owned={[1]=true}},cash=1234,money=9876}
+    env.Fronts={testMode=true,testScale=1000}
+    function env.Fronts.setTestMode(on) env.Fronts.testMode=on==true return env.Fronts.testMode end
+    env.M=M
+    env.cfg={testMode=true}
+    env.rt={memorySeen={old=true},decisionSeen={d9=true}}
+    env.lab={choice=1}
+    env.player="Crew"
+    env.rivals={"Kolt","S4S","M7"}
+    env.catalog=catalog
+    env.rows={{identity={uid=9,name="Élodie"}}}
+    env.saved=0
+    env.logs={}
+    env.notices={}
+    env.save=function() env.saved+=1 return true end
+    env.log=function(text) env.logs[#env.logs+1]=text end
+    env.notify=function(title,body,seconds) env.notices[#env.notices+1]={title=title,body=body,seconds=seconds} end
+    env.context=function(channel)
+        return {channel=channel,names=C.memoryNames({player="Crew",groups=groups,catalog=env.catalog,
+            rows=env.rows,crew=env.w.crew,bases=env.w.bases})}
+    end
+    if extra then for k,v in pairs(extra) do env[k]=v end end
+    return env
+end
+
+local factOrder={"favor","grievance","defended","betrayal","humiliation","interrogation","recruitment","loss"}
+local factTitles={favor="Favor done",grievance="Grievance recorded",defended="Front defended",betrayal="Betrayal recorded",
+    humiliation="Humiliation recorded",interrogation="Interrogation recorded",recruitment="Recruitment recorded",loss="A loss to remember"}
+
+test("testLabAction emits every fact through real Memory with readable toast and article",function()
+    for _,kind in ipairs(factOrder) do
+        local env=newEnv()
+        local ok=C.testLabAction(kind,env)
+        assert(ok==true,kind.." failed: "..tostring(env.lab.msg))
+        assert(env.lab.good==true and env.saved==1,"saved/good for "..kind)
+        assert(env.lab.msg=="Emitted: "..kind.." (fact #1).",env.lab.msg)
+        local stats=M.stats(env.w.memory)
+        assert(stats.facts==1 and stats.pending==1,"one pending fact for "..kind)
+        if kind=="defended" then
+            assert(#env.notices==1 and env.notices[1].title=="Front defended","direct defended toast")
+            assert(env.notices[1].body=="You defended Vespucci Arcade. Élodie (test) and François (test) saw it.",env.notices[1].body)
+            assert(env.notices[1].seconds==8 and env.rt.memorySeen["report|1|l1|true"]==true,"direct toast marks confirmed key")
+        else
+            assert(#env.notices==0,"fact actions leave the settle toast to the tick")
+        end
+        local applied,report=assert(M.settle(env.w.memory,10))
+        assert(applied==1 and #report>=1,"settle "..kind)
+        local lines=C.select(report,{channel="toast",names=names},{max=2,seen=env.rt.memorySeen})
+        assert(#lines>=1,"toast after settle for "..kind)
+        if kind=="defended" then
+            assert(#lines==1 and lines[1].title=="Word is spreading" and lines[1].tone=="rumour","settle only adds the rumour after direct toast")
+            assert(C.toast(lines[1]).title=="Unconfirmed rumor","rumour card must say unconfirmed")
+            assert(C.toast(lines[1]).body==lines[1].body)
+            assert(env.rt.memorySeen[lines[1].dedup]==nil,"action does not mark the spread key before the tick")
+        else
+            assert(lines[1].title==factTitles[kind] and lines[1].confirmed==true and lines[1].tone~="rumour","confirmed fact toast for "..kind..": "..tostring(lines[1].title))
+            assert(C.toast(lines[1]).title==lines[1].title)
+        end
+        for _,line in ipairs(lines) do
+            assert(#line.title<=32 and #line.body<=88 and #line.reason<=64)
+            noRaw(line.title.." "..line.body.." "..line.reason)
+        end
+        local fact=assert(M.get(env.w.memory,1))
+        local article=assert(C.newsArticle(fact,report,{channel="news",names=names},{time=20,world=30}))
+        assert(article.memoryTrace==true and article.eventId==1 and article.dedup=="news|"..kind.."|1")
+        assert(article.who~="Memory" and #article.headline<=64 and #article.text<=300 and #article.context<=175)
+        noRaw(article.headline.." "..article.text.." "..article.context)
+    end
+end)
+
+test("testLabAction decision records d1 citing the defended fact and settles once",function()
+    local env=newEnv()
+    assert(C.testLabAction("decision",env)==true,env.lab.msg)
+    assert(env.lab.good==true and env.saved==1)
+    assert(env.lab.msg=="Emitted: front defended (fact #1) and decision d1.",env.lab.msg)
+    assert(#env.notices==1 and env.notices[1].title=="Front defended")
+    assert(env.rt.memorySeen["report|1|l1|true"]==true)
+    local stats=M.stats(env.w.memory)
+    assert(stats.facts==1 and stats.pending==1 and stats.decisions==1)
+    local decision=assert(M.getDecision(env.w.memory,"d1"))
+    assert(decision.causes[1]==1 and decision.decider=="fKolt" and decision.target=="l1")
+    assert(env.rt.decisionSeen.d1==nil,"the action leaves detection to the next tick")
+    local applied,report=assert(M.settle(env.w.memory,10))
+    assert(applied==1 and #report==4)
+    local lines=C.select(report,{channel="toast",names=names},{max=2,seen=env.rt.memorySeen})
+    assert(#lines==1 and lines[1].title=="Word is spreading" and C.toast(lines[1]).title=="Unconfirmed rumor")
+    local fact=assert(M.get(env.w.memory,1))
+    local article=assert(C.newsArticle(decision,nil,{channel="news",names=names,records={fact}},{time=20,world=30}))
+    assert(article.headline=="Kolt & Associates attacked your front Vespucci Arcade")
+    assert(article.context=="Why: you defended Vespucci Arcade.")
+    assert(article.eventId=="d1" and article.dedup=="news|decision|d1" and article.memoryTrace==true)
+    assert(#article.parents==1 and article.parents[1]=="1" and article.causes[1]==1)
+    noRaw(article.headline.." "..article.text.." "..article.context)
+end)
+
+test("testLabAction price mode works without memory and OFF is a success",function()
+    local env=newEnv()
+    env.M=nil
+    env.w.memory=nil
+    assert(C.testLabAction("pricemode",env)==true,env.lab.msg)
+    assert(env.Fronts.testMode==false and env.cfg.testMode==false and env.w.options.testMode==false)
+    assert(env.saved==1 and env.lab.good==true and env.lab.msg=="Price test mode OFF - normal prices.")
+    assert(C.testLabAction("pricemode",env)==true,env.lab.msg)
+    assert(env.Fronts.testMode==true and env.cfg.testMode==true and env.w.options.testMode==true)
+    assert(env.saved==2 and env.lab.good==true and env.lab.msg=="Price test mode ON - prices divided by 1000.")
+    -- Missing options table is created; the choice still reaches cfg and Fronts.
+    local noOptions=newEnv()
+    noOptions.M=nil
+    noOptions.w.memory=nil
+    noOptions.w.options=nil
+    assert(C.testLabAction("pricemode",noOptions)==true)
+    assert(type(noOptions.w.options)=="table" and noOptions.w.options.testMode==false and noOptions.cfg.testMode==false)
+    -- Missing or throwing price API is reported, never fatal.
+    local noApi=newEnv()
+    noApi.Fronts={testMode=false,testScale=1000}
+    assert(C.testLabAction("pricemode",noApi)==false)
+    assert(noApi.lab.good==false and noApi.lab.msg=="Price test mode is unavailable in this build." and noApi.saved==0)
+    local throws=newEnv()
+    throws.Fronts.setTestMode=function() error("boom") end
+    assert(C.testLabAction("pricemode",throws)==false)
+    assert(throws.lab.good==false and throws.lab.msg:find("Could not toggle price test mode: ",1,true)
+        and throws.lab.msg:find("boom",1,true) and throws.saved==0)
+end)
+
+test("testLabAction reset needs two presses, preserves fronts/money and clears caches",function()
+    local env=newEnv()
+    local old=env.w.memory
+    assert(M.emit(old,assert(C.testEvent("defended",opts()))))
+    assert(M.settle(old,10))
+    assert(M.recordDecision(old,assert(C.testDecision(opts(),1))))
+    local before=M.pack(old)
+    env.rt.memorySeen={["report|1|l1|true"]=true}
+    env.rt.decisionSeen={d1=true}
+    assert(C.testLabAction("reset",env)==true)
+    assert(env.lab.confirmReset==105 and env.lab.good==false and env.lab.msg:find("Press again",1,true))
+    assert(env.w.memory==old and M.pack(old)==before and env.saved==0,"first press must not erase or save")
+    assert(env.rt.memorySeen["report|1|l1|true"]==true and env.rt.decisionSeen.d1==true)
+    assert(C.testLabAction("reset",env)==true,env.lab.msg)
+    assert(env.lab.confirmReset==nil and env.lab.good==true and env.lab.msg=="Campaign memory reset. Fronts and money were kept.")
+    assert(env.saved==1 and env.w.memory~=old and M.valid(env.w.memory))
+    local stats=M.stats(env.w.memory)
+    assert(stats.facts==0 and stats.pending==0 and stats.entries==0 and stats.decisions==0)
+    assert(env.w.memory.seed==old.seed and env.w.memory.tick==old.tick)
+    assert(env.w.fronts.owned[1]==true and env.w.cash==1234 and env.w.money==9876,"fronts and money survive reset")
+    assert(next(env.rt.memorySeen)==nil and next(env.rt.decisionSeen)==nil,"ephemeral seen caches are cleared")
+    assert(M.pack(old)==before,"old memory stays untouched")
+    -- A late second press asks again instead of erasing.
+    local late=newEnv()
+    assert(C.testLabAction("reset",late)==true and late.lab.confirmReset==105)
+    late.w.t=106
+    assert(C.testLabAction("reset",late)==true)
+    assert(late.lab.confirmReset==111 and late.lab.good==false and late.saved==0)
+    local oddLab=newEnv()
+    oddLab.lab.confirmReset="bad"
+    assert(C.testLabAction("reset",oddLab)==true and oddLab.lab.confirmReset==105 and oddLab.lab.good==false)
+    -- Changing action cancels the pending confirmation.
+    local moved=newEnv()
+    assert(C.testLabAction("reset",moved)==true and moved.lab.confirmReset==105)
+    assert(C.testLabAction("pricemode",moved)==true and moved.lab.confirmReset==nil)
+    -- Missing or corrupt memory can be recovered by reset.
+    for _,bad in ipairs({42,true,"packed","bad table",{version=99,seed="x",tick="y"}}) do
+        local recover=newEnv()
+        recover.w.memory=bad
+        recover.w.rng=777
+        assert(C.testLabAction("reset",recover)==true,"first press with "..tostring(bad))
+        assert(C.testLabAction("reset",recover)==true,recover.lab.msg)
+        assert(recover.lab.good==true and type(recover.w.memory)=="table" and M.valid(recover.w.memory))
+        assert(recover.w.memory.seed==777 and recover.w.memory.tick==0 and recover.saved==1)
+        assert(next(recover.rt.memorySeen)==nil and next(recover.rt.decisionSeen)==nil)
+    end
+    local absent=newEnv()
+    absent.w.memory=nil
+    assert(C.testLabAction("reset",absent)==true and C.testLabAction("reset",absent)==true)
+    assert(absent.lab.good==true and type(absent.w.memory)=="table" and M.valid(absent.w.memory))
+    assert(absent.w.memory.seed==77 and absent.w.memory.tick==0)
+    -- Missing Memory or a throwing constructor fails cleanly.
+    local noMemory=newEnv()
+    noMemory.M=nil
+    assert(C.testLabAction("reset",noMemory)==false)
+    assert(noMemory.lab.good==false and noMemory.lab.msg=="Campaign memory is unavailable." and noMemory.saved==0)
+    local broken=newEnv()
+    local brokenM=table.clone(M)
+    brokenM.new=function() return nil,"boom" end
+    broken.M=brokenM
+    assert(C.testLabAction("reset",broken)==true)
+    assert(C.testLabAction("reset",broken)==false)
+    assert(broken.lab.good==false and broken.lab.msg=="Memory reset failed: boom" and broken.saved==0)
+    local throwing=newEnv()
+    local throwingM=table.clone(M)
+    throwingM.new=function() error("boom") end
+    throwing.M=throwingM
+    assert(C.testLabAction("reset",throwing)==true)
+    assert(C.testLabAction("reset",throwing)==false)
+    assert(throwing.lab.good==false and throwing.lab.msg:find("Memory reset failed: ",1,true)
+        and throwing.lab.msg:find("boom",1,true) and throwing.saved==0)
+end)
+
+test("testLabAction refuses missing, corrupt or full memory without crashing",function()
+    local noBook=newEnv()
+    noBook.M=nil
+    for _,env in ipairs({noBook,newEnv()}) do
+        if env.M~=nil then env.w.memory=nil end
+        assert(C.testLabAction("favor",env)==false)
+        assert(env.lab.good==false and env.lab.msg=="Campaign memory is unavailable." and env.saved==0)
+        assert(C.testLabAction("decision",env)==false and env.saved==0)
+    end
+    local number=newEnv()
+    number.w.memory=42
+    assert(C.testLabAction("favor",number)==false)
+    assert(number.lab.good==false and number.lab.msg=="Campaign memory is unavailable." and number.saved==0)
+    local invalid=newEnv()
+    invalid.w.memory={version=99}
+    assert(C.testLabAction("favor",invalid)==false)
+    assert(invalid.lab.good==false and invalid.lab.msg=="Could not emit favor: invalid memory" and invalid.saved==0)
+    -- Full queue: the next emit is refused with Memory's reason.
+    local full=newEnv()
+    for i=1,M.limits.queue do assert(M.emit(full.w.memory,assert(C.testEvent("favor",opts())))) end
+    assert(#full.w.memory.queue==M.limits.queue)
+    assert(C.testLabAction("favor",full)==false)
+    assert(full.lab.good==false and full.lab.msg=="Could not emit favor: queue is full" and full.saved==0)
+    assert(#full.w.memory.queue==M.limits.queue and M.stats(full.w.memory).facts==M.limits.queue)
+    -- A throwing Memory call is caught and reported.
+    local throws=newEnv()
+    local throwing=table.clone(M)
+    throwing.emit=function() error("boom") end
+    throws.M=throwing
+    assert(C.testLabAction("favor",throws)==false)
+    assert(throws.lab.good==false and throws.lab.msg:find("Could not emit favor: ",1,true)
+        and throws.lab.msg:find("boom",1,true) and throws.saved==0)
+    -- Without a front catalogue, front-dependent tests refuse but place-less facts work.
+    local bare=newEnv({catalog={}})
+    assert(C.testLabAction("grievance",bare)==false and bare.lab.msg=="Could not emit grievance: unavailable")
+    assert(C.testLabAction("defended",bare)==false and bare.lab.msg=="Could not emit defended: unavailable")
+    assert(C.testLabAction("decision",bare)==false and bare.lab.msg=="Could not emit the test fact: unavailable")
+    assert(bare.saved==0 and #bare.notices==0)
+    local favorBare=newEnv({catalog={}})
+    assert(C.testLabAction("favor",favorBare)==true,favorBare.lab.msg)
+    local applied,report=assert(M.settle(favorBare.w.memory,10))
+    assert(applied==1)
+    local line=C.select(report,{channel="toast",names=names},{max=2})[1]
+    assert(line.title=="Favor done" and line.body=="You did Marco a favor.")
+end)
+
+test("testLabAction resolves real people, owned fronts and reserved fallbacks without raw ids",function()
+    local env=newEnv()
+    env.w.fronts.owned={[2]=true}
+    env.w.crew={false}
+    env.rows={{identity={uid=7,name="Marco"}},{identity={uid=0,name="Nobody"}},false,"junk"}
+    env.w.bases={{head=false}}
+    assert(C.testLabAction("favor",env)==true,env.lab.msg)
+    local _,report=assert(M.settle(env.w.memory,10))
+    local line=C.select(report,{channel="toast",names=names},{max=2})[1]
+    assert(line.body=="You did Marco a favor at Other Front.",line.body)
+    assert(line.reason=="Marco will remember the favor.")
+    -- No real people: reserved test names are used and rendered, never raw ids.
+    local reserved=newEnv()
+    reserved.w.crew={}
+    reserved.rows={}
+    reserved.w.bases={}
+    assert(C.testLabAction("favor",reserved)==true)
+    assert(M.get(reserved.w.memory,1).target=="p990003")
+    local _,r1=assert(M.settle(reserved.w.memory,10))
+    local l1=C.select(r1,{channel="toast",names=names},{max=2})[1]
+    assert(l1.body=="You did Sam (test) a favor at Vespucci Arcade." and l1.reason=="Sam (test) will remember the favor.")
+    noRaw(l1.title.." "..l1.body.." "..l1.reason)
+    local loss=newEnv()
+    loss.w.crew={}
+    loss.rows={}
+    loss.w.bases={}
+    assert(C.testLabAction("loss",loss)==true)
+    assert(M.get(loss.w.memory,1).target=="p990001")
+    local _,r2=assert(M.settle(loss.w.memory,10))
+    local l2=C.select(r2,{channel="toast",names=names},{max=2})[1]
+    assert(l2.title=="A loss to remember" and l2.body=="Élodie (test) lost someone close." and l2.reason=="Élodie (test) will not forget.")
+    noRaw(l2.title.." "..l2.body.." "..l2.reason)
+    -- A failing notice callback never blocks the action or marks the confirmed key.
+    local mute=newEnv()
+    mute.notify=function() error("no notices") end
+    assert(C.testLabAction("defended",mute)==true and mute.saved==1 and mute.lab.good==true)
+    assert(mute.rt.memorySeen["report|1|l1|true"]==nil)
+    local _,r3=assert(M.settle(mute.w.memory,10))
+    local lines=C.select(r3,{channel="toast",names=names},{max=2,seen=mute.rt.memorySeen})
+    assert(#lines==2 and lines[1].title=="Confirmed report" and lines[2].title=="Word is spreading")
+    -- testDecision refuses a fractional fact id.
+    assert(C.testDecision(opts(),1.5)==nil and C.testDecision(opts(),1)~=nil)
+end)
+
+test("Article helpers handle normalized records without id and because aliases",function()
+    local article=assert(C.newsArticle({kind="favor",actor="fCrew",target="p7",place="l1"},nil,{names=names},{time=1}))
+    assert(article.parents[1]~="nil" and article.dedup~="news|favor|nil","missing id must not become the string nil")
+    assert(type(article.parents[1])=="string" and article.parents[1]:find("favor",1,true))
+    local decision=C.decisionArticle({kind="decision",id="d1",decider="fKolt",action="raised prices",
+        because={kind="favor",id="f1",actor="fCrew",target="p7"}},{names=names},{time=1})
+    assert(decision and decision.context=="Why: you did Marco a favor.")
+    assert(#decision.causes==1 and decision.causes[1].id=="f1" and decision.parents[1]=="f1")
+end)
+
 print(string.format("All %d test lab tests passed",passed))
