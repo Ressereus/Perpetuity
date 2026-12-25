@@ -85,7 +85,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local map=MapMarkers(vise,Nav,C,log,S,cfg)
     local rt={marks=Nav.BlipTracker.new(),
         actors={}, dirtyAt=0, savedSeq=-1, lastCredit=-100, alertSeq=-1,
-        infoAt=0, elapsed=0, attempts=0, checkAt=0}
+        infoAt=0, elapsed=0, attempts=0, checkAt=0, memorySeen={}}
     local initial=table.clone(rt)
     local function notify(title,body,seconds,shortcut,pay,offer,signal)
         -- A slot-local queue, never part of a saved campaign.
@@ -93,6 +93,44 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         rt.notices=list
         local event=if signal=="War" then w.war elseif signal=="Planned" then w.plan else nil
         table.insert(list,{title=title,body=body,shortcut=shortcut,pay=pay,offer=offer,signal=signal,event=event,remaining=(seconds or 6)+3})
+    end
+    -- Memory feedback helpers: names are rebuilt only when a line is shown.
+    local function memoryNames()
+        if not (CausalityBook and CausalityBook.memoryNames) then return {} end
+        local guard=if rt.guard and rt.guard.identity then {rt.guard.identity} else nil
+        return CausalityBook.memoryNames({player=CREW,groups=C.groups,catalog=Fronts.catalog,rows=rt.actors,
+            crew=w and w.crew,links=w and w.links,bases=w and w.bases,displaced=w and w.displaced,people=guard})
+    end
+    local function memoryContext(channel)
+        return {channel=channel,names=memoryNames()}
+    end
+    local function defendFeedback(outcome)
+        if not (MemoryBook and CausalityBook and outcome and outcome.action=="Defend" and outcome.ok) then return end
+        local M=MemoryBook.memory
+        if not (M and w and w.memory) then return end
+        local ok,event=pcall(CausalityBook.defendFact,outcome,rt.actors or {},{
+            M=M,player=CREW,now=w.t,me=rt.me,catalog=Fronts.catalog,groups=C.groups,
+            exists=exists,dead=dead,pos=pos,attitude=S.attitude})
+        if not ok then log("Defend memory skipped: "..tostring(event)) return end
+        if not event then return end
+        local okEmit,id,err=pcall(M.emit,w.memory,event)
+        if not okEmit then log("Defend memory error: "..tostring(id)) return end
+        if not id then log("Defend memory refused: "..tostring(err)) return end
+        local witnessCount=#(event.witnesses or {})
+        local row=Fronts.catalog and Fronts.catalog[outcome.id]
+        local frontName=if row then tostring(row[1]) else "front"
+        log("Memory defended #"..tostring(id).." / "..frontName.." / "..witnessCount.." witnesses")
+        local okLine,line=pcall(function()
+            local fact=M.get(w.memory,id) or {id=id,type="defended",at=event.at,actor=event.actor,target=event.target,
+                place=event.place,district=event.district,value=0,witnesses=event.witnesses or {}}
+            return CausalityBook.fact(CausalityBook.fromMemory(fact),memoryContext("toast"))
+        end)
+        if not okLine or type(line)~="table" then log("Defend feedback skipped: "..tostring(line)) return end
+        notify(line.title,line.body,8)
+        rt.memorySeen=rt.memorySeen or {}
+        -- The confirmed delivery for this fact would repeat the direct toast:
+        -- remember its stable key so the next settle only adds the spreading line.
+        rt.memorySeen["report|"..tostring(id).."|"..tostring(event.target).."|true"]=true
     end
     -- VISE rewrites the shared file per key. Only defer secondary writes
     -- on routine saves. Explicit commits and slot transitions drain them.
@@ -2568,10 +2606,12 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 if enter then rt.gpsSite=site end
             elseif enter or dx>0 then ui.siteAction=1 ui.routeWarning=nil padInput.gate() end
         elseif ui.tab==8 then
-            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
+            local outcome=Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F"))
+            if outcome then defendFeedback(outcome) end
         elseif ui.tab==9 then
             local padButton=padInput.labels().filter or "X"
-            Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F",padButton))
+            local outcome=Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F",padButton))
+            if outcome then defendFeedback(outcome) end
         elseif ui.tab==7 then
             components.options.input(ui,dy,dx,enter,padInput,C,action)
         elseif ui.tab==5 then
@@ -3340,7 +3380,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         rt=table.clone(initial)
         services.population(rt,call,exists,closest,log)
         rt.marks=Nav.BlipTracker.new()
-        rt.actors={} rt.bankListener=listener
+        rt.actors={} rt.bankListener=listener rt.memorySeen={}
         -- Both directors close over the runtime that owns the active cast.
         search=openSearch()
         raid,accompany,standDown,residents=content.raid(C,NPC,rt,walkable,register,exists,dead,log,call)
@@ -3585,7 +3625,22 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         end
         local previousJob=w.job
         local before=w.dogSent
-        S.update(w,delta,x,y,cal or false,fighting,hour and (hour>=21 or hour<5),liveRaid)
+        local applied,memoryReport=S.update(w,delta,x,y,cal or false,fighting,hour and (hour>=21 or hour<5),liveRaid)
+        if memoryReport and #memoryReport>0 and CausalityBook then
+            rt.memorySeen=rt.memorySeen or {}
+            local ok,lines=pcall(CausalityBook.select,memoryReport,memoryContext("toast"),{max=2,seen=rt.memorySeen})
+            if not ok then
+                log("Memory feedback skipped: "..tostring(lines))
+            elseif type(lines)=="table" and #lines>0 then
+                local rumors=0
+                for _,line in ipairs(lines) do
+                    notify(line.title,line.body,6)
+                    rt.memorySeen[line.dedup or line.key]=true
+                    if line.tone=="rumour" then rumors+=1 end
+                end
+                log("Memory feedback: "..#lines.." toast(s), "..rumors.." rumor(s)")
+            end
+        end
         -- Leave the game compound dormant while the population index is still probing.
         if sites and not (outside.independent or (vise.story and not rt.asyncCandidates)) and not rt.noClock then outside.reopen(w,S,rt,cal,cfg.leaveRange) end
         if not rt.localNews then rt.localNews=content.localNews(S,w,rt,call) end

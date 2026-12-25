@@ -341,6 +341,16 @@ Exports of `require("./causality")` (or the packaged library):
   selection for one tick's report list (real or normalized), with
   `options = {max=2, channel?, seen?}`. See section 7 for the exact rules.
   Returns `{}` for an empty report; `opts.seen` is read-only.
+- `C.memoryNames(data)` — pure entity-key -> display-name map for runtime
+  feedback. `data = {player, groups, catalog, people?, rows?, crew?, links?,
+  bases?, displaced?}`. Maps the player family to `You`, rival families to
+  their group labels, `l<id>` to the catalogue name, `d<area>` to the area and
+  `p<uid>` to actor/roster names. No native call and no iteration-order output.
+- `C.defendFact(outcome, rows, opts)` — pure builder for the runtime
+  `Defend` outcome. Returns a real `Memory.emit` `defended` event (or nil for
+  a refused/non-Defend outcome) using `opts.M`, `opts.catalog`, `opts.groups`
+  and the safe callbacks `exists`, `dead`, `pos`, `attitude`. Witness rules
+  are in section 8.1.
 - Data: `C.version`, `C.factKinds`, `C.tones`, `C.limits`
   (`C.limits[channel] = {title,body,reason}` in UTF-8 bytes), `C.defaultChannel`.
 
@@ -696,7 +706,7 @@ parents. The source fact itself has `parents={"1"}`.
   in; keep the ids stable on the chronicle side if old articles must still
   resolve them.
 
-## 8. Integration points (real Memory shape, second slice)
+## 8. Integration points (real Memory shape, second and third slices)
 
 1. **Packaging is already in main.** `c9c1566` declares `memory` and
    `causality` in `contracts.cjs` and emits `lib/inperpetuity_memory.luau`
@@ -786,10 +796,82 @@ parents. The source fact itself has `parents={"1"}`.
    already explain a nickname in the Person card (`display.luau:924`). Only a
    confirmed direct delivery (or the source fact) should feed a nickname;
    never a `rumor` line. Keep the existing compact nickname string in `w.links`.
-7. **No new state or handles in this slice.** The memory ring, event bus and
-   save migration belong to memory-core. The presenter has no state, no
-   handles, no write path and no native call; its lines are derived views
-   that need not be saved. `runtime.luau` and `frontsui.luau` were not touched.
+7. **No new persistent state or handles.** The memory ring, event bus and save
+   migration belong to memory-core. The presenter has no state, no handles,
+   no write path and no native call; its lines are derived views that need not
+   be saved. The runtime wiring below only adds the ephemeral
+   `rt.memorySeen` map; `fronts.luau`, `frontsui.luau` and decisions were not
+   changed by this slice.
+
+### 8.1 Runtime feedback landed in the third slice
+
+- **Packaging.** `build.cjs` loads `CausalityBook` beside `MemoryBook` in the
+  main preamble; `contracts.cjs` declares `causality` in `main.requires` and
+  `CONTRACTS.md` lists it. Packaged sizes after the build:
+  `InPerpetuity.luau` = 218,442 bytes, `inperpetuity_causality.luau` = 37,221
+  bytes, `inperpetuity_memory.luau` = 33,525 bytes, all below 262,144.
+- **Defend capture.** Both `Fronts.input(...)` calls (tabs 8 and 9 in
+  `runtime.luau`) capture `local outcome=...`; `defendFeedback(outcome)` runs
+  only for `outcome.action=="Defend" and outcome.ok`. The existing numeric
+  `a.msg` and `S.say(w,"Fronts",msg)` in `frontsui.luau` are untouched.
+- **Fact emitted.** `defendFeedback` calls the pure
+  `CausalityBook.defendFact(outcome,rt.actors,opts)` then
+  `MemoryBook.memory.emit(w.memory,event)`. The event is:
+  `type="defended"`, `at=clamp(floor(w.t),0,1e9)`,
+  `target=place(outcome.id)`, `place=place(outcome.id)`,
+  `actor=family(C.player)`, `note="Held the front"`, and
+  `district=district(F.catalog[id][3])` only when Memory accepts the token
+  (all 512 current catalogue areas are accepted; an invalid area is omitted).
+  Emission is wrapped in `pcall`; a full queue/budget refusal logs and the
+  game action continues. No handle enters the fact.
+- **Witness rules.** Candidate rows are `rt.actors` with an `identity` and a
+  positive integer `uid`, excluding the player handle (`rt.me`) and player uid,
+  animals, dead rows (`row.killed`, `lastState=="Dead"`, dead observation),
+  missing entities (`exists(h)==true`), dead handles (`dead(h)==false`) and
+  rows without finite coordinates. A candidate must be within 60 m of the
+  front's catalogue coordinates (`F.catalog[id][4..6]`, falling back to the
+  player coordinates if absent). Sorting is distance ascending, then uid
+  ascending; the list is capped at `M.limits.witnesses` (6). Each witness is
+  `{person=M.person(uid),trait=<identity.trait if in M.traits else "Neutral">,
+  loyalty=clamp(floor(raw/6)+1,0,5)}` where `raw` is the second value from
+  `S.attitude(identity,"Officer" if row.role is head/officer else "Member")`
+  (default loyalty 1 when absent). `family=M.family(owner)` is added only when
+  `owner` is a known rival group in `C.groups` (not the player crew, Vacant,
+  Civilian or Animal); `district` is the front district when valid. No valid
+  witness still emits the direct fact without `witnesses`.
+- **Direct toast.** After a successful emit, the retained fact is rendered
+  with `CausalityBook.fact(CausalityBook.fromMemory(fact),ctx)` where
+  `ctx={channel="toast",names=...}` and shown with `notify(line.title,
+  line.body,8)`: title `Front defended`, positive tone, body
+  `You defended Vespucci Arcade. Élodie and François saw it.` or
+  `You defended Vespucci Arcade. No witnesses.` (title <= 32 bytes, body <=
+  88 bytes). The log line is `Memory defended #<id> / <front> / <n> witnesses`.
+  After showing the toast, the runtime records the stable key
+  `report|<id>|<place key>|true` in `rt.memorySeen` so the confirmed delivery
+  returned by the next settle is not shown a second time.
+- **Settle feedback.** The tick captures
+  `local applied,memoryReport=S.update(...)`. When `memoryReport` is non-empty
+  it calls `CausalityBook.select(memoryReport,memoryContext("toast"),
+  {max=2,seen=rt.memorySeen})`, notifies each returned line with 6 seconds,
+  and only then records `line.dedup` in `rt.memorySeen`. Thus the defended
+  fact shows the direct toast, then one `Word is spreading` line
+  (`Élodie and François are spreading the word that you defended Vespucci
+  Arcade.` / `Unconfirmed; reaching Kolt, Ocean Beach and S4S.`), and
+  reprocessing the same report yields no toast. A report without witnesses
+  yields no spreading line. Non-empty output logs
+  `Memory feedback: <n> toast(s), <r> rumor(s)`; an empty/nil report logs
+  nothing. `CausalityBook.select` is called through `pcall`, so an old mock or
+  malformed report cannot break the tick.
+- **Dedup lifetime.** `rt.memorySeen` is created empty in `rt`, cleared in
+  `clearSession()` (slot change, restart, reset, reload) and never written to
+  `w`. Keys are marked only after `notify`.
+- **Name map.** `CausalityBook.memoryNames` is rebuilt only when a line is
+  shown, from `C.groups`, `Fronts.catalog`, `rt.actors`, `rt.guard.identity`,
+  `w.crew`, `w.links`, `w.bases` heads/vets and `w.displaced`. It maps
+  `f<player>` to `You`, rival `f<gang>` to the group label, `l<id>` to the
+  catalogue name, `d<area>` to the area and `p<uid>` to actor/roster names.
+  Missing names fall back inside Causality (`someone`, `a local front`,
+  `Unconfirmed; no source was named.`); no raw key is printed.
 
 ## 9. Risks and decisions to settle
 
@@ -844,21 +926,27 @@ parents. The source fact itself has `parents={"1"}`.
   from a new in-game measurement. Check long crew/gang/place names on the real
   font. A rumour still needs an explicit visual marker; the existing motif set
   has none.
-- **No runtime wiring here.** `Run.luau`, `golden.luau`, `fronts.luau`,
-  `contracts.luau` and `memory.luau` are run against the packaged baseline to
-  confirm nothing moved. The presenter is covered by `tests/causality.luau`
-  and `tests/causality_memory.luau` until the runtime integration lands.
+- **Runtime coverage.** The pure runtime helpers are covered by
+  `tests/runtime_feedback.luau` (names, witness rules, real `Memory.emit`,
+  direct toast, spreading line, seen-key retry and no-witness case). The
+  packaged runtime parses and all existing headless suites plus the 18 mock
+  suites pass, but no live game run was performed in this slice: the actual
+  `rt.actors` population at a defended front, font widths and the final
+  notice stacking remain to validate in game.
 
 ## 10. Verification
 
 ```text
 luau source/tests/causality.luau        -> All 14 causal feedback tests passed
 luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
+luau source/tests/runtime_feedback.luau -> All 5 runtime feedback helper tests passed
 luau source/tests/memory.luau           -> All 18 memory bus tests passed
+luau source/tests/memory-campaign.luau  -> All 5 memory campaign integration tests passed
 luau source/tests/Run.luau              -> All campaign tests passed 102
 luau source/tests/golden.luau           -> All 4 Chantier 0 golden tests passed
-luau source/tests/fronts.luau           -> All 54 business-front tests passed
+luau source/tests/fronts.luau           -> All 55 business-front tests passed
 luau source/tests/contracts.luau        -> All 8 module contract tests passed
+18 tests/*-mock.luau                    -> all exit 0
 ```
 
 The causal suite covers every canonical fact kind and alias, witnesses

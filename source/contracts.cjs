@@ -10,7 +10,7 @@ const modules={
   main:{
     file:"InPerpetuity.luau",
     role:"Runtime orchestrator. Wires the libraries and starts VISE; contains no extracted feature code.",
-    requires:["crew","people","content","ui","markers","memory"],
+    requires:["crew","people","content","ui","markers","memory","causality"],
   },
   crew:{
     file:"lib/inperpetuity_crew.luau",

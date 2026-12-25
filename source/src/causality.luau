@@ -919,4 +919,181 @@ function C.select(report,context,options)
     return lines
 end
 
+-- Runtime feedback helpers. Pure functions: the caller supplies Memory, the
+-- catalogue, groups and safe callbacks; nothing here reads a native or a save.
+local function finiteNumber(n)
+    return type(n)=="number" and n==n and n~=math.huge and n~=-math.huge
+end
+
+local function traitKnown(M,trait)
+    if type(trait)~="string" or type(M.traits)~="table" then return false end
+    for _,t in ipairs(M.traits) do if t==trait then return true end end
+    return false
+end
+
+-- Build the entity-key -> display-name map used by Memory facts and reports.
+-- data: {player, groups, catalog, people?, rows?, crew?, links?, bases?,
+--        displaced?}. The player family is always "You" so direct feedback
+-- reads in the second person. No native call and no iteration-order output.
+function C.memoryNames(data)
+    local names={}
+    if type(data)~="table" then return names end
+    local player=data.player
+    if player~=nil then names["f"..tostring(player)]="You" end
+    if type(data.groups)=="table" then
+        for id,g in pairs(data.groups) do
+            if type(id)=="string" and id~="Vacant" and id~="Civilian" and id~="Animal" then
+                local label=if type(g)=="table" and g.label~=nil then clean(g.label) else ""
+                if label~="" then names["f"..id]=if id==player then "You" else label end
+            end
+        end
+    end
+    if type(data.catalog)=="table" then
+        for id,row in ipairs(data.catalog) do
+            if type(row)=="table" then
+                local label=clean(row[1])
+                if label~="" then names["l"..tostring(id)]=label end
+                local area=clean(row[3])
+                if area~="" then names["d"..area]=area end
+            end
+        end
+    end
+    local function person(uid,name)
+        local n=idText(uid)
+        local s=clean(name)
+        local value=if n then tonumber(n) else nil
+        if n and value and value>=1 and value%1==0 and s~="" then names["p"..n]=s end
+    end
+    local function list(rows,kind)
+        if type(rows)~="table" then return end
+        for _,p in ipairs(rows) do
+            if type(p)=="table" then
+                if kind=="rows" then
+                    if type(p.identity)=="table" then person(p.identity.uid,p.identity.name) end
+                else
+                    person(p.uid or p.id,p.name or p.label)
+                end
+            end
+        end
+    end
+    if type(data.people)=="table" then
+        list(data.people,"people")
+        for k,v in pairs(data.people) do
+            if type(k)=="string" and k:match("^p%d+$") then
+                local s=if type(v)=="string" then clean(v)
+                    elseif type(v)=="table" then clean(v.name or v.label)
+                    else ""
+                if s~="" then names[k]=s end
+            elseif type(k)=="number" and type(v)=="string" then
+                person(k,v)
+            end
+        end
+    end
+    list(data.rows,"rows")
+    list(data.crew,"crew")
+    list(data.links,"links")
+    list(data.displaced,"displaced")
+    if type(data.bases)=="table" then
+        for _,b in ipairs(data.bases) do
+            if type(b)=="table" then
+                if type(b.head)=="table" then person(b.head.uid,b.head.name) end
+                if type(b.vets)=="table" then list(b.vets,"vets") end
+            end
+        end
+    end
+    return names
+end
+
+-- Build a real Memory.emit event for a successful Defend outcome.
+-- outcome: {action="Defend", id=<front id>, ok=true}
+-- rows: runtime actor rows (rt.actors); opts: {M, player, now, me, catalog,
+-- groups, exists?, dead?, pos?, attitude?, radius?, limit?, x?, y?, z?}
+-- Witnesses are living, present, non-player people within radius (default 60 m)
+-- of the front, sorted by distance then uid, capped at M.limits.witnesses.
+function C.defendFact(outcome, rows, opts)
+    if type(outcome)~="table" or outcome.action~="Defend" or outcome.ok~=true then return nil end
+    if type(opts)~="table" or type(opts.M)~="table" then return nil end
+    local M=opts.M
+    local id=outcome.id
+    if not finiteNumber(id) or id%1~=0 or id<1 then return nil end
+    local target=M.place(id)
+    if not target then return nil end
+    local limits=if type(M.limits)=="table" then M.limits else {}
+    local actor=if opts.player~=nil then M.family(opts.player) else nil
+    local row=if type(opts.catalog)=="table" then opts.catalog[id] else nil
+    local area=if type(row)=="table" then clean(row[3]) else ""
+    local district=if area~="" then M.district(area) else nil
+    local note=clean(opts.note or "Held the front")
+    local noteMax=if finiteNumber(limits.note) then limits.note else 24
+    if #note<1 or #note>noteMax or note:find("[|~;,:^=+]") then note="Held the front" end
+    local now=if finiteNumber(opts.now) then math.clamp(math.floor(opts.now),0,1000000000) else 0
+    local cx,cy,cz=opts.x,opts.y,opts.z
+    if type(row)=="table" and finiteNumber(row[4]) and finiteNumber(row[5]) and finiteNumber(row[6]) then
+        cx,cy,cz=row[4],row[5],row[6]
+    end
+    local hasCenter=finiteNumber(cx) and finiteNumber(cy) and finiteNumber(cz)
+    local radius=if finiteNumber(opts.radius) then opts.radius else 60
+    local limitValue=if finiteNumber(opts.limit) then opts.limit
+        elseif finiteNumber(limits.witnesses) then limits.witnesses else 6
+    local limit=math.max(0,math.floor(limitValue))
+    local playerUid=if finiteNumber(opts.playerUid) then opts.playerUid else nil
+    local candidates,seenUid={},{}
+    for _,actorRow in ipairs(type(rows)=="table" and rows or {}) do
+        if type(actorRow)=="table" then
+            local identity=actorRow.identity
+            local uid=if type(identity)=="table" then tonumber(identity.uid) else nil
+            local valid=type(identity)=="table" and uid~=nil and uid>=1 and uid%1==0 and uid~=playerUid
+                and actorRow.owner~="Animal" and not actorRow.killed and actorRow.lastState~="Dead"
+                and not (type(actorRow.observation)=="table" and actorRow.observation.outcome=="Dead")
+                and not seenUid[uid]
+            if valid then
+                local h=actorRow.h
+                local present=not opts.me or h~=opts.me
+                if present and opts.exists then present=opts.exists(h)==true end
+                if present and opts.dead then present=opts.dead(h)==false end
+                if present then
+                    local x,y,z
+                    if opts.pos then x,y,z=opts.pos(h) else x,y,z=actorRow.x,actorRow.y,actorRow.z end
+                    if finiteNumber(x) and finiteNumber(y) and finiteNumber(z) then
+                        local d=if hasCenter then math.sqrt((x-cx)^2+(y-cy)^2+(z-cz)^2) else 0
+                        if d<=radius then
+                            local person=M.person(uid)
+                            if person then
+                                seenUid[uid]=true
+                                local trait=if traitKnown(M,identity.trait) then identity.trait else "Neutral"
+                                local loyalty=1
+                                if opts.attitude then
+                                    local role=if actorRow.role=="head" or actorRow.role=="officer" then "Officer" else "Member"
+                                    local ok,trust,raw=pcall(opts.attitude,identity,role)
+                                    if ok and finiteNumber(raw) then loyalty=math.clamp(math.floor(raw/6)+1,0,5) end
+                                end
+                                local witness={person=person,trait=trait,loyalty=loyalty}
+                                local owner=actorRow.owner
+                                if opts.groups and type(owner)=="string" and owner~=opts.player and opts.groups[owner]
+                                    and owner~="Vacant" and owner~="Civilian" then
+                                    local family=M.family(owner)
+                                    if family then witness.family=family end
+                                end
+                                if district then witness.district=district end
+                                candidates[#candidates+1]={witness=witness,distance=d,uid=uid}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(candidates,function(a,b)
+        if a.distance~=b.distance then return a.distance<b.distance end
+        return a.uid<b.uid
+    end)
+    local witnesses={}
+    for i=1,math.min(#candidates,limit) do witnesses[i]=candidates[i].witness end
+    local event={type="defended",at=now,target=target,place=target,note=note}
+    if actor then event.actor=actor end
+    if district then event.district=district end
+    if #witnesses>0 then event.witnesses=witnesses end
+    return event
+end
+
 return C

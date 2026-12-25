@@ -8,7 +8,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 
 | Artifact | Role | May require |
 |---|---|---|
-| `InPerpetuity.luau` | Runtime orchestrator | `crew`, `people`, `content`, `ui`, `markers`, `memory` |
+| `InPerpetuity.luau` | Runtime orchestrator | `crew`, `people`, `content`, `ui`, `markers`, `memory`, `causality` |
 | `lib/inperpetuity_crew.luau` | Personnel, economy, catalogue, journal | — |
 | `lib/inperpetuity_options.luau` | `{features, options}` | — |
 | `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | `memory` |
@@ -92,9 +92,11 @@ only module-level state is the fact-type catalogue extended by
 `M.new` or `M.unpack`; `M.pack` returns one bounded canonical string.
 
 The campaign owns one memory in `w.memory`. `S.new` creates it, `S.update`
-settles it once per tick and `Mail.storage`/`Mail.restore` persist it.
-`F.daily` reads family rings to bias the daily attacker choice; emitting the
-first facts remains the runtime's job.
+settles it once per tick and `Mail.storage`/`Mail.restore` persist it. The
+runtime emits a `defended` fact when the player successfully defends a front;
+`F.daily` reads family rings to bias the daily attacker choice when that
+rumour reaches the attacking gang. Other gameplay modules do not emit facts
+or read memory for decisions yet.
 
 ### Campaign lifecycle
 
