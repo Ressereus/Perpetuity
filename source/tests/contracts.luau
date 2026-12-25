@@ -118,13 +118,14 @@ local memory=require("../release/Perpetuity/scripts/lib/inperpetuity_memory")
 local M=memory.memory
 test("Memory library is a self-contained headless {memory=M} contract",function()
     assert(type(memory)=="table" and type(M)=="table","memory must export {memory=M}")
-    requireAll(M,{"new","emit","settle","step","recent","get","stats","explain","valid","pack","unpack","propagate","defineType","type","entity","person","family","place","district","kindOf"},"memory")
+    requireAll(M,{"new","emit","settle","step","recent","get","stats","explain","valid","pack","unpack","propagate","defineType","type","entity","person","family","place","district","kindOf","recordDecision","recentDecisions","getDecision"},"memory")
     requireFields(M,{"types","carry","limits","traits"},"memory")
     for _,name in ipairs({"favor","grievance","defended","betrayal","humiliation","interrogation","recruitment","loss"}) do
         local d=M.types[name]
         assert(type(d)=="table" and type(d.code)=="string" and type(d.channels)=="table" and type(d.targets)=="table","missing memory type "..name)
     end
     assert(type(M.limits)=="table" and M.limits.ring>0 and M.limits.queue>0 and M.limits.bytes>0 and M.limits.bytes<=262144)
+    assert(M.limits.decisions==16 and M.limits.decisionCauses==4 and M.limits.decisionText==64)
     for _,name in ipairs({"input","view","draw","syncPins","bank","balance","mail","chronicle","people","runtime"}) do
         assert(M[name]==nil,"runtime method leaked into memory: "..name)
     end
@@ -139,6 +140,13 @@ test("Memory library is a self-contained headless {memory=M} contract",function(
     local restored=assert(M.unpack(text))
     assert(M.pack(restored)==text and M.valid(restored))
     assert(M.get(restored,id).cause==nil and #M.recent(restored,M.place(3))==1)
+    local decisionId=assert(M.recordDecision(mem,{at=11,decider=M.family("Kolt"),action="attacked your front Test Front",target=M.place(3),effect="Attacking Test Front.",causes={id},tone="negative"}))
+    assert(decisionId=="d1" and M.getDecision(mem,"d1").causes[1]==id)
+    local withDecision=assert(M.pack(mem))
+    assert(withDecision:sub(1,#text)==text and withDecision:find("|D",1,true))
+    local restoredDecision=assert(M.unpack(withDecision))
+    assert(M.pack(restoredDecision)==withDecision and M.getDecision(restoredDecision,"d1").action=="attacked your front Test Front")
+    assert(M.recentDecisions(restoredDecision,M.family("Kolt"))[1].id=="d1")
 end)
 
 local people=require("../release/Perpetuity/scripts/lib/inperpetuity_people")

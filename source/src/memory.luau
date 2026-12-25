@@ -26,7 +26,18 @@
 --       confirmed; witness deliveries (family, district, kin) are rumours.
 --   M.recent(mem, entity, limit?) -> {fact,...}      newest first, read-only
 --   M.get(mem, id) -> fact | nil
---   M.stats(mem) -> {facts, pending, entities, entries, bytes}
+--   M.recordDecision(mem, decision) -> id | nil, err
+--       decision: {kind?="decision", at, decider, action, target?, effect?,
+--                  causes={factId | "d<id>",...}, tone?}
+--       Validates and appends to a bounded ring (oldest evicted). `id` is
+--       assigned by memory as "d1", "d2", ...; callers must not pass `id`.
+--       `causes` has 1..4 unique ids of retained facts or earlier retained
+--       decisions. `tone` is info, positive, negative or rumour.
+--   M.recentDecisions(mem, entity?, limit?) -> {decision,...} newest first
+--       When entity is given, keeps decisions whose decider or target is it.
+--       A numeric second argument is treated as the limit.
+--   M.getDecision(mem, id) -> decision | nil
+--   M.stats(mem) -> {facts, pending, entities, entries, decisions, bytes}
 --   M.explain(fact) -> {line,...}
 --   M.valid(mem) -> true | false, err
 --   M.pack(mem) -> string | nil, err
@@ -49,11 +60,19 @@
 -- `settled` is 0 while queued and the settling tick afterwards. `deliveries`
 -- records why each recipient got the fact: target, place, or a witness
 -- carrying it to family, district or kin.
+--
+-- A decision record: {kind="decision", id="d<n>", at, decider, action,
+--   target?, effect?, causes={factId | "d<n>",...}, tone?}
+-- Decisions live in the optional `mem.decisions` ring (oldest first). The
+-- field is only created when the first decision is recorded, so a memory
+-- without decisions keeps its original state shape and packed M1 string.
+-- Packed decisions are an optional eighth "D..." field appended only when
+-- the ring is non-empty; old seven-field M1 strings unpack with no decisions.
 local Memory={}
 local MAX_TICK=1000000000
 local MAX_SERIAL=2147483647
 local MAX_ENTITY_ID=999999999
-local LIMITS={ring=6,queue=32,facts=64,entities=128,witnesses=6,kin=4,deliveries=12,note=24,id=24,bytes=49152}
+local LIMITS={ring=6,queue=32,facts=64,entities=128,witnesses=6,kin=4,deliveries=12,note=24,id=24,bytes=49152,decisions=16,decisionCauses=4,decisionText=64}
 Memory.limits=LIMITS
 
 local function intIn(n,lo,hi)
@@ -324,6 +343,7 @@ local function encodeFact(f)
         table.concat(ws,","),table.concat(ds,","),
     },"~")
 end
+local encodeDecisionText,encodeDecision
 local function encode(mem)
     local ringParts={}
     for _,entity in ipairs(sortedKeys(mem.rings)) do
@@ -336,8 +356,14 @@ local function encode(mem)
     for i=1,#mem.queue do qparts[i]=tostring(mem.queue[i]) end
     local facts={}
     for _,id in ipairs(sortedKeys(mem.facts)) do facts[#facts+1]=encodeFact(mem.facts[id]) end
-    return table.concat({"M1",tostring(mem.seed),tostring(mem.tick),tostring(mem.serial),
-        table.concat(ringParts,";"),table.concat(qparts,","),table.concat(facts,";")},"|")
+    local parts={"M1",tostring(mem.seed),tostring(mem.tick),tostring(mem.serial),
+        table.concat(ringParts,";"),table.concat(qparts,","),table.concat(facts,";")}
+    if mem.decisions and #mem.decisions>0 then
+        local rows={}
+        for i=1,#mem.decisions do rows[i]=encodeDecision(mem.decisions[i]) end
+        parts[#parts+1]="D"..table.concat(rows,";")
+    end
+    return table.concat(parts,"|")
 end
 local function split(text,sep)
     local out={}
@@ -368,8 +394,106 @@ local function parseInt(s,lo,hi)
     return n
 end
 
+-- Decisions ----------------------------------------------------------------
+local DECISION_KEYS={kind=true,id=true,at=true,decider=true,action=true,target=true,effect=true,causes=true,tone=true}
+local TONES={info=true,positive=true,negative=true,rumour=true}
+local function decisionNumber(id)
+    if type(id)~="string" or #id>11 then return nil end
+    local raw=id:match("^d([1-9]%d*)$")
+    if not raw then return nil end
+    local n=tonumber(raw)
+    if not n or n<1 or n>MAX_SERIAL or "d"..tostring(n)~=id then return nil end
+    return n
+end
+local function cleanDecisionText(s)
+    if type(s)~="string" or #s<1 or #s>LIMITS.decisionText then return false end
+    for i=1,#s do
+        local b=string.byte(s,i)
+        if b<32 or b==127 then return false end
+    end
+    return true
+end
+function encodeDecisionText(s)
+    local out={}
+    for i=1,#s do
+        local b=s:byte(i)
+        local c=string.char(b)
+        if (b>=48 and b<=57) or (b>=65 and b<=90) or (b>=97 and b<=122) or b==32 or c=="." or c=="-" or c=="_" or c=="'" or c=="!" or c=="?" or c=="(" or c==")" or c=="/" or c=="&" then
+            out[#out+1]=c
+        else
+            out[#out+1]=string.format("%%%02X",b)
+        end
+    end
+    return table.concat(out)
+end
+local function decodeDecisionText(s)
+    local out={}
+    local i=1
+    while i<=#s do
+        local c=s:sub(i,i)
+        if c=="%" then
+            local hex=s:sub(i+1,i+2)
+            if #hex~=2 or not hex:match("^%x%x$") then return nil end
+            out[#out+1]=string.char(tonumber(hex,16))
+            i+=3
+        else
+            out[#out+1]=c
+            i+=1
+        end
+    end
+    return table.concat(out)
+end
+local function validateDecision(d,previousIdNum,factSerial)
+    if type(d)~="table" then return false,"decision must be a table" end
+    for k in pairs(d) do if not DECISION_KEYS[k] then return false,"unknown decision field "..tostring(k) end end
+    if d.kind~="decision" then return false,"decision kind must be decision" end
+    local num=decisionNumber(d.id)
+    if not num then return false,"invalid decision id" end
+    if num<=previousIdNum then return false,"decision ids must increase" end
+    if not intIn(d.at,0,MAX_TICK) then return false,"invalid decision date" end
+    if type(d.decider)~="string" then return false,"invalid decision decider" end
+    local deciderKind=kindOf(d.decider)
+    if deciderKind~="person" and deciderKind~="family" then return false,"decision decider must be a person or family" end
+    if not cleanDecisionText(d.action) then return false,"decision action must be 1 to "..LIMITS.decisionText.." printable bytes" end
+    if d.target~=nil and (type(d.target)~="string" or kindOf(d.target)==nil) then return false,"invalid decision target" end
+    if d.effect~=nil and not cleanDecisionText(d.effect) then return false,"decision effect must be 1 to "..LIMITS.decisionText.." printable bytes" end
+    if type(d.causes)~="table" then return false,"decision causes must be a list" end
+    local count=0
+    for _ in pairs(d.causes) do count+=1 end
+    if count~=#d.causes or #d.causes<1 or #d.causes>LIMITS.decisionCauses then
+        return false,"decision causes must contain 1 to "..LIMITS.decisionCauses.." ids"
+    end
+    local seen={}
+    for i=1,#d.causes do
+        local cause=d.causes[i]
+        if type(cause)=="number" then
+            if not intIn(cause,1,factSerial) then return false,"invalid fact cause" end
+            if seen[cause] then return false,"duplicate decision cause" end
+            seen[cause]=true
+        elseif type(cause)=="string" then
+            local parent=decisionNumber(cause)
+            if not parent then return false,"invalid decision cause" end
+            if parent>=num then return false,"decision cause must be an earlier decision" end
+            if seen[cause] then return false,"duplicate decision cause" end
+            seen[cause]=true
+        else
+            return false,"decision cause must be a fact or decision id"
+        end
+    end
+    if d.tone~=nil and not TONES[d.tone] then return false,"invalid decision tone" end
+    return true
+end
+function encodeDecision(d)
+    local causes={}
+    for i,c in ipairs(d.causes) do causes[i]=tostring(c) end
+    return table.concat({
+        d.id,tostring(d.at),d.decider,encodeDecisionText(d.action),d.target or "",
+        d.effect and encodeDecisionText(d.effect) or "",table.concat(causes,","),d.tone or "",
+    },"~")
+end
+
 -- State validation ----------------------------------------------------------
-local MEM_KEYS={version=true,seed=true,tick=true,serial=true,queue=true,rings=true,facts=true}
+local MEM_KEYS={version=true,seed=true,tick=true,serial=true,queue=true,rings=true,facts=true,decisions=true}
 local FACT_KEYS={id=true,type=true,at=true,actor=true,target=true,place=true,district=true,value=true,note=true,cause=true,settled=true,witnesses=true,deliveries=true}
 local function scanData(value,seen,depth)
     local kind=type(value)
@@ -532,6 +656,21 @@ local function validate(mem)
     for id,f in pairs(mem.facts) do
         if f.settled>0 and not referenced[id] then return false,"settled fact is not referenced by any ring" end
     end
+    if mem.decisions~=nil then
+        if type(mem.decisions)~="table" then return false,"memory decisions must be a table" end
+        local dcount=#mem.decisions
+        local dkeys=0
+        for _ in pairs(mem.decisions) do dkeys+=1 end
+        if dkeys~=dcount then return false,"memory decisions must be an array" end
+        if dcount>LIMITS.decisions then return false,"too many memory decisions" end
+        local prev=0
+        for i=1,dcount do
+            local d=mem.decisions[i]
+            local dok,derr=validateDecision(d,prev,mem.serial)
+            if not dok then return false,derr end
+            prev=decisionNumber(d.id)
+        end
+    end
     local text=encode(mem)
     if #text>LIMITS.bytes then return false,"packed memory exceeds byte budget" end
     return true
@@ -540,6 +679,60 @@ function Memory.valid(mem)
     local ok,err=validate(mem)
     if ok then return true end
     return false,err
+end
+
+-- Decision ring -------------------------------------------------------------
+local function findDecision(mem,id)
+    if type(mem)~="table" or type(mem.decisions)~="table" then return nil end
+    for i=1,#mem.decisions do
+        local d=mem.decisions[i]
+        if type(d)=="table" and d.id==id then return d,i end
+    end
+    return nil
+end
+function Memory.recordDecision(mem,decision)
+    if type(mem)~="table" or mem.version~=1 then return nil,"invalid memory" end
+    local memOk,memErr=validate(mem)
+    if not memOk then return nil,memErr end
+    if type(decision)~="table" then return nil,"decision must be a table" end
+    for k in pairs(decision) do
+        if not DECISION_KEYS[k] then return nil,"unknown decision field "..tostring(k) end
+    end
+    if decision.id~=nil then return nil,"decision id is assigned by memory" end
+    if decision.kind~=nil and decision.kind~="decision" then return nil,"decision kind must be decision" end
+    local last=0
+    local existing=mem.decisions
+    if existing and #existing>0 then last=decisionNumber(existing[#existing].id) end
+    if last>=MAX_SERIAL then return nil,"decision serial is exhausted" end
+    local id="d"..tostring(last+1)
+    if type(decision.causes)~="table" then return nil,"decision causes must be a list" end
+    local causeCount=0
+    for _ in pairs(decision.causes) do causeCount+=1 end
+    if causeCount~=#decision.causes then return nil,"decision causes must be a list" end
+    local causes={}
+    for i=1,#decision.causes do
+        local cause=decision.causes[i]
+        if type(cause)=="number" then
+            if mem.facts[cause]==nil then return nil,"decision cause must name a retained fact" end
+        elseif type(cause)=="string" then
+            if decisionNumber(cause)==nil or findDecision(mem,cause)==nil then return nil,"decision cause must name a retained decision" end
+        end
+        causes[i]=cause
+    end
+    local record={kind="decision",id=id,at=decision.at,decider=decision.decider,action=decision.action,
+        target=decision.target,effect=decision.effect,causes=causes,tone=decision.tone}
+    local ok,err=validateDecision(record,last,mem.serial)
+    if not ok then return nil,err end
+    local previous=if mem.decisions then table.clone(mem.decisions) else nil
+    if not mem.decisions then mem.decisions={} end
+    mem.decisions[#mem.decisions+1]=record
+    while #mem.decisions>LIMITS.decisions do table.remove(mem.decisions,1) end
+    while #mem.decisions>1 and #encode(mem)>LIMITS.bytes do table.remove(mem.decisions,1) end
+    if #mem.decisions<1 or mem.decisions[#mem.decisions].id~=id or #encode(mem)>LIMITS.bytes then
+        mem.decisions=previous
+        return nil,"memory byte budget exceeded"
+    end
+    return id
 end
 
 -- Ring storage --------------------------------------------------------------
@@ -726,13 +919,37 @@ function Memory.get(mem,id)
     if type(mem)~="table" or type(mem.facts)~="table" or not intIn(id,1,MAX_SERIAL) then return nil end
     return mem.facts[id]
 end
+function Memory.getDecision(mem,id)
+    if type(id)~="string" or decisionNumber(id)==nil then return nil end
+    local d=findDecision(mem,id)
+    return d
+end
+function Memory.recentDecisions(mem,entity,limit)
+    if type(mem)~="table" or type(mem.decisions)~="table" then return {} end
+    if type(entity)=="number" then
+        if limit==nil then limit=entity end
+        entity=nil
+    end
+    if entity~=nil and (type(entity)~="string" or kindOf(entity)==nil) then return {} end
+    if limit==nil then limit=LIMITS.decisions end
+    if not intIn(limit,1,LIMITS.decisions) then limit=math.clamp(if type(limit)=="number" and finite(limit) then math.floor(limit) else LIMITS.decisions,1,LIMITS.decisions) end
+    local out={}
+    local i=#mem.decisions
+    while i>=1 and #out<limit do
+        local d=mem.decisions[i]
+        if type(d)=="table" and (entity==nil or d.decider==entity or d.target==entity) then out[#out+1]=d end
+        i-=1
+    end
+    return out
+end
 function Memory.stats(mem)
     local entities,entries,facts,pending=0,0,0,0
-    if type(mem)~="table" then return {facts=0,pending=0,entities=0,entries=0,bytes=0} end
+    if type(mem)~="table" then return {facts=0,pending=0,entities=0,entries=0,decisions=0,bytes=0} end
     for _,ring in pairs(mem.rings or {}) do entities+=1 entries+=#ring end
     for _,f in pairs(mem.facts or {}) do facts+=1 if f.settled==0 then pending+=1 end end
     local bytes=if type(mem.version)=="number" and mem.version==1 and mem.queue and mem.rings and mem.facts then #encode(mem) else 0
-    return {facts=facts,pending=pending,entities=entities,entries=entries,bytes=bytes}
+    local decisions=if type(mem.decisions)=="table" then #mem.decisions else 0
+    return {facts=facts,pending=pending,entities=entities,entries=entries,decisions=decisions,bytes=bytes}
 end
 function Memory.explain(fact)
     local lines={}
@@ -775,7 +992,8 @@ function Memory.unpack(text)
     if type(text)~="string" then return nil,"packed memory must be a string" end
     if #text<1 or #text>LIMITS.bytes then return nil,"packed memory exceeds byte budget" end
     local top=split(text,"|")
-    if #top~=7 or top[1]~="M1" then return nil,"unknown packed memory format" end
+    if top[1]~="M1" or (#top~=7 and #top~=8) then return nil,"unknown packed memory format" end
+    if #top==8 and (top[8]=="" or top[8]:sub(1,1)~="D") then return nil,"unknown packed memory format" end
     local seed=parseUInt(top[2],0,MAX_SERIAL)
     local tick=parseUInt(top[3],0,MAX_TICK)
     local serial=parseUInt(top[4],0,MAX_SERIAL)
@@ -873,6 +1091,38 @@ function Memory.unpack(text)
                 note=if fields[9]=="" then nil else fields[9],cause=cause,settled=settled,
                 witnesses=witnesses,deliveries=deliveries}
         end
+    end
+    if #top==8 then
+        local records=split(top[8]:sub(2),";")
+        if #records>LIMITS.decisions then return nil,"too many memory decisions" end
+        local decisions={}
+        for _,record in ipairs(records) do
+            local fields=split(record,"~")
+            if #fields~=8 then return nil,"malformed memory decision" end
+            local id=fields[1]
+            if decisionNumber(id)==nil then return nil,"malformed memory decision id" end
+            local at=parseUInt(fields[2],0,MAX_TICK)
+            local action=decodeDecisionText(fields[4])
+            local effect=if fields[6]=="" then nil else decodeDecisionText(fields[6])
+            if not at or not action or (fields[6]~="" and not effect) then return nil,"malformed memory decision" end
+            if fields[7]=="" then return nil,"malformed memory decision causes" end
+            local causeParts=split(fields[7],",")
+            if #causeParts<1 or #causeParts>LIMITS.decisionCauses then return nil,"malformed memory decision causes" end
+            local causes={}
+            for i,causeText in ipairs(causeParts) do
+                if causeText:match("^d[1-9]%d*$") then
+                    causes[i]=causeText
+                else
+                    local factId=parseUInt(causeText,1,MAX_SERIAL)
+                    if not factId then return nil,"malformed memory decision cause" end
+                    causes[i]=factId
+                end
+            end
+            decisions[#decisions+1]={kind="decision",id=id,at=at,decider=fields[3],action=action,
+                target=if fields[5]=="" then nil else fields[5],effect=effect,causes=causes,
+                tone=if fields[8]=="" then nil else fields[8]}
+        end
+        if #decisions>0 then mem.decisions=decisions end
     end
     local ok,err=validate(mem)
     if not ok then return nil,err end

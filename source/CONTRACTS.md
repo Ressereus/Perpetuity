@@ -134,9 +134,13 @@ or read memory for decisions yet.
 
 ### Data shapes
 
-- `mem = {version=1, seed, tick, serial, queue={id,...}, rings={[entity]={id,...}}, facts={[id]=fact}}`.
+- `mem = {version=1, seed, tick, serial, queue={id,...}, rings={[entity]={id,...}}, facts={[id]=fact}, decisions?={decision,...}}`.
   `queue` is FIFO. Each ring is oldest-to-newest and holds at most
   `M.limits.ring` ids. `facts` is the bounded index of retained records.
+  `decisions` is an optional oldest-to-newest ring of at most
+  `M.limits.decisions` (16) records. It is created only when the first
+  decision is recorded, so a memory without decisions keeps the exact old
+  state shape and packed bytes.
 - Entity keys: `p<uid>` (person), `f<family>` (family/gang), `l<site>`
   (place/front), `d<district>`. Person and place ids are positive integers;
   family and district ids are printable tokens without packing delimiters.
@@ -170,9 +174,26 @@ or read memory for decisions yet.
   are `rumor=true`.
 - `M.recent(mem, entity, limit?) -> {fact,...}`: newest first, read-only
   views, at most `M.limits.ring` entries. `M.get(mem, id)` returns a retained
-  fact or nil. `M.stats(mem)` returns `{facts, pending, entities, entries, bytes}`.
+  fact or nil. `M.stats(mem)` returns `{facts, pending, entities, entries, decisions, bytes}`.
   `M.explain(fact)` returns readable lines naming the cause, witnesses and
   delivery channels.
+- `M.recordDecision(mem, decision) -> id | nil, err`: validates and appends a
+  causal decision. `decision = {kind?="decision", at, decider, action, target?, effect?, causes, tone?}`.
+  Memory assigns `id = "d1"`, `"d2"`, ... (a separate namespace from numeric
+  fact ids) and callers must not pass `id`. `at` is an integer in `[0, 1e9]`;
+  `decider` is a person or family entity; `action` is 1..64 printable bytes;
+  `target` is an optional entity; `effect` is optional 1..64 printable bytes;
+  `causes` is an array of 1..4 unique ids of retained facts (numbers) or
+  earlier retained decisions (`"d<n>"`); `tone` is optional `info`,
+  `positive`, `negative` or `rumour`. Unknown fields, duplicate/unknown
+  causes, self or future decision causes and invalid values are refused
+  without changing memory. Recording the 17th decision evicts the oldest.
+- `M.recentDecisions(mem, entity?, limit?) -> {decision,...}`: newest first.
+  With an entity, keeps decisions whose `decider` or `target` is that entity.
+  A numeric second argument is treated as the limit. `M.getDecision(mem, id)`
+  returns a retained decision or nil. A stored decision is
+  `{kind="decision", id, at, decider, action, target?, effect?, causes, tone?}`,
+  directly accepted by `Causality.fromMemory`.
 - `M.propagate(fact, witnesses) -> {delivery,...} | nil, err`: pure primitive
   used by `settle`; the input fact and witnesses are never modified.
 - `M.valid(mem) -> true | false, err`; `M.pack(mem) -> string | nil, err`;
@@ -180,6 +201,17 @@ or read memory for decisions yet.
   invalid state. Unpacking refuses malformed text, duplicate or dangling
   references, causal cycles, non-finite numbers, oversized strings and
   non-data values (functions, threads, userdata or metatables).
+  The packed form is `M1|seed|tick|serial|rings|queue|facts` and is
+  byte-identical to the previous format while `decisions` is empty. Only
+  when decisions exist is an eighth field `D<record>;<record>...` appended,
+  with each record `id~at~decider~action~target~effect~causes~tone`.
+  Decision action/effect bytes are percent-encoded when needed, so commas,
+  accents and delimiters in front names round-trip exactly. Old seven-field
+  strings unpack with no `decisions` field and repack to the same bytes.
+  A cause may name an earlier decision or fact that has since left its ring:
+  at recording time the parent must be retained, and `M.valid` accepts an
+  earlier id in range (`d<parent>` with parent < child id, or fact id <=
+  `mem.serial`) so eviction never invalidates retained causal history.
 
 ### Catalogue and propagation rules
 
@@ -223,13 +255,17 @@ carried when the type allows it, the witness has a recipient for it, and
 
 There is no randomness and no dependence on `pairs` iteration order.
 `M.limits`: `ring=6`, `queue=32`, `facts=64`, `entities=128`, `witnesses=6`,
-`kin=4`, `deliveries=12`, `note=24`, `id=24`, `bytes=49152`. The packed
+`kin=4`, `deliveries=12`, `note=24`, `id=24`, `bytes=49152`, `decisions=16`,
+`decisionCauses=4`, `decisionText=64`. The packed
 string is at most 49,152 bytes; the oldest settled facts fade first when the
-byte budget is reached. Pending facts keep their place until settled.
+byte budget is reached, and the oldest decisions fade if their own suffix
+would exceed the budget. Pending facts keep their place until settled.
 The contract test loads `lib/inperpetuity_memory.luau` directly,
 `tests/memory.luau` exercises the headless rules from `src/memory.luau`, and
 `tests/memory-campaign.luau` covers campaign creation, tick settling,
 old-save migration, save/restore and corrupt-memory refusal.
+`tests/memory-decisions.luau` covers the decision ring, validation, causal
+parents, eviction and pack/unpack compatibility.
 
 ### First memory-driven decision: daily attacker weights
 
@@ -254,9 +290,20 @@ keeps its `who`, `text` and `signal` fields and its existing sentences, then
 appends `They remember you defending <front name>.` (the front name comes
 from `F.catalog[targetId][1]`, never a raw entity id). The same event carries
 the optional structured fields `cause="memory"`, `reason=<that sentence>`
-and `fact=<newest relevant fact id>`. Without a positive bonus those three
-fields are absent. `F.daily` never calls `F.pick` for memory and never
-mutates `w.memory`; the RNG sequence is identical with or without memory.
+and `fact=<newest relevant fact id>`. Without a positive bonus those fields
+are absent and no decision is recorded. `F.daily` never calls `F.pick` for
+memory; the RNG sequence is identical with or without memory.
+
+When `w.memory` is a table and the chosen attacker has a positive bonus,
+`F.daily` also calls `M.recordDecision(w.memory, ...)` with:
+`at=math.floor(w.t)`, `decider=M.family(attacker)`, `action="attacked your front "..F.catalog[target][1]`,
+`target=M.place(target)`, `effect="Attacking "..F.catalog[target][1].."."`,
+`causes={info.fact}` (the newest relevant defended fact) and
+`tone="negative"`. The event then carries `decision=<new decision id>`.
+If recording is refused (invalid date, corrupt state, byte budget, missing
+API), the attack and the existing `who/text/signal/cause/reason/fact` fields
+still happen, and `decision` is absent. Without memory bias `w.memory` is
+never modified.
 `S.update` still copies only `who`, `text` and `signal` into the campaign
 feed, so existing consumers are unaffected; the structured fields remain on
 the event tables returned by `F.daily`/`F.accrue`.
@@ -280,6 +327,7 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   verifies save/restore and mid-run resume.
 - Run the headless suites after `node source/build.cjs --release`:
   `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
-  `luau source/tests/memory-decision.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/memory-decisions.luau`, `luau source/tests/memory-decision.luau`,
+  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
   `luau source/tests/fronts.luau`.

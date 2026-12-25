@@ -5,6 +5,7 @@
 local F=require("../src/fronts")
 local C=require("../src/catalog")
 local M=require("../src/memory").memory
+local Mail=require("../src/mail")
 local passed=0
 local function test(name,fn)
     local ok,err=pcall(fn)
@@ -35,7 +36,7 @@ local SHOP=F.catalog[shop][1]
 -- and the +2 S4S bonus pick S4S. The second seed does the same with two facts.
 local FLIP_RNG,FLIP_RNG_TWO=8127,8817
 local function world(memory,relations)
-    local w={t=0,rng=1,relations=relations or {},memory=memory}
+    local w={t=0,rng=1,relations=relations or {},memory=memory,feed={}}
     local f=F.ensure(w,C)
     f.owned[shop]=true
     for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
@@ -148,10 +149,21 @@ test("A witnessed defended fact raises the weight and flips a chosen attacker",f
     assert(f0.attacks[shop] and f0.attacks[shop].gang=="M7","the old weights must pick M7")
     assert(f1.attacks[shop] and f1.attacks[shop].gang=="S4S","the memory bonus must flip the pick to S4S")
     assert(f0.rng==f1.rng,"memory must not add an RNG draw")
-    assert(assert(M.pack(mem))==before,"F.daily must only read w.memory")
+    local after=assert(M.pack(mem))
+    assert(after~=before and after:sub(1,#before)==before,"F.daily appends a decision without rewriting facts")
+    assert(#mem.decisions==1 and M.valid(mem))
+    local decision=assert(M.getDecision(mem,"d1"))
+    assert(decision.kind=="decision" and decision.id=="d1" and decision.at==math.floor(w1.t))
+    assert(decision.decider==M.family("S4S") and decision.target==M.place(shop))
+    assert(decision.action=="attacked your front "..SHOP)
+    assert(decision.effect=="Attacking "..SHOP..".")
+    assert(decision.tone=="negative" and #decision.causes==1 and decision.causes[1]==fact)
+    assert(M.recentDecisions(mem)[1]==decision and M.recentDecisions(mem,M.family("S4S"))[1]==decision)
+    assert(M.stats(mem).decisions==1)
     local event=assert(attackEvent(e1))
     assert(event.signal=="War" and event.who=="Fronts")
     assert(event.cause=="memory" and event.fact==fact)
+    assert(event.decision=="d1")
     local sentence="They remember you defending "..SHOP.."."
     assert(event.reason==sentence and event.text:find(sentence,1,true))
     assert(event.text:find("San4San are attacking "..SHOP.."!",1,true))
@@ -161,8 +173,20 @@ test("A witnessed defended fact raises the weight and flips a chosen attacker",f
     end
     assert(not event.text:find("l"..shop.." ",1,true))
     local oldEvent=assert(attackEvent(e0))
-    assert(oldEvent.signal=="War" and oldEvent.cause==nil and oldEvent.reason==nil and oldEvent.fact==nil)
+    assert(oldEvent.signal=="War" and oldEvent.cause==nil and oldEvent.reason==nil and oldEvent.fact==nil and oldEvent.decision==nil)
     assert(not oldEvent.text:find("remember",1,true))
+    -- The decision survives the save projection, restore and a direct Memory unpack.
+    local stored=Mail.storage(w1)
+    assert(type(stored.memory)=="string" and stored.memory==after)
+    assert(type(w1.memory)=="table" and assert(M.pack(w1.memory))==after)
+    local restored=copy(stored)
+    Mail.restore(restored)
+    assert(type(restored.memory)=="table" and M.valid(restored.memory))
+    assert(assert(M.pack(restored.memory))==after)
+    assert(same(M.recentDecisions(restored.memory),M.recentDecisions(mem)))
+    assert(same(M.getDecision(restored.memory,"d1"),decision))
+    local direct=assert(M.unpack(stored.memory))
+    assert(same(M.getDecision(direct,"d1"),decision) and assert(M.pack(direct))==after)
 end)
 
 test("A fact not received by a family does not bias that family",function()
@@ -217,11 +241,15 @@ test("Several defended facts cap the bonus and the newest one explains",function
     assert(f0.rng==f1.rng)
     local event=assert(attackEvent(e1))
     assert(event.cause=="memory" and event.fact==newest)
+    assert(event.decision=="d1")
     local newestName=F.catalog[1][1]
     assert(event.reason=="They remember you defending "..newestName..".")
     assert(event.text:find("They remember you defending "..newestName..".",1,true))
     assert(not event.text:find("They remember you defending "..SHOP..".",1,true))
     assert(first~=newest)
+    local decision=assert(M.getDecision(two,"d1"))
+    assert(decision.causes[1]==newest and decision.target==M.place(shop))
+    assert(decision.action=="attacked your front "..SHOP and decision.effect=="Attacking "..SHOP..".")
 end)
 
 test("Missing, packed or corrupt memory leaves the attacker unchanged",function()
@@ -250,6 +278,10 @@ test("Missing, packed or corrupt memory leaves the attacker unchanged",function(
         assert(f.rng==baselineF.rng,case.name.." changed the RNG")
         local event=assert(attackEvent(events))
         assert(same(event,baselineEvent),case.name.." changed the event")
+        assert(event.decision==nil)
+        if type(case.memory)=="table" and type(case.memory.decisions)=="table" then
+            assert(#case.memory.decisions==0,case.name.." must not record a decision")
+        end
     end
 end)
 
@@ -260,17 +292,38 @@ test("Equal rng and facts produce identical attackers and events",function()
     local memA=newMemory()
     local idA=defended(memA,shop,{at=100})
     settle(memA,1)
+    local memB=assert(M.unpack(assert(M.pack(memA))))
     local wA,fA,eA=scripted(memA)
-    local wB,fB,eB=scripted(memA)
+    local wB,fB,eB=scripted(memB)
     assert(fA.attacks[shop].gang==fB.attacks[shop].gang and fA.rng==fB.rng)
     assert(same(eA,eB),"same memory and rng must produce identical events")
-    local memB=newMemory()
-    local idB=defended(memB,shop,{at=100})
-    settle(memB,1)
-    local wC,fC,eC=scripted(memB)
-    assert(fC.attacks[shop].gang==fA.attacks[shop].gang and fC.rng==fA.rng)
-    assert(same(eC,eA) and idA==idB)
+    assert(same(M.recentDecisions(memA),M.recentDecisions(memB)) and #M.recentDecisions(memA)==1)
     assert(assert(M.pack(memA))==assert(M.pack(memB)))
+    local memC=newMemory()
+    local idC=defended(memC,shop,{at=100})
+    settle(memC,1)
+    local wC,fC,eC=scripted(memC)
+    assert(fC.attacks[shop].gang==fA.attacks[shop].gang and fC.rng==fA.rng)
+    assert(same(eC,eA) and idA==idC)
+    assert(assert(M.pack(memA))==assert(M.pack(memC)))
+end)
+
+test("A refused decision record never blocks the attack",function()
+    local mem=newMemory()
+    local fact=defended(mem,shop,{at=100})
+    settle(mem,1)
+    local w,f=world(mem)
+    w.t=2000000000 -- beyond the bounded decision date, so recordDecision refuses it
+    f.rng=FLIP_RNG
+    local events={}
+    F.daily(w,C,f,43200,events)
+    assert(f.attacks[shop] and f.attacks[shop].gang=="S4S","the attack must still happen")
+    assert(f.rng==413655633,"the RNG sequence must not change")
+    assert(mem.decisions==nil and M.valid(mem),"a refused record must leave memory without decisions")
+    local event=assert(attackEvent(events))
+    assert(event.signal=="War" and event.cause=="memory" and event.reason and event.fact==fact)
+    assert(event.decision==nil,"no decision id when the record was refused")
+    assert(event.text:find("They remember you defending "..SHOP..".",1,true))
 end)
 
 print(string.format("All %d memory decision tests passed",passed))

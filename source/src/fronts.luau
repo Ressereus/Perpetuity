@@ -493,6 +493,7 @@ local function eventWith(events,who,text,signal,extra)
         row.cause=extra.cause
         row.reason=extra.reason
         row.fact=extra.fact
+        row.decision=extra.decision
         table.insert(events,row)
     end
 end
@@ -616,7 +617,22 @@ function F.daily(w,C,f,now,events)
             if info and info.bonus>0 and info.fact and info.frontName then
                 local reason="They remember you defending "..info.frontName.."."
                 text..=" "..reason
-                eventWith(events,"Fronts",text,"War",{cause="memory",reason=reason,fact=info.fact})
+                local decisionId=nil
+                if type(w.memory)=="table" and type(Memory)=="table" and type(Memory.recordDecision)=="function" then
+                    local ok,id=pcall(function()
+                        return Memory.recordDecision(w.memory,{
+                            at=math.floor(w.t),
+                            decider=Memory.family(attacker),
+                            action="attacked your front "..PROPS[target][1],
+                            target=Memory.place(target),
+                            effect="Attacking "..PROPS[target][1]..".",
+                            causes={info.fact},
+                            tone="negative",
+                        })
+                    end)
+                    if ok and type(id)=="string" then decisionId=id end
+                end
+                eventWith(events,"Fronts",text,"War",{cause="memory",reason=reason,fact=info.fact,decision=decisionId})
             else
                 event(events,"Fronts",text,"War")
             end
