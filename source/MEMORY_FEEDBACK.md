@@ -165,6 +165,30 @@ resolved through `ctx.names`. Memory-core ids (`p<uid>`, `f<family>`,
 `l<place>`, `d<district>`) are resolved through `ctx.names`; an unresolved
 memory entity id is never printed.
 
+The real `Memory` shapes are accepted directly since the second slice:
+
+```lua
+-- Applied fact returned by Memory.get / Memory.recent and carried in settle reports:
+{id, type, at, actor?, target, place?, district?, value, note?, cause?,
+ settled, witnesses={{person="p42",trait="Loyal",loyalty=3,
+                       family="fKolt",district="dVice City",kin={...}}},
+ deliveries={{to="p42",via="",channel="target"}}}
+
+-- One Memory.settle(mem,tick) report entry (one per delivery):
+{fact=<source id>, type, at, actor?, target, place?, district?, value,
+ note?, cause?, settled, to, via, channel, trait?, loyalty?,
+ confirmed, rumor}
+```
+
+`Memory.settle` returns `applied, report`; `report` is an ordered list of
+deliveries. `to` is the recipient (`p...`, `f...`, `l...` or `d...`), `via`
+is empty for the confirmed `target`/`place` channels and names the witness
+person for `family`/`district`/`kin`, and `confirmed` is true only for
+`target`/`place` (`rumor` is then false). `cause` is the source fact's causal
+parent id. `C.present(report,ctx)`, `C.report(entry,ctx)` and `C.select`
+normalize these entries internally with `C.fromReport`; callers do not need
+to pre-convert them.
+
 ### Fact
 
 ```lua
@@ -172,11 +196,11 @@ memory entity id is never printed.
     id = "f1",                 -- stable string/number; used as a parent id
     kind = "defended",         -- canonical kind (or type=)
     actor = "p1",              -- who acted / initiated / is blamed (optional)
-    target = "f1",             -- counterpart (required by Memory; see roles)
+    target = "l12",            -- counterpart; for real defended, the defended place
     victim = "p3",             -- only for loss: the person who died (optional)
     place = "l1",              -- place reference (optional)
-    witnesses = {"p2"},        -- array of refs, a count, or nil
-    cause = "r0",              -- optional parent id(s) of this fact
+    witnesses = {{person="p42",trait="Loyal",loyalty=3}}, -- Memory tables, refs, count or nil
+    cause = 1,                 -- optional parent id(s) of this fact
     -- note, value, district, at are carried by the adapter but not rendered
 }
 ```
@@ -190,10 +214,20 @@ Roles are consistent across kinds: `actor` is the doer (for `loss`, the party
 held responsible), `target` is the counterpart. For `grievance`, `target` is
 the one who holds the grievance and `actor` is who offended them. For `favor`,
 `target` is the beneficiary who owes the favor. For `loss`, `target` is the
-bereaved and `victim` is the person lost. For `defended`, `actor` defended
-`place` against `target`.
+bereaved and `victim` is the person lost (Memory has no victim field, so a
+real loss says `someone close`). For `defended`, the real Memory shape has
+`target` = the defended place entity (`l...`) and `actor` = the defender; the
+presenter detects a place target and says `You defended Vespucci Arcade.` /
+`Vespucci Arcade held.` The older normalized shape (`target` = attacker,
+`place` = front) is still supported and says `You defended Vespucci Arcade
+against Kolt.` / `Kolt failed to take Vespucci Arcade.` Memory does not encode
+more direction than `actor`/`target`; emission code must align the roles for
+the other kinds with the grammar below.
 
 ### Report (propagation, rumour or witness account)
+
+Two forms are accepted: the real `Memory.settle` delivery above (normalized by
+`C.fromReport`), or this normalized record:
 
 ```lua
 {
@@ -204,13 +238,19 @@ bereaved and `victim` is the person lost. For `defended`, `actor` defended
     holder = "f1",             -- who now knows / repeats it; aliases: knownBy, to
     confirmed = true,          -- false or nil = unconfirmed rumour
     claim = "you took the money", -- used when fact is missing/unresolved
+    cause = "r0",              -- optional causal parent id(s)
 }
 ```
 
 `confirmed=true` means a verified/confirmed account, normally from the named
 witness. A named witness alone does not set it: omitting `confirmed` yields
 the conservative rumour wording. `claim` is a lower-case clause used only as
-a fallback when the referenced fact cannot be resolved.
+a fallback when the referenced fact cannot be resolved. `C.fromReport(entry)`
+maps a real delivery as follows: `fact` -> inline source fact with `id=entry.fact`
+and `kind=entry.type`; `via` -> `witness` (empty becomes nil); `to` -> `holder`;
+`channel`/`trait`/`loyalty` kept for inspection; `confirmed=entry.confirmed==true
+and entry.rumor~=true`; `cause` -> `cause` on both the report and its inline
+fact. Its stable id is `report:<fact>:<to>:<channel>`.
 
 ### Decision
 
@@ -270,6 +310,7 @@ line = {
     channel = "news",
     count = 1,                 -- number of facts represented (aggregation)
     key = "decision|f1|raised its prices on you",
+    dedup = "decision|f1|raised its prices on you", -- stable dedup key, same as key
     date = "Day 12, 14:30",    -- only when ctx.date was given
     basedOnRumour = true,      -- only on a decision with an unconfirmed cause
 }
@@ -278,24 +319,36 @@ line = {
 Exports of `require("./causality")` (or the packaged library):
 
 - `C.present(input, context) -> {line,...}` — accepts a single record, an
-  array of records, or a chain; always returns at least one non-empty line.
+  array of records, or a chain; real `Memory.settle` report arrays and entries
+  are accepted directly and normalized. Always returns at least one non-empty
+  line. On a report list it returns one line per delivery (use `C.select` for
+  a bounded toast/feed view).
 - `C.line(record, context) -> line` — first line for one record.
 - `C.fact(fact, context)`, `C.report(report, context)`,
   `C.decision(decision, context)` — single-record conveniences.
 - `C.chain(chain, context) -> {line,...}` — same as `present` for a chain.
 - `C.aggregate(facts, context) -> {line,...}` — same grouping as `present`
   for a list of facts.
-- `C.fromMemory(entry)` — provisional adapter from the memory-core fact shape
-  `{id,type,at,actor?,target,place?,district?,value?,note?,cause?,witnesses?}`
-  to the normalized fact, plus the same adapter for report/decision records.
-  This is the only function that knows memory-core field names; no memory
-  module is imported. `M.explain(fact)` stays a memory-core concern.
+- `C.fromMemory(entry)` — maps a real Memory fact (including witness tables
+  `{person,trait,loyalty,family?,district?,kin?}`) to the normalized fact. It
+  also accepts a real delivery entry (delegates to `fromReport`) and the
+  normalized report/decision shapes used by this presenter. No memory module
+  is imported; `M.explain(fact)` stays a memory-core concern.
+- `C.fromReport(entry)` — maps one real `Memory.settle` delivery entry to the
+  normalized report described above, embedding the source fact inline so the
+  line can be rendered without `ctx.records` or a retained memory ring entry.
+- `C.select(report, context, options) -> {line,...}` — pure anti-spam
+  selection for one tick's report list (real or normalized), with
+  `options = {max=2, channel?, seen?}`. See section 7 for the exact rules.
+  Returns `{}` for an empty report; `opts.seen` is read-only.
 - Data: `C.version`, `C.factKinds`, `C.tones`, `C.limits`
   (`C.limits[channel] = {title,body,reason}` in UTF-8 bytes), `C.defaultChannel`.
 
 Parent ids: a fact's `parents` are its optional `cause` ids; a report's parent
-is its fact id; a decision's parents are all its cause ids; an aggregate's
-parents are every fact id it represents. Missing ids get deterministic
+is its source `fact` id, followed by `cause` when the source fact has a causal
+parent (so a real delivery of fact 2 caused by fact 1 has `parents={"2","1"}`);
+a decision's parents are all its cause ids; an aggregate's parents are every
+fact id it represents. Missing ids get deterministic
 placeholders (`fact:1`, `report:1`, `decision:1`, `summary:<first-id>`,
 `<report-id>:fact`, `<decision-id>:cause:<n>`).
 
@@ -331,27 +384,33 @@ unnamed count -> `2 witnesses.` / `1 witness.`.
 |---|---|---|---|---|
 | `favor` | Favor done | You did Élodie a favor at the docks. | Élodie will remember the favor. | positive |
 | `grievance` | Grievance recorded | Kolt took offense at you over what happened at Vespucci Arcade. | Kolt will remember it. | negative |
-| `defended` | Front defended | You defended Vespucci Arcade against Kolt. | Kolt failed to take Vespucci Arcade. | positive |
+| `defended` (real Memory: target is the place) | Front defended | You defended Vespucci Arcade. | Vespucci Arcade held. | positive |
+| `defended` (normalized: target is the attacker) | Front defended | You defended Vespucci Arcade against Kolt. | Kolt failed to take Vespucci Arcade. | positive |
 | `betrayal` | Betrayal recorded | You betrayed Élodie at the docks. | Élodie will remember the broken trust. | negative |
 | `humiliation` | Humiliation recorded | You humiliated Kolt at Vespucci Arcade. | Kolt will remember the humiliation. | negative |
 | `interrogation` | Interrogation recorded | You questioned M7 at the docks. | Answers were demanded from M7. | info |
 | `recruitment` | Recruitment recorded | You recruited Élodie at the docks. | Élodie will remember who made the offer. | positive |
 | `loss` | A loss to remember | Élodie lost François. | Élodie blames you. (no actor: Élodie will not forget.) | negative |
 
-Optional place phrases are omitted when no place is known. `defended` without
-a place says `a local front`; without a target it omits `against ...` and its
-reason is `The front held.`
+Optional place phrases are omitted when no place is known. A real Memory
+`defended` fact uses its `target` place as the defended front; an optional
+different `place` is appended as ` at <place>`. Without a resolved place it
+says `a local front` and the reason is `The front held.` A normalized
+`defended` fact without a target omits `against ...` and also uses `The front
+held.`
 
 ### Propagation: confirmed versus rumour
 
 `<clause>` is the lower-case fact clause, for example
-`you defended Vespucci Arcade against Kolt`.
+`you defended Vespucci Arcade` (real Memory defended) or
+`you defended Vespucci Arcade against Kolt` (normalized defended).
 
 | `confirmed` | Witness | Holder | Title | Body | Reason | Tone |
 |---|---|---|---|---|---|---|
 | true | Élodie | Kolt | Witness account | Kolt heard from Élodie that `<clause>`. | Named source: Élodie. | info |
 | true | Élodie | — | Witness account | According to Élodie, `<clause>`. | Named source: Élodie. | info |
 | true | — | Kolt | Confirmed report | Kolt received confirmation that `<clause>`. | Confirmed, but no source was named. | info |
+| true | — | Vespucci Arcade (place holder) | Confirmed report | Confirmed at Vespucci Arcade: `<clause>`. | Confirmed at Vespucci Arcade. | info |
 | true | — | — | Confirmed report | It is confirmed that `<clause>`. | Confirmed, but no source was named. | info |
 | false/nil | Élodie | Kolt | Rumor reaches Kolt | Rumor from Élodie reaches Kolt: `<clause>`. | Unconfirmed; attributed to Élodie. | rumour |
 | false/nil | Élodie | — | Unconfirmed rumor | A rumor attributed to Élodie says `<clause>`. | Unconfirmed; attributed to Élodie. | rumour |
@@ -361,6 +420,11 @@ reason is `The front held.`
 An unresolved fact reference uses the optional `claim` clause or
 `something happened, but the details are unclear`. It still records the
 referenced id as its parent and still uses the correct confirmed/rumour tone.
+Real Memory confirmed `target`/`place` deliveries have no witness (`via=""`),
+so they use the `Confirmed report` rows; `family`/`district`/`kin` deliveries
+use the `rumour` rows with `via` as the named witness and `to` as the holder.
+An unresolved `via`/`to` entity key is omitted and the honest fallback row is
+used; a raw `p42`/`fKolt`/`l12`/`dVice City` is never printed.
 
 ### Decisions
 
@@ -392,6 +456,7 @@ Reports and decisions are never merged.
 | favor (3) | 3 favors remembered | You did Élodie 3 favors at the docks. | Élodie will remember each one. |
 | grievance (2) | 2 grievances recorded | Kolt logged 2 grievances against you over what happened at the arcade. | None of them has been settled. |
 | defended (3) | 3 fronts defended | You defended the arcade 3 times against Kolt. | Kolt failed 3 times to take it. |
+| defended, real Memory place target (3) | 3 defenses recorded | You defended Vespucci Arcade 3 times. | The front kept holding. |
 | betrayal (2) | 2 betrayals recorded | You betrayed Élodie 2 times at the docks. | Élodie will not forget any of them. |
 | humiliation (2) | 2 humiliations recorded | You humiliated Kolt 2 times at the arcade. | Kolt will remember every one. |
 | interrogation (2) | 2 interrogations recorded | You questioned M7 2 times at the docks. | Answers were demanded from M7 more than once. |
@@ -493,14 +558,128 @@ The player can see that Kolt acted on an unconfirmed account, not on a proven
 fact. `r2` is never shown as a witness account, and `d2` is still reported as
 a real decision with `confirmed=true`.
 
+### Real `Memory.settle` example: defended with Loyal and Hotheaded witnesses
+
+This is the shape produced by the packaged `lib/inperpetuity_memory.luau`; the
+integration suite `tests/causality_memory.luau` runs it against that library.
+
+```lua
+local M=require("lib/inperpetuity_memory").memory
+local mem=assert(M.new({seed=7}))
+local id=assert(M.emit(mem,{type="defended",at=100,
+    target=M.place(12),actor=M.person(1),district=M.district("Vice City"),
+    note="Held the front",witnesses={
+        {person=M.person(42),trait="Loyal",loyalty=3,
+         family=M.family("Kolt"),district=M.district("Vice City"),kin={M.person(7)}},
+        {person=M.person(43),trait="Hotheaded",loyalty=2,
+         family=M.family("S4S"),district=M.district("Downtown"),kin={M.person(8)}},
+    }}))
+local applied,report=assert(M.settle(mem,10)) -- applied=1, #report=5
+local ctx={channel="toast",names={
+    p1="You",p42="Élodie",p43="François",p7="Marco",p8="Chloé",
+    fKolt="Kolt",fS4S="S4S",l12="Vespucci Arcade",
+    ["dVice City"]="Vice City",dDowntown="Downtown"}}
+```
+
+`defended` has gravity 2 and allows the `family` and `district` channels, so
+the five real deliveries are: confirmed `target` to `l12`; family `fKolt` via
+`p42`; district `dVice City` via `p42`; family `fS4S` via `p43`; district
+`dDowntown` via `p43`. `C.present(report,{channel="chronicle",names=ctx.names})`
+returns one line per delivery:
+
+```text
+report:1:l12:target       Confirmed report       info    confirmed=true   parents={1}
+    Confirmed at Vespucci Arcade: you defended Vespucci Arcade.
+    Confirmed at Vespucci Arcade.
+report:1:fKolt:family     Rumor reaches Kolt     rumour  confirmed=false  parents={1}
+    Rumor from Élodie reaches Kolt: you defended Vespucci Arcade.
+    Unconfirmed; attributed to Élodie.
+report:1:dVice City:district Rumor reaches Vice City rumour confirmed=false parents={1}
+    Rumor from Élodie reaches Vice City: you defended Vespucci Arcade.
+    Unconfirmed; attributed to Élodie.
+report:1:fS4S:family      Rumor reaches S4S      rumour  confirmed=false  parents={1}
+    Rumor from François reaches S4S: you defended Vespucci Arcade.
+    Unconfirmed; attributed to François.
+report:1:dDowntown:district Rumor reaches Downtown rumour confirmed=false parents={1}
+    Rumor from François reaches Downtown: you defended Vespucci Arcade.
+    Unconfirmed; attributed to François.
+```
+
+For toasts, `C.select(report,ctx,{max=2})` returns exactly two bounded lines
+instead of five:
+
+```text
+report:1:l12:target   Confirmed report   info    confirmed=true   dedup=report|1|l12|true
+    Confirmed at Vespucci Arcade: you defended Vespucci Arcade.
+    Confirmed at Vespucci Arcade.
+spread:1              Word is spreading  rumour  confirmed=false  count=4  dedup=spread|1
+    Élodie and François are spreading the word that you defended Vespucci Arcade.
+    Unconfirmed; reaching Kolt, Vice City, S4S and 1 other.
+```
+
+The direct fact from the retained Memory record,
+`C.fact(C.fromMemory(M.get(mem,id)),{channel="news",names=ctx.names})`, is:
+
+```text
+Front defended  positive  confirmed=true  parents={}
+    You defended Vespucci Arcade. Élodie and François saw it.
+    Vespucci Arcade held.
+```
+
+Without a names map, the same report never leaks raw entity keys: the
+confirmed line becomes `It is confirmed that someone defended a local front.`
+with reason `Confirmed, but no source was named.`, and every rumour becomes
+`An unconfirmed rumor says someone defended a local front.` with
+`Unconfirmed; no source was named.` If only the witness names are mapped, a
+rumour keeps the named source: `A rumor attributed to Élodie says someone
+defended a local front.` / `Unconfirmed; attributed to Élodie.`
+
+For a causal parent, emit a second fact with `cause=id` (for example a
+`betrayal` targeting `p1`, actor `p42`, witnesses `p44`/`p9`), then settle at
+a newer tick. Every report entry carries `fact=2` and `cause=1`, and every
+presented line has `parents={"2","1"}`. `C.select` keeps the confirmed line
+first and one `Word is spreading` summary second, both with the same two
+parents. The source fact itself has `parents={"1"}`.
+
 ## 7. Repetition and anti-spam guidance
 
-- Use `C.present(list,ctx)` on a tick's burst so consecutive same-key facts
-  collapse before anything is filed or toasted. The existing
+- Use `C.present(list,ctx)` on a tick's burst of facts so consecutive same-key
+  facts collapse before anything is filed or toasted. The existing
   `Notices.collect` window (`notices.luau:44-85`) is six seconds; align a
   memory burst to one tick or one short window, not a whole session.
-- Never merge a rumour with a confirmed account: reports are not aggregated,
-  and `confirmed` is part of their key.
+- A real `Memory.settle` report has one entry per delivery: a single defended
+  fact with two witnesses can produce five entries (one confirmed, four
+  rumours). Never call `C.present(report,{channel="toast"})` per entry. Use
+  `C.select(report,ctx,{max=2,seen=...})` for the bounded toast/feed view;
+  `C.present(report,{channel="news"|"chronicle"})` is the per-delivery view
+  for the newspaper or archive.
+- `C.select` rules (pure, deterministic, stateless):
+  1. Normalize real deliveries with `C.fromReport` and group them by source
+     fact id (`entry.fact`), preserving first-seen group order.
+  2. Per source fact, keep at most one confirmed candidate: the first
+     `confirmed` delivery, preferring channel `target` over `place`. Render it
+     with `C.report` in the requested channel.
+  3. Per source fact, collapse all unconfirmed `family`/`district`/`kin`
+     deliveries into one synthetic `Word is spreading` line: tone `rumour`,
+     `confirmed=false`, `count` = number of rumour deliveries, unique named
+     witnesses from `via` in first-seen order, unique recipients from `to` for
+     the reason, `parents={fact,cause?}`. Example: `Élodie and François are
+     spreading the word that you defended Vespucci Arcade.` /
+     `Unconfirmed; reaching Kolt, Vice City, S4S and 1 other.`
+  4. Order candidates by priority: confirmed direct deliveries first
+     (priority 1), spreading summaries second (priority 2); within a priority
+     keep first-seen source-fact order.
+  5. Return at most `opts.max` lines (default 2, clamped 1..8). Skip any
+     candidate whose stable key is already in `opts.seen` (read-only map);
+     the caller adds shown keys to its own slot-local map.
+  6. Stable dedup keys: each line has `dedup == key`. A confirmed report uses
+     `report|<fact>|<holder key>|true`; a rumour summary uses `spread|<fact>`.
+     Keys are independent of display names and order, so they survive accents,
+     renames and repeated renders. Fact lines use their `kind|actor|target|...`
+     key or `summary:<first-id>`; decisions use `decision|<decider>|<action>`.
+- Never merge a rumour with a confirmed account: reports are never aggregated
+  into one fact line, and a confirmed delivery always outranks a rumour in
+  `C.select`. A rumour-only source fact produces only the spreading line.
 - Prefer `S.news`/`S.fileReport` for propagation. Reserve `S.say` (which adds
   to `w.feed` and therefore becomes a toast through `runtime.luau:3669-3695`)
   for immediate, player-facing events. `w.feed` is capped at 22 and `w.news`
@@ -517,107 +696,169 @@ a real decision with `confirmed=true`.
   in; keep the ids stable on the chronicle side if old articles must still
   resolve them.
 
-## 8. Integration points (proposal only, not wired here)
+## 8. Integration points (real Memory shape, second slice)
 
-1. **Packaging.** Add a small `causality` library (source
-   `src/causality.luau`, packaged `lib/inperpetuity_causality.luau`, no
-   requires) to `contracts.cjs` and `build.cjs`, or bundle it into `ui` /
-   `content`. Its source is 27,399 bytes; the packaged compact form will be
-   smaller. Do not add it to `people` or `crew`: after the baseline release
-   build, `inperpetuity_people.luau` is 256,985 bytes and
-   `inperpetuity_crew.luau` is 256,130 bytes against the 262,144-byte limit,
-   while `content` is 216,861 and `ui` is 48,961. A new library is the
-   recommended target.
-2. **Runtime toast bridge.** In `runtime.luau:3669-3695`, when the memory bus
-   yields a player-facing record, call
-   `Causality.present(record,{channel="toast",names=...,place=...,date=...})`
-   and pass `line.title`/`line.body` to `notify`. Add an optional `motif`
-   (from `line.tone`) to the notice card or extend `notify`; do not overload
-   `signal`. Store only pure data in the record; `rt.notices` stays local.
-   Do not call the presenter every frame for an unchanged record: render once
-   when the event is emitted or first displayed.
-3. **News and feed.** Add memory topics (for example `Rumour="Rumours"`,
+1. **Packaging is already in main.** `c9c1566` declares `memory` and
+   `causality` in `contracts.cjs` and emits `lib/inperpetuity_memory.luau`
+   and `lib/inperpetuity_causality.luau` from `build.cjs`. After
+   `node source/build.cjs --release`, the packaged files are about 33.5 KB
+   (memory) and 31 KB (causality), each with its own 262,144-byte budget.
+   The presenter still has no `require` and no dependency on `memory.luau`;
+   only the test suite loads the packaged Memory library.
+2. **Settle hook (when `w.memory` / `S.update` lands).** Call the presenter
+   once with the `report` returned by `Memory.settle(mem,tick)`; do not
+   recompute it per frame. A typical runtime-local block:
+
+   ```lua
+   local Causality=require("inperpetuity_causality")
+   local applied,report=Memory.settle(mem,tick)
+   if report and #report>0 then
+       local ctx={channel="toast",names=names,date=dateLabel}
+       local lines=Causality.select(report,ctx,{max=2,seen=rt.memorySeen})
+       for _,line in ipairs(lines) do
+           notify(line.title,line.body,6)
+           rt.memorySeen[line.dedup]=true
+       end
+   end
+   ```
+
+   `names` must resolve every Memory entity key the player should read:
+   people (`p<uid>`), families (`f<token>`), places (`l<site>`) and districts
+   (`d<token>`). `rt.memorySeen` is slot-local, created empty on slot load and
+   cleared on slot change/wipe; it is never saved in `w`. Include a campaign
+   or memory generation in the key if one runtime can show reports from
+   several memory instances. Pass `line.tone` to a notice `motif` mapping
+   (`info` -> `event`, `positive` -> `promotion`, `negative` -> `betrayal` or
+   `revenge`, `rumour` -> `event` plus a `Rumour` badge or a new motif); do
+   not overload `signal` (`runtime.luau:3684-3690`).
+3. **News, feed and chronicle.** Use
+   `Causality.present(report,{channel="news",names=names,date=dateLabel})`
+   for the per-delivery newspaper view, or
+   `Causality.select(report,{channel="news",names=names},{max=4})` for a
+   bounded feed summary. Add memory topics (`Rumour="Rumours"`,
    `Memory="Word on the street"`) to `sim.luau:61-69`, otherwise `S.public`
-   (`70-72`) will not pass a new `who` to `city.report`. A helper near
-   `S.news` (`102-137`) can file
-   `{who=line.kind, headline=line.title, text=line.body, context=line.reason,
-   parents=line.parents, tone=line.tone, count=line.count}` through
-   `S.fileReport` (`97-101`). For propagation use this news path, not
-   `S.say`.
-4. **Chronicle.** In `chronicle.luau:354-520` add a memory branch that keeps
-   `e.headline=line.title`, `e.copy=line.body`, `e.context=line.reason`, plus
-   `e.parents`, `e.tone`, `e.count`. `N.edition` (`294-318`) should treat
-   memory articles by importance and dedupe an aggregate once, not per
-   parent. `N.related` (`321-335`) only matches actor/place; add a causal link
-   that follows `parents` so a decision can show its earlier report/fact.
-   Pass the new fields into `v.news` in `runtime.luau:3147-3153`; the existing
-   News panel already renders `context` muted at `display.luau:794`.
-5. **Menus.** In `runtime.luau:2940` / `3101` the Person and Family views
-   already receive `v.memory`. Add a short `Memory` note (rendered at
-   `display.luau:908-925` or `familyview.luau:179-214`) from
-   `Causality.line(latest,{channel="menu",...}).reason`. This gives the
-   player a durable why after the toast is gone. `channel="menu"` keeps it
-   within one or two lines.
-6. **Front defence.** In `frontsui.luau:601-616` / `722-734`, keep the
-   numeric `F.defend` result. When the defence succeeds and nearby actors are
-   known in the interface, emit a `defended` fact with those witnesses and
-   show the presenter line beside or instead of the bare `a.msg`; file the
-   longer `news`/`chronicle` line through the memory helper. Do not make
-   `fronts.luau`'s pure simulation depend on actors or on this module.
-7. **Nicknames.** `connections.luau:73-98` `earn` and `26-72` `reason` already
-   explain a nickname in the Person card (`display.luau:924`). A confirmed
-   fact can select an existing bank or add a reason sentence; a rumour must
-   not. Keep the nickname itself as the existing compact string; do not store
-   a second list of facts in `w.links`.
-8. **No new state in this slice.** The memory ring, event bus and save
-   migration belong to memory-core. The presenter has no state, no handles and
-   no write path; its lines are derived views that need not be saved.
+   (`70-72`) rejects an unknown `who` before `city.report`. File through
+   `S.fileReport` (`97-101`) or a helper beside `S.news` (`102-137`) with
+   `{who=line.kind,headline=line.title,text=line.body,context=line.reason,
+   parents=line.parents,tone=line.tone,count=line.count,dedup=line.dedup}`.
+   Do not use `S.say` for every delivery: each `w.feed` entry becomes a toast
+   through `runtime.luau:3669-3695`, and `w.feed` holds only 22 entries.
+   In `chronicle.luau:354-520` keep those fields on the frozen event;
+   `N.edition` (`294-318`) should treat a confirmed delivery and a rumour
+   differently by importance and dedupe once per `dedup`; `N.related`
+   (`321-335`) should follow `parents` (source fact then `cause`) in addition
+   to actor/place. Pass them into `v.news` at `runtime.luau:3147-3153`; the
+   News panel already draws `context` muted at `display.luau:794`.
+4. **Front defended emission.** `frontsui.luau:601-616` / `722-734` already
+   computes the numeric result. When the other agent wires `w.memory` and
+   `S.update`, emit a real Memory fact from the interface/runtime where the
+   nearby actors are known:
+
+   ```lua
+   Memory.emit(mem,{type="defended",at=w.t,
+       target=Memory.place(frontPlaceId),      -- defended place entity l<site>
+       actor=Memory.family(crewFamily) or Memory.person(uid), -- defender
+       district=Memory.district(districtName),
+       note="Held the front",
+       witnesses={
+           {person=Memory.person(uid42),trait="Loyal",loyalty=3,
+            family=Memory.family("Kolt"),district=Memory.district("Vice City")},
+           {person=Memory.person(uid43),trait="Hotheaded",loyalty=2,
+            family=Memory.family("S4S"),district=Memory.district("Downtown")},
+       }})
+   ```
+
+   Then settle at a newer tick and pass the returned `report` to
+   `Causality.select` / `present` with `names` mapping `actor` to `"You"` (or
+   the crew name), `l<site>` to the front label, and witness/family/district
+   keys to their display names. `defended` allows only the `family` and
+   `district` witness channels in the built-in catalogue, so `kin` lists do
+   not produce deliveries for it. Keep `F.defend`'s numeric `a.msg`; the
+   causal line is additional feedback. Do not make `fronts.luau`'s pure
+   simulation depend on actors or on `Memory`.
+5. **Menus.** `runtime.luau:2940` / `3101` already attach the old personal
+   history as `v.memory`; that is `Connections`, not this bus. A memory note
+   can be derived with
+   `Causality.fact(Causality.fromMemory(Memory.get(mem,id)),{channel="menu",names=names}).reason`
+   or from the latest report line, then rendered at `display.luau:908-925` or
+   `familyview.luau:179-214`. `channel="menu"` keeps it to one or two lines.
+6. **Nicknames.** `connections.luau:73-98` `earn` and `26-72` `reason`
+   already explain a nickname in the Person card (`display.luau:924`). Only a
+   confirmed direct delivery (or the source fact) should feed a nickname;
+   never a `rumor` line. Keep the existing compact nickname string in `w.links`.
+7. **No new state or handles in this slice.** The memory ring, event bus and
+   save migration belong to memory-core. The presenter has no state, no
+   handles, no write path and no native call; its lines are derived views
+   that need not be saved. `runtime.luau` and `frontsui.luau` were not touched.
 
 ## 9. Risks and decisions to settle
 
-- **Memory-core schema.** `fromMemory` currently maps the announced fact shape
-  and provisional report/decision shapes. When the bus's actual propagation
-  and decision records are fixed, adjust only that adapter and the docs.
-  Confirm whether `witnesses` are entity ids or display names, and whether a
-  propagation carries `via`/`holder`/`confirmed` or a different vocabulary.
-- **Player label and crew rename.** The presenter does not know "you". The
-  caller must map the player entity to `"You"` or the crew name; grammar was
-  written so past tense and modals work with either. A custom crew name may
-  change width and agreement; check it in toast.
-- **Meaning of `defended`.** Today `F.defend` is a front business defence;
-  site raids use separate `Defend your turf`/`Raid` topics (`sim.luau:1278`,
-  `1522`, `runtime.luau:3687`). Decide whether memory facts cover only fronts
-  or both; the presenter is neutral (`actor`, `target`, `place`) and works
-  for either. Emit the fact where witnesses exist, not in pure `F.daily`.
-- **Truth of a witness account.** `confirmed=true` is a caller claim. A named
-  witness is not proof; memory-core must decide when an account is verified.
-  Omitting `confirmed` is intentionally treated as a rumour.
-- **Ring eviction and parent ids.** A chronicle article may outlive the fact
-  in the memory ring. Keep ids stable across save/reload, and decide whether
-  the chronicle stores a label fallback for an evicted parent. The presenter
-  only emits ids; it cannot recover a forgotten fact.
-- **Spelling split.** The tone enum is `rumour` (the requested API name) while
-  player copy uses US `rumor` to match existing lines such as
-  `replies.luau:176`. If the project prefers one spelling everywhere, change
-  the template literals in one place.
+- **Decision records are still normalized.** Real Memory now defines facts and
+  `settle` deliveries, which `fromMemory`/`fromReport` map. Memory has no
+  built-in `decision` type yet; decisions still use the presenter's
+  `{kind="decision",decider,action,causes,...}` shape. When memory-core adds
+  decision facts, extend `fromMemory` there and keep `causes` resolution.
+- **Actor/target direction is not enforced by Memory.** The bus validates
+  entity kinds, not narrative roles. The presenter assumes `actor` is the
+  doer/offender and `target` the counterpart; for real `defended`,
+  `target` is the defended place and `actor` is the defender. If a module
+  emits a `grievance` with `actor` = the person holding the grievance instead
+  of the offender, the wording inverts (`Élodie took offense at you` versus
+  `You took offense at Élodie`). Align emission roles with this grammar or add
+  a type-specific role mapping in the adapter.
+- **`confirmed` means direct delivery, not universal truth.** Memory sets
+  `confirmed=true` only for the `target` and `place` channels; `family`,
+  `district` and `kin` are rumours by construction. `fromReport` keeps that
+  distinction (`confirmed = entry.confirmed==true and entry.rumor~=true`).
+  `C.select` never merges a rumour into the confirmed line.
+- **Witness and recipient names.** Memory witnesses are tables; the presenter
+  reads `.person` and ignores trait/loyalty in the copy (they are kept on the
+  normalized report for future use). `to`, `via`, `actor`, `target`, `place`
+  are Memory keys; if `ctx.names` omits one, the line uses `someone`, `a local
+  front`, `Unconfirmed; no source was named.` or `no recipient was named`
+  rather than printing `p42`, `fKolt`, `l12` or `dVice City`.
+- **Ring eviction and parent ids.** Memory rings hold six facts per entity and
+  the store holds at most 64 facts; a burst on one target can evict the oldest
+  fact after settle (the tests use fresh memories for the eight-type check).
+  `fromReport` embeds the source fact inline, so the current tick's report
+  still renders even if the fact is later evicted, but a chronicle article
+  needs stored labels for evicted `parents`. The presenter only emits ids.
+- **Dedup lifetime.** `C.select` is stateless; `rt.memorySeen` must be
+  slot-local and cleared on load/slot change. Memory fact ids restart from 1
+  in each memory instance, so a seen key from another campaign must not
+  suppress a new one.
+- **Player label and crew rename.** The caller maps the player entity/family
+  to `"You"` or the crew name. Only exact `You`/`Your ...` labels are
+  lower-cased mid-sentence; proper names and accents are untouched. Check
+  custom crew names in the toast budget.
+- **`defended` scope.** `F.defend` is the front-business defence; site raids
+  use separate `Defend your turf`/`Raid` topics (`sim.luau:1278`, `1522`,
+  `runtime.luau:3687`). The real Memory `defended` type targets a place
+  entity, so either front or site can be represented by its place key; decide
+  which emissions belong to this fact type.
+- **Spelling split.** Tone enum is `rumour` (requested API name) while player
+  copy uses US `rumor` to match existing lines such as `replies.luau:176`.
+  Change the template literals in one place if the project unifies spelling.
 - **Toast budget validation.** The 88-byte body limit is derived from the
   existing 18 px/two-line layout and 372 px span (`notices.luau:227-248`), not
-  from a new in-game measurement. Check long crew, gang and place names on
-  the real font once wired. A rumour needs an explicit visual marker; the
-  current motif set has none.
-- **No new runtime wiring here.** `Run.luau`, `golden.luau`, `fronts.luau`
-  and `contracts.luau` were run against the packaged baseline to confirm
-  nothing moved. The new presenter is covered only by
-  `tests/causality.luau` until the lead integrates it.
+  from a new in-game measurement. Check long crew/gang/place names on the real
+  font. A rumour still needs an explicit visual marker; the existing motif set
+  has none.
+- **No runtime wiring here.** `Run.luau`, `golden.luau`, `fronts.luau`,
+  `contracts.luau` and `memory.luau` are run against the packaged baseline to
+  confirm nothing moved. The presenter is covered by `tests/causality.luau`
+  and `tests/causality_memory.luau` until the runtime integration lands.
 
 ## 10. Verification
 
 ```text
 luau source/tests/causality.luau        -> All 14 causal feedback tests passed
+luau source/tests/causality_memory.luau -> All 6 real Memory causal feedback tests passed
+luau source/tests/memory.luau           -> All 18 memory bus tests passed
 luau source/tests/Run.luau              -> All campaign tests passed 102
 luau source/tests/golden.luau           -> All 4 Chantier 0 golden tests passed
 luau source/tests/fronts.luau           -> All 54 business-front tests passed
-luau source/tests/contracts.luau        -> All 6 Chantier 0 module contract tests passed
+luau source/tests/contracts.luau        -> All 8 module contract tests passed
 ```
 
 The causal suite covers every canonical fact kind and alias, witnesses
@@ -627,3 +868,9 @@ rumour-driven decision, aggregation and anti-spam ordering, every channel
 budget with hostile long accented names, malformed/empty inputs, accent and
 case preservation, UTF-8 clipping, the Memory adapter and entity-id leak
 protection, the full worked chain, frozen-input purity and determinism.
+The real Memory suite emits `defended` with Loyal and Hotheaded witnesses
+through the packaged `inperpetuity_memory` library, settles it, and feeds the
+actual `report` into both the packaged presenter and `C.select`: it checks
+direct confirmation, named rumours, accent preservation, raw-id fallback,
+dedup keys, max-line ordering across two facts, a `cause` parent on facts and
+every delivery, and all eight built-in fact types.

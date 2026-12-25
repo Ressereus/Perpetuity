@@ -64,6 +64,7 @@ local function checkLine(l,channel)
     assert(type(l.count)=="number" and l.count>=1,"count must be positive")
     assert(type(l.channel)=="string" and l.channel~="","channel missing")
     assert(type(l.key)=="string","key missing")
+    assert(type(l.dedup)=="string" and l.dedup==l.key,"dedup key missing")
     assert(validUtf8(l.title) and validUtf8(l.body) and validUtf8(l.reason),"invalid UTF-8")
     if l.date~=nil then assert(type(l.date)=="string" and l.date~="") end
 end
@@ -93,7 +94,7 @@ local d2={id="d2",kind="decision",decider="f1",action="pulled its offer",causes=
 
 test("Module surface, limits and tones",function()
     assert(C.version==1)
-    for _,name in ipairs({"present","line","fact","report","decision","chain","aggregate","fromMemory"}) do
+    for _,name in ipairs({"present","line","fact","report","decision","chain","aggregate","fromMemory","fromReport","select"}) do
         assert(type(C[name])=="function","missing "..name)
     end
     assert(C.defaultChannel=="news")
@@ -379,7 +380,7 @@ test("Accents and proper names are preserved without case damage",function()
     assert(not clipped.body:find("\195\191",1,true),"replacement bytes in clipped body")
 end)
 
-test("The provisional Memory adapter maps memory-core fields",function()
+test("The Memory adapter maps real memory-core fields",function()
     local mFact={id="m1",type="favor",at=123,actor="p1",target="p2",place="l2",district="d1",value=25,note="a lift home",witnesses={"p3"}}
     local mapped=C.fromMemory(mFact)
     local l=C.fact(mapped,ctx("news"))

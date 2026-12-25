@@ -68,7 +68,19 @@ local function inline(name)
 end
 
 local function isEntityId(s)
-    return s:match("^[pfld]%d+$")~=nil
+    -- Memory entity keys: p<uid>, l<site>, f<family token>, d<district token>.
+    -- Unmapped keys are never printed as display names.
+    return s:match("^[pl]%d+$")~=nil or s:match("^[fd][A-Z0-9]")~=nil
+end
+
+local function isPlaceRef(ref)
+    if type(ref)=="string" then return ref:match("^l%d+$")~=nil end
+    if type(ref)=="table" then
+        if ref.kind=="place" then return true end
+        local id=if ref.id~=nil then ref.id else ref.uid
+        return type(id)=="string" and id:match("^l%d+$")~=nil
+    end
+    return false
 end
 
 local function lookupName(ref,ctx)
@@ -92,7 +104,8 @@ local function lookupName(ref,ctx)
             local s=clean(name)
             if s~="" then return s end
         end
-        local id=if ref.id~=nil then ref.id else ref.uid
+        -- Memory witnesses are tables: {person="p42",trait=...,loyalty=...}.
+        local id=if ref.id~=nil then ref.id elseif ref.uid~=nil then ref.uid else ref.person
         if id~=nil then return lookupName(id,ctx) end
     end
     return nil
@@ -116,7 +129,7 @@ end
 
 local function refKey(ref)
     if type(ref)=="table" then
-        local id=idText(ref.id) or idText(ref.uid)
+        local id=idText(ref.id) or idText(ref.uid) or idText(ref.person)
         if id then return id end
         return idText(ref.name) or idText(ref.label) or "?"
     end
@@ -148,9 +161,13 @@ end
 
 local function recordKind(record)
     if type(record)~="table" then return "incident" end
+    if record.kind=="report" or record.kind=="propagation" or record.kind=="rumour" or record.kind=="rumor" or record.kind=="gossip" then
+        return "report"
+    end
+    -- Real Memory.settle delivery: {fact=<source id>,type=<fact type>,to=...,channel=...,confirmed,rumor}.
+    if record.fact~=nil and (record.to~=nil or record.channel~=nil) then return "report" end
     local k=record.kind or record.type
     if k=="decision" or k=="choice" then return "decision" end
-    if k=="report" or k=="propagation" or k=="rumour" or k=="rumor" or k=="gossip" then return "report" end
     if k=="chain" then return "chain" end
     return "fact"
 end
@@ -232,7 +249,7 @@ end
 -- modals keep every name usable without subject-verb agreement changes.
 local function eventClause(fact,ctx)
     local kind=factKind(fact)
-    local actor=inline(nameOf(fact.actor,ctx,"Someone"))
+    local actor=inline(nameOf(fact.actor,ctx,"someone"))
     local target=inline(nameOf(fact.target,ctx,"someone"))
     local place=placeOf(fact,ctx,nil)
     if kind=="favor" then
@@ -241,6 +258,14 @@ local function eventClause(fact,ctx)
         local where=if place then " over what happened at "..place else ""
         return target.." took offense at "..actor..where
     elseif kind=="defended" then
+        if isPlaceRef(fact.target) then
+            -- Memory.settle / Memory.emit shape: target is the defended place.
+            local front=lookupName(fact.target,ctx) or "a local front"
+            local where=placeOf(fact,ctx,nil)
+            local tail=if where and where~=front then " at "..where else ""
+            return actor.." defended "..front..tail
+        end
+        -- Normalized presenter shape: target is the attacker, place the front.
         local front=placeOf(fact,ctx,"a local front")
         local against=if lookupName(fact.target,ctx) then " against "..target else ""
         return actor.." defended "..front..against
@@ -266,6 +291,10 @@ local function directReason(fact,ctx)
     if kind=="favor" then return target.." will remember the favor."
     elseif kind=="grievance" then return target.." will remember it."
     elseif kind=="defended" then
+        if isPlaceRef(fact.target) then
+            local front=lookupName(fact.target,ctx)
+            return if front then front.." held." else "The front held."
+        end
         if lookupName(fact.target,ctx) then return target.." failed to take "..front.."." end
         return "The front held."
     elseif kind=="betrayal" then return target.." will remember the broken trust."
@@ -295,6 +324,7 @@ local function emit(ctx,fields)
         channel=ctx.channel,
         count=fields.count or 1,
         key=fields.key or "",
+        dedup=fields.key or "",
     }
     if ctx.date then line.date=ctx.date end
     if fields.basedOnRumour then line.basedOnRumour=true end
@@ -319,7 +349,7 @@ local function buildAggregate(entries,ctx)
     local first=entries[1].record
     local kind=factKind(first)
     local count=#entries
-    local actor=inline(nameOf(first.actor,ctx,"Someone"))
+    local actor=inline(nameOf(first.actor,ctx,"someone"))
     local target=inline(nameOf(first.target,ctx,"someone"))
     local targetStart=nameOf(first.target,ctx,"Someone")
     local place=placeOf(first,ctx,nil)
@@ -336,12 +366,20 @@ local function buildAggregate(entries,ctx)
         reason="None of them has been settled."
         tone="negative"
     elseif kind=="defended" then
+        if isPlaceRef(first.target) then
+            local front=lookupName(first.target,ctx) or "a local front"
+            title=count.." defenses recorded"
+            body=upperFirst(actor.." defended "..front.." "..count.." times").."."
+            reason="The front kept holding."
+            tone="positive"
+        else
         local front=placeOf(first,ctx,"a local front")
         title=count.." fronts defended"
         local against=if lookupName(first.target,ctx) then " against "..target else ""
         body=upperFirst(actor.." defended "..front.." "..count.." times"..against).."."
         reason=if lookupName(first.target,ctx) then targetStart.." failed "..count.." times to take it." else "The front kept holding."
         tone="positive"
+        end
     elseif kind=="betrayal" then
         title=count.." betrayals recorded"
         body=upperFirst(actor.." betrayed "..target.." "..count.." times"..atPlace(place)).."."
@@ -454,7 +492,9 @@ local function buildReport(record,id,ctx,index)
     local fact=factFromRef(record.fact,index,ctx)
     local clause=reportClaim(record,ctx,index)
     local witness=lookupName(record.witness or record.via or record.source,ctx)
-    local holder=lookupName(record.holder or record.knownBy or record.to,ctx)
+    local holderRef=record.holder or record.knownBy or record.to
+    local holder=lookupName(holderRef,ctx)
+    local holderIsPlace=isPlaceRef(holderRef)
     local confirmed=record.confirmed==true
     local wit=if witness then inline(witness) else nil
     local title,body,reason
@@ -465,11 +505,17 @@ local function buildReport(record,id,ctx,index)
         elseif witness then
             body="According to "..wit..", "..clause.."."
         elseif holder then
-            body=holder.." received confirmation that "..clause.."."
+            if holderIsPlace then
+                body="Confirmed at "..holder..": "..clause.."."
+            else
+                body=holder.." received confirmation that "..clause.."."
+            end
         else
             body="It is confirmed that "..clause.."."
         end
-        reason=if witness then "Named source: "..wit.."." else "Confirmed, but no source was named."
+        reason=if witness then "Named source: "..wit.."."
+            elseif holderIsPlace and holder then "Confirmed at "..holder.."."
+            else "Confirmed, but no source was named."
     else
         title=if holder then "Rumor reaches "..inline(holder) else "Unconfirmed rumor"
         if witness and holder then
@@ -494,8 +540,11 @@ local function buildReport(record,id,ctx,index)
             if fid then table.insert(parents,fid) end
         end
     end
+    local causeId=idText(record.cause)
+    if not causeId and fact then causeId=idText(fact.cause) end
+    if causeId and causeId~=parents[1] then table.insert(parents,causeId) end
     local fkey=if type(record.fact)=="table" then (idText(record.fact.id) or "inline") else (idText(record.fact) or "?")
-    local key="report|"..fkey.."|"..refKey(record.holder or record.knownBy or record.to).."|"..tostring(confirmed)
+    local key="report|"..fkey.."|"..refKey(holderRef).."|"..tostring(confirmed)
     return emit(ctx,{id=id,kind="report",title=title,body=body,reason=reason,tone=if confirmed then "info" else "rumour",
         parents=parents,confirmed=confirmed,count=1,key=key})
 end
@@ -504,7 +553,7 @@ local function causeClause(entry,index,ctx,fallbackId)
     local id
     if type(entry)=="table" then
         local k=recordKind(entry)
-        if k=="report" then return reportCauseClause(entry,ctx,index) end
+        if k=="report" then return reportCauseClause(C.fromReport(entry),ctx,index) end
         if k=="decision" then return "an earlier decision" end
         if factKind(entry) then return eventClause(entry,ctx) end
         local label=clean(entry.label or entry.title or entry.text)
@@ -517,7 +566,7 @@ local function causeClause(entry,index,ctx,fallbackId)
         local rec=resolveRecord(id,index,ctx)
         if rec then
             local k=recordKind(rec)
-            if k=="report" then return reportCauseClause(rec,ctx,index) end
+        if k=="report" then return reportCauseClause(C.fromReport(rec),ctx,index) end
             if k=="fact" and factKind(rec) then return eventClause(rec,ctx) end
             if k=="decision" then return "an earlier decision" end
         end
@@ -606,6 +655,7 @@ function C.present(input,context)
     local entries,counters={},{}
     for i=1,#list do
         local r=list[i]
+        if type(r)=="table" and recordKind(r)=="report" then r=C.fromReport(r) end
         local kind=recordKind(r)
         counters[kind]=(counters[kind] or 0)+1
         local id=if type(r)=="table" then idText(r.id) else nil
@@ -651,21 +701,222 @@ function C.decision(decision,context) return C.line(decision,context) end
 function C.chain(chain,context) return C.present(chain,context) end
 function C.aggregate(facts,context) return C.present(facts,context) end
 
--- Provisional adapter from the future Memory shape. This is the only place
--- that knows its field names; no Memory module is required or imported.
+-- Adapter from the real Memory fact shape
+-- {id,type,at,actor?,target,place?,district?,value,note?,cause?,settled,
+--  witnesses={{person,trait,loyalty,family?,district?,kin?}},deliveries}
+-- to the normalized presenter record. No Memory module is imported.
 function C.fromMemory(entry)
     if type(entry)~="table" then return entry end
     local kind=entry.kind or entry.type
+    if kind=="report" or kind=="propagation" or kind=="rumour" or kind=="rumor" then
+        return {kind="report",id=entry.id,fact=entry.fact,claim=entry.claim,witness=entry.witness or entry.via or entry.source,
+            holder=entry.holder or entry.knownBy or entry.to,confirmed=entry.confirmed,cause=entry.cause,
+            channel=entry.channel,trait=entry.trait,loyalty=entry.loyalty}
+    end
+    -- A real Memory.settle report entry carries the source fact id in `fact`
+    -- and its delivery in `to`/`channel`/`confirmed`.
+    if entry.fact~=nil and (entry.to~=nil or entry.channel~=nil) then return C.fromReport(entry) end
     if kind=="decision" or kind=="choice" then
         return {kind="decision",id=entry.id,decider=entry.decider or entry.by,action=entry.action or entry.change,
             target=entry.target,effect=entry.effect,causes=entry.causes or entry.because or entry.motives,tone=entry.tone,confirmed=entry.confirmed}
     end
-    if kind=="report" or kind=="propagation" or kind=="rumour" or kind=="rumor" then
-        return {kind="report",id=entry.id,fact=entry.fact,claim=entry.claim,witness=entry.witness or entry.via or entry.source,
-            holder=entry.holder or entry.knownBy or entry.to,confirmed=entry.confirmed}
-    end
     return {kind=kind,id=entry.id,actor=entry.actor,target=entry.target,victim=entry.victim,place=entry.place,witnesses=entry.witnesses,
         at=entry.at,note=entry.note,value=entry.value,district=entry.district,cause=entry.cause}
+end
+
+-- Adapter for one delivery entry returned by Memory.settle(mem,tick):
+-- {fact,type,at,actor?,target,place?,district?,value,note?,cause?,settled,
+--  to,via,channel,trait?,loyalty?,confirmed,rumor}
+-- `via` is empty on confirmed target/place deliveries. `to` is the recipient
+-- (holder); `via` is the named witness on family/district/kin deliveries.
+-- The source fact is embedded inline so a report can be presented without a
+-- separate record index. `cause` is kept on both the report and its fact.
+function C.fromReport(entry)
+    if type(entry)~="table" then return entry end
+    if entry.kind=="report" or entry.kind=="propagation" or entry.kind=="rumour" or entry.kind=="rumor" then
+        return entry
+    end
+    local source=entry.fact
+    local sourceId=if type(source)=="table" then (source.id or source.fact) else source
+    local via=entry.via
+    if via=="" then via=nil end
+    local confirmed=entry.confirmed==true and entry.rumor~=true
+    local reportId="report:"..tostring(sourceId or "?")..":"..tostring(entry.to or "?")..":"..tostring(entry.channel or "?")
+    local inline={id=sourceId,kind=entry.type or entry.kind,actor=entry.actor,target=entry.target,place=entry.place,
+        district=entry.district,value=entry.value,note=entry.note,cause=entry.cause}
+    return {kind="report",id=reportId,fact=inline,source=sourceId,cause=entry.cause,
+        witness=via,holder=entry.to,confirmed=confirmed,channel=entry.channel,
+        trait=entry.trait,loyalty=entry.loyalty,at=entry.at,settled=entry.settled}
+end
+
+-- Anti-spam selection for one Memory.settle report (one entry per delivery).
+-- Pure and stateless: the caller may pass opts.seen to skip keys already shown.
+local function reportEntries(input)
+    if type(input)~="table" then return {} end
+    if input.kind=="report" or input.kind=="propagation" or input.kind=="rumour" or input.kind=="rumor"
+        or (input.fact~=nil and (input.to~=nil or input.channel~=nil)) then
+        return {input}
+    end
+    if #input>0 then
+        local out={}
+        for i=1,#input do out[i]=input[i] end
+        return out
+    end
+    return {}
+end
+
+local function reportSourceId(record,index)
+    local fact=record.fact
+    local id
+    if type(fact)=="table" then id=idText(fact.id) or idText(record.source) or idText(record.factId)
+    else id=idText(fact) or idText(record.source) or idText(record.factId) end
+    return id or ("#"..tostring(index))
+end
+
+local function reportCauseId(record)
+    local cause=idText(record.cause)
+    if not cause and type(record.fact)=="table" then cause=idText(record.fact.cause) end
+    return cause
+end
+
+local function joinList(items)
+    if #items==0 then return "" end
+    if #items==1 then return items[1] end
+    if #items==2 then return items[1].." and "..items[2] end
+    return table.concat(items,", ",1,#items-1).." and "..items[#items]
+end
+
+local function spreaderPhrase(names,total)
+    if total<=0 or #names==0 then return nil end
+    local items={}
+    local shown=math.min(#names,2)
+    for i=1,shown do items[#items+1]=names[i] end
+    local extra=total-shown
+    if extra>0 then items[#items+1]=extra..(if extra==1 then " other" else " others") end
+    local verb=if total==1 then " is spreading the word that " else " are spreading the word that "
+    return joinList(items)..verb
+end
+
+local function recipientPhrase(names,total)
+    if total<=0 or #names==0 then return "Unconfirmed; no recipient was named." end
+    local items={}
+    local shown=math.min(#names,3)
+    for i=1,shown do items[#items+1]=names[i] end
+    local extra=total-shown
+    if extra>0 then items[#items+1]=extra..(if extra==1 then " other" else " others") end
+    return "Unconfirmed; reaching "..joinList(items).."."
+end
+
+local function addUnique(order,ref,ctx)
+    if ref==nil or ref=="" then return end
+    local key=refKey(ref)
+    if key=="?" or key=="" or order.map[key] then return end
+    order.map[key]=true
+    order.total+=1
+    local name=lookupName(ref,ctx)
+    if name then order.names[#order.names+1]=name end
+end
+
+local function spreadLine(group,ctx,index)
+    local first=group[1]
+    local clause=reportClaim(first,ctx,index or {})
+    local witnesses={names={},map={},total=0}
+    local recipients={names={},map={},total=0}
+    local count=0
+    for _,rec in ipairs(group) do
+        if rec.confirmed~=true then
+            count+=1
+            addUnique(witnesses,rec.witness or rec.via or rec.source,ctx)
+            addUnique(recipients,rec.holder or rec.knownBy or rec.to,ctx)
+        end
+    end
+    local subject=spreaderPhrase(witnesses.names,witnesses.total)
+    local body
+    if subject then body=upperFirst(subject..clause..".")
+    else body="An unconfirmed rumor is spreading that "..clause.."." end
+    local reason=recipientPhrase(recipients.names,recipients.total)
+    local sourceId=reportSourceId(first,1)
+    local parents={sourceId}
+    local cause=reportCauseId(first)
+    if cause and cause~=sourceId then parents[#parents+1]=cause end
+    return emit(ctx,{id="spread:"..sourceId,kind="report",title="Word is spreading",body=body,reason=reason,
+        tone="rumour",parents=parents,confirmed=false,count=count,key="spread|"..sourceId})
+end
+
+function C.select(report,context,options)
+    local ctx=normalizeContext(context)
+    local opts=if type(options)=="table" then options else {}
+    if opts.channel and limits[opts.channel] then
+        ctx.channel=opts.channel
+        ctx.limits=limits[opts.channel]
+    end
+    local raw=reportEntries(report)
+    if #raw==0 then return {} end
+    local index={}
+    if ctx.records then
+        for _,r in ipairs(ctx.records) do
+            if type(r)=="table" then
+                local id=idText(r.id)
+                if id then index[id]=r end
+            end
+        end
+    end
+    local groups,groupIndex={},{}
+    for i=1,#raw do
+        local entry=raw[i]
+        local rec
+        if type(entry)=="table" and (entry.kind=="report" or entry.kind=="propagation" or entry.kind=="rumour" or entry.kind=="rumor") then
+            rec=entry
+        else
+            rec=C.fromReport(entry)
+        end
+        if type(rec)=="table" then
+            local sid=reportSourceId(rec,i)
+            local group=groupIndex[sid]
+            if not group then
+                group={id=sid,entries={},order=#groups+1}
+                groupIndex[sid]=group
+                groups[#groups+1]=group
+            end
+            group.entries[#group.entries+1]=rec
+        end
+    end
+    local candidates={}
+    for _,group in ipairs(groups) do
+        local confirmed
+        local rumours={}
+        for _,rec in ipairs(group.entries) do
+            if rec.confirmed==true then
+                local rank=if rec.channel=="target" then 1 elseif rec.channel=="place" then 2 else 3
+                if not confirmed or rank<confirmed.rank then confirmed={rec=rec,rank=rank} end
+            else
+                rumours[#rumours+1]=rec
+            end
+        end
+        if confirmed then
+            local line=C.report(confirmed.rec,ctx)
+            candidates[#candidates+1]={line=line,priority=1,order=group.order}
+        end
+        if #rumours>0 then
+            local line=spreadLine(rumours,ctx,index)
+            candidates[#candidates+1]={line=line,priority=2,order=group.order}
+        end
+    end
+    table.sort(candidates,function(a,b)
+        if a.priority~=b.priority then return a.priority<b.priority end
+        if a.order~=b.order then return a.order<b.order end
+        return a.line.id<b.line.id
+    end)
+    local max=if type(opts.max)=="number" and opts.max==opts.max then math.floor(opts.max) else 2
+    max=math.clamp(max,1,8)
+    local seen=if type(opts.seen)=="table" then opts.seen else nil
+    local lines={}
+    for _,candidate in ipairs(candidates) do
+        if #lines>=max then break end
+        local key=candidate.line.dedup or candidate.line.key
+        if not (seen and seen[key]) then lines[#lines+1]=candidate.line end
+    end
+    return lines
 end
 
 return C
