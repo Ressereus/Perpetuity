@@ -1,4 +1,4 @@
--- Seven outline symbols at the same optical size, with one moving selection.
+-- Outline symbols at the same optical size, with one moving selection.
 return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail,order)
     local function symbol(i,x,y,c,bg)
         local function stroke(a,b,d,e) line(x+a,y+b,x+d,y+e,c,2.2) end
@@ -36,6 +36,13 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
             rect(x-11,y-2,22,15,c,2)
             rect(x-8,y,16,11,bg,1)
             rect(x-3,y+4,6,7,c,1)
+        elseif i==10 then
+            -- Tests: a short checklist, distinct from the Options sliders.
+            for k=-1,1 do
+                local yy=k*8
+                stroke(-15,yy+1,-11,yy+5) stroke(-11,yy+5,-5,yy-3)
+                stroke(2,yy,15,yy)
+            end
         else
             for k=-1,1 do
                 local a=k*6

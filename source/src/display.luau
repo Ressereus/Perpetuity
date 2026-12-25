@@ -668,7 +668,7 @@ function Display.draw(ui,v,angle)
         label("Price test mode",852,378,534,muted,face(20,true))
         local on=t.mode==true
         label(if on then "Test mode: ON - prices divided by "..tostring(t.scale or 1000) else "Test mode: OFF - normal prices",852,410,534,if on then gold else body,face(22,true))
-        paragraph("Front prices and payouts use the test scale while ON.",852,445,534,muted,small,24,2)
+        paragraph("Front, home and garage purchase prices use the test scale. Income and upkeep stay unchanged.",852,445,534,muted,small,24,2)
         line(707,512,1387,512,rule)
         label("Last result",852,530,534,muted,face(20,true))
         local msg=t.msg
