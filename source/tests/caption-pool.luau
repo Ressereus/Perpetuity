@@ -1,5 +1,5 @@
 -- VISE permanently retains each distinct text even after its final release.
-local lib=require("../release/Perpetuity/scripts/lib/inperpetuity_content")
+local lib=require("../release/Perpetuity/scripts/lib/inperpetuity_markers")
 local Sfn,C,cfg=table.unpack(require("../release/Perpetuity/scripts/InPerpetuity"))
 local S=Sfn(C,cfg)
 local words,refs={},{}

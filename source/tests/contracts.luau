@@ -1,0 +1,127 @@
+-- Chantier 0 module contracts. Run with the Luau CLI after packaging:
+--   luau source/tests/contracts.luau
+-- Loads the packaged libraries directly, without VISE or a game save.
+local passed=0
+local function test(name,fn)
+    local ok,err=pcall(fn)
+    assert(ok,name.." : "..tostring(err))
+    passed+=1
+    print("PASS",name)
+end
+local function requireAll(tbl,names,label)
+    for _,name in ipairs(names) do
+        assert(type(tbl[name])=="function",label.." is missing function "..name.." (got "..type(tbl[name])..")")
+    end
+end
+local function requireFields(tbl,names,label)
+    for _,name in ipairs(names) do
+        assert(tbl[name]~=nil,label.." is missing field "..name)
+    end
+end
+
+local fronts=require("../release/Perpetuity/scripts/lib/inperpetuity_fronts")
+local F=fronts.fronts
+
+-- Keep this list in sync with the simulation section of source/CONTRACTS.md.
+local simulationFunctions={
+    "money","kind","available","homeRent","homesSummary","homeGarages",
+    "garagesSummary","garageHasCars","homePinLabel","garagePinLabel","trade",
+    "baseCap","stock","ensure","levels","baseDefense","gangDefense",
+    "attackCost","securityCost","upkeepOf","upkeep","defense","playerForce",
+    "protect","gangAssets","gangFronts","ownerOf","pick","relation",
+    "adjustRelation","valid","pack","unpack","steal","daily","payNoon","earn",
+    "lose","summary","accrue","noonWait","card",
+}
+local simulationFields={
+    "catalog","kinds","homes","garages","rentRate","homeHasGarage",
+    "homeDistrictValues","homeFilterDefs","defaultHomeFilters","cashCap",
+    "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost",
+    "guardWage","bankBucket","maxLevel",
+}
+-- Everything below belongs to the interface and must not leak into the
+-- headless library. Runtime callbacks are never part of the simulation.
+local interfaceFunctions={
+    "syncPins","bank","balance","debit","credit","rows","buy","sell",
+    "buyHome","sellHome","toggleRent","homeActions","performHome","buyGarage",
+    "sellGarage","garageActions","performGarage","hireGuard","buySecurity",
+    "defend","attackGang","actions","perform","attackWait","back","input",
+    "view","draw","options","wipe","doorIds","syncDoors","advanceNotices",
+    "closingKeys",
+}
+
+test("Fronts simulation is a self-contained headless library",function()
+    assert(type(fronts)=="table" and type(F)=="table","fronts must export {fronts=F}")
+    requireAll(F,simulationFunctions,"fronts simulation")
+    requireFields(F,simulationFields,"fronts simulation")
+    for _,name in ipairs({"cashCap","sellShare","noonSecond","trickle","startFunds","theftShare","guardCost","guardWage","bankBucket","maxLevel","rentRate"}) do
+        assert(type(F[name])=="number","fronts contract field "..name.." must be a number")
+    end
+    for _,name in ipairs({"catalog","kinds","homes","garages","homeHasGarage","homeDistrictValues","homeFilterDefs"}) do
+        assert(type(F[name])=="table","fronts contract data "..name.." must be a table")
+    end
+    assert(type(F.defaultHomeFilters())=="table","defaultHomeFilters must return a fresh filter table")
+    for _,name in ipairs(interfaceFunctions) do
+        assert(F[name]==nil,"interface method "..name.." leaked into the simulation library")
+    end
+    -- Packing is pure and must round-trip without a VISE callback.
+    local f=F.ensure({t=0,rng=7})
+    f.owned[1]=true f.up[1]={g=2,s=1} f.stock[3]=4321 f.clean=99 f.arrears=5
+    local restored=F.unpack(F.pack(f))
+    assert(restored.owned[1] and restored.up[1].g==2 and restored.up[1].s==1 and restored.stock[3]==4321 and restored.clean==99 and restored.arrears==5)
+end)
+
+local frontsui=require("../release/Perpetuity/scripts/lib/inperpetuity_fronts_ui")
+test("Fronts interface extends the simulation through its public table",function()
+    assert(type(frontsui)=="table" and type(frontsui.fronts)=="table","fronts interface must export {fronts=F}")
+    assert(frontsui.fronts==F,"interface must extend the same simulation table, not a second copy")
+    requireAll(F,interfaceFunctions,"fronts interface")
+    requireAll(F,simulationFunctions,"extended fronts table")
+    -- Public bank bridge is an interface concern; it is present only now.
+    local wallet={balance=500}
+    local function call(name,sig,bucket,delta)
+        assert(name=="VISE::_ADD_CASH" and sig=="u32,i64->i64" and bucket==F.bankBucket)
+        if delta==0 then return wallet.balance end
+        if wallet.balance+delta<0 then return wallet.balance end
+        wallet.balance+=delta
+        return wallet.balance
+    end
+    assert(F.balance(call)==500 and F.debit(call,200) and wallet.balance==300)
+    assert(F.credit(call,50) and wallet.balance==350)
+    assert(not F.debit(call,351) and wallet.balance==350)
+end)
+
+local markers=require("../release/Perpetuity/scripts/lib/inperpetuity_markers")
+local content=require("../release/Perpetuity/scripts/lib/inperpetuity_content")
+test("Map markers live in their own library and content no longer exports them",function()
+    assert(type(markers)=="table" and type(markers.mapMarkers)=="function","markers must export {mapMarkers=function}")
+    assert(content.mapMarkers==nil,"content must not carry mapMarkers anymore")
+    assert(type(content.emblems)=="table" and type(content.chronicle)=="function" and type(content.mail)=="table","content surface changed")
+    assert(type(markers.mapMarkers)==type(content.chronicle),"marker factory and content exports must remain separate")
+end)
+
+local options=require("../release/Perpetuity/scripts/lib/inperpetuity_options")
+test("Options library keeps its explicit {features,options} contract",function()
+    assert(type(options)=="table" and type(options.features)=="table" and type(options.options)=="table")
+    requireAll(options.features,{"on","change","view","move"},"features")
+    requireAll(options.options,{"updates","load","view","apply","input"},"options")
+    assert(options.features.on({},"sites")==true,"missing switches must keep original behavior enabled")
+end)
+
+local Display=require("../release/Perpetuity/scripts/lib/inperpetuity_ui")
+test("Display library exports the renderer directly",function()
+    assert(type(Display)=="table","Display must be a table")
+    requireAll(Display,{"useGroups","draw"},"Display")
+    assert(type(Display.order)=="table" and type(Display.tabCount)=="number" and type(Display.noticeCount)=="number")
+end)
+
+local people=require("../release/Perpetuity/scripts/lib/inperpetuity_people")
+test("People facade re-exports options, display data and the extended fronts table",function()
+    requireFields(people,{"features","options","neighborhoods","siteView","funds","brand","mapKey","atlas","fronts","orders","injuries","figure","people","ambient","localSpawns"},"people facade")
+    assert(people.fronts==frontsui.fronts,"people.fronts must be the extended interface table")
+    assert(people.options==options.options and people.features==options.features,"options must be shared, not duplicated")
+    assert(type(people.siteView)=="table","siteView is "..type(people.siteView))
+    assert(type(people.atlas)=="function","atlas is "..type(people.atlas))
+    assert(type(people.people)=="function","people renderer must be callable")
+end)
+
+print(string.format("All %d Chantier 0 module contract tests passed",passed))

@@ -166,6 +166,11 @@ Close the game. Remove only these entries from the runner folder.
   scripts\lib\inperpetuity_content.luau
   scripts\lib\inperpetuity_crew.luau
   scripts\lib\inperpetuity_people.luau
+  scripts\lib\inperpetuity_fronts.luau
+  scripts\lib\inperpetuity_fronts_ui.luau
+  scripts\lib\inperpetuity_markers.luau
+  scripts\lib\inperpetuity_options.luau
+  scripts\lib\inperpetuity_ui.luau
   scripts\InPerpetuityAudio
   scripts\InPerpetuityFonts
 

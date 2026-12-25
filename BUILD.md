@@ -10,7 +10,14 @@ Install Node.js (tested with 24), Visual Studio 2022 Build Tools with Desktop de
 
     powershell -NoProfile -File .\build.ps1
 
-The build packages the Luau modules, compiles the native plugin, runs its bank, save-slot and release checks, stages the mod in `build/Files/Perpetuity`, and compiles `build/Install Perpetuity.exe`. It never launches the game. To work on scripts alone, run `node source/build.cjs --release`. The generated scripts are under `source/release/Perpetuity/scripts`. With the Luau CLI available, run `luau source/tests/Run.luau` after packaging to exercise the campaign.
+The build packages the Luau modules, compiles the native plugin, runs its bank, save-slot and release checks, stages the mod in `build/Files/Perpetuity`, and compiles `build/Install Perpetuity.exe`. It never launches the game. To work on scripts alone, run `node source/build.cjs --release`. The generated scripts are under `source/release/Perpetuity/scripts`. With the Luau CLI available, run the headless suites after packaging:
+
+    luau source/tests/contracts.luau   # module boundaries and public surfaces
+    luau source/tests/golden.luau      # 30-day golden, save round-trip, invariants
+    luau source/tests/Run.luau         # campaign regression suite
+    luau source/tests/fronts.luau      # standalone fronts simulation and interface
+
+The golden test compares against `source/tests/golden.expected.luau`. Regenerate that reference only for a deliberate simulation change, never to make an unrelated refactor pass. The headless tests need no VISE install, game save, bank account or running game.
 
 ## Try a local build
 
@@ -31,6 +38,7 @@ The installer checks the most recent 30 public releases for the highest numeric 
 ## Where to edit
 
 - [Luau modules](source/src) cover gameplay, menus, contracts and the simulation. [The packager](source/build.cjs) enforces the VISE script size limit.
+- [Luau module contracts](source/CONTRACTS.md) list every packaged library, its dependencies and its public surface. [The machine-readable manifest](source/contracts.cjs) is consumed by the packager; [the contract tests](source/tests/contracts.luau) exercise it.
 - [Art and audio](source/art) contain the portrait, fonts and sound cues.
 - [Native plugin](native/README.md) covers story slots, input fallback and the payment adapter.
 - [Installer](installer) contains the Windows installer and baseline file manifest.

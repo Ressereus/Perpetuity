@@ -1,5 +1,6 @@
 // Edit correspondence directly in src/dispatches.luau.
 const fs=require("node:fs"),path=require("node:path");
+const contracts=require("./contracts.cjs");
 const buildVersion="0.5.16";
 const base=path.resolve(__dirname,'release/Perpetuity');
 const read=file=>fs.readFileSync(path.join(__dirname,'src',file+'.luau'),'utf8').replace(/^\uFEFF/,'').trim();
@@ -37,7 +38,7 @@ const section=(name,file)=>'\nlocal '+name+' = (function()\n'+source(file).repla
 // The display layer and the per-save options live in their own libraries.
 // This keeps the main runtime, people and content packages below VISE's limit.
 let s='-- Perpetuity '+buildVersion+' | GTA VI story mode | R3 + D-pad Down or F3 (default)\n' +
-section('Settings','config')+'\nlocal cliModule=require\nlocal personnel=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./lib/inperpetuity_crew")\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./lib/inperpetuity_people")\nlocal content=if type(vise)=="table" then require("inperpetuity_content") else cliModule("./lib/inperpetuity_content")\nlocal Interface=if type(vise)=="table" then require("inperpetuity_ui") else cliModule("./lib/inperpetuity_ui")\nlocal World,Notices=personnel.world,personnel.notices\nlocal Controller,Mail,ControlPass=content.controller,content.mail,content.control\n'+'local Neighborhoods=components.neighborhoods\n'+section('Systems','sim')+'\nlocal MapMarkers=content.mapMarkers\nlocal Figure,People=components.figure,components.people\n'+'\nlocal Team=content.team\n'+'\nlocal Journal,Ambient=personnel.journal,components.ambient\n' +section('Start','runtime')+
+ section('Settings','config')+'\nlocal cliModule=require\nlocal personnel=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./lib/inperpetuity_crew")\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./lib/inperpetuity_people")\nlocal content=if type(vise)=="table" then require("inperpetuity_content") else cliModule("./lib/inperpetuity_content")\nlocal Interface=if type(vise)=="table" then require("inperpetuity_ui") else cliModule("./lib/inperpetuity_ui")\nlocal Markers=if type(vise)=="table" then require("inperpetuity_markers") else cliModule("./lib/inperpetuity_markers")\nlocal World,Notices=personnel.world,personnel.notices\nlocal Controller,Mail,ControlPass=content.controller,content.mail,content.control\n'+'local Neighborhoods=components.neighborhoods\n'+section('Systems','sim')+'\nlocal MapMarkers=Markers.mapMarkers\nlocal Figure,People=components.figure,components.people\n'+'\nlocal Team=content.team\n'+'\nlocal Journal,Ambient=personnel.journal,components.ambient\n' +section('Start','runtime')+
 '\nif type(vise)~="table" then return {Systems,World,Settings,Start,Interface,Mail} end -- Luau CLI tests\nStart(vise, World, Settings, Systems(World, Settings), Interface, require("world_nav"), require("npc_director"), require("ui_kit_input"), require("ui_kit_game"))\n';
 fs.mkdirSync(path.join(base,'scripts/lib'),{recursive:true});
 for(const kind of ['gangicons','roletiles']){
@@ -48,7 +49,7 @@ for(const kind of ['gangicons','roletiles']){
 const stolenSrc=path.join(__dirname,'assets/gangicons/stolen'),stolenOut=path.join(base,'scripts/perpetuity/gangicons/stolen');
 fs.mkdirSync(stolenOut,{recursive:true});
 for(const name of fs.readdirSync(stolenSrc)) if(name.endsWith('.png')) fs.copyFileSync(path.join(stolenSrc,name),path.join(stolenOut,name));
-const librarySource='local cliModule=require\nlocal OptionsBook=if type(vise)=="table" then require("inperpetuity_options") else cliModule("./inperpetuity_options")\nlocal Figure=(if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")).figure\nlocal Fronts=(if type(vise)=="table" then require("inperpetuity_fronts") else cliModule("./inperpetuity_fronts")).fronts\n'+section("SiteView","siteview")+section("Funds","funds")+section("Brand","brand")+section("MapKey","mapkey")+section("Atlas","atlas")+section("Orders","orders")+section("Species","species")+section("Reports","reports")+section("Anatomy","anatomy")+section("Injuries","injuries")+section("Connections","connections")+section("Replies","replies")+section("Voices","voices")+section("Reactions","reactions")+section("validLabel","labeltext")+section("Names","names")+section("Armor","armor")+section("Rivals","rivals")+section("Ambient","ambient")+section("People","people")+section('Anchors','anchors')+section('Residents','residents')+section('Workers','workers')+section('Kennels','kennels')+section('LocalSpawns','localspawns')+section('Neighborhoods','neighborhoods')+'\nreturn {features=OptionsBook.features,options=OptionsBook.options,neighborhoods=Neighborhoods,siteView=SiteView,funds=Funds,brand=Brand,mapKey=MapKey,atlas=Atlas,fronts=Fronts,orders=Orders,injuries=Injuries,figure=Figure,people=People,ambient=Ambient,localSpawns=LocalSpawns}\n';
+const librarySource='local cliModule=require\nlocal OptionsBook=if type(vise)=="table" then require("inperpetuity_options") else cliModule("./inperpetuity_options")\nlocal Figure=(if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")).figure\nlocal Fronts=(if type(vise)=="table" then require("inperpetuity_fronts_ui") else cliModule("./inperpetuity_fronts_ui")).fronts\n'+section("SiteView","siteview")+section("Funds","funds")+section("Brand","brand")+section("MapKey","mapkey")+section("Atlas","atlas")+section("Orders","orders")+section("Species","species")+section("Reports","reports")+section("Anatomy","anatomy")+section("Injuries","injuries")+section("Connections","connections")+section("Replies","replies")+section("Voices","voices")+section("Reactions","reactions")+section("validLabel","labeltext")+section("Names","names")+section("Armor","armor")+section("Rivals","rivals")+section("Ambient","ambient")+section("People","people")+section('Anchors','anchors')+section('Residents','residents')+section('Workers','workers')+section('Kennels','kennels')+section('LocalSpawns','localspawns')+section('Neighborhoods','neighborhoods')+'\nreturn {features=OptionsBook.features,options=OptionsBook.options,neighborhoods=Neighborhoods,siteView=SiteView,funds=Funds,brand=Brand,mapKey=MapKey,atlas=Atlas,fronts=Fronts,orders=Orders,injuries=Injuries,figure=Figure,people=People,ambient=Ambient,localSpawns=LocalSpawns}\n';
 // Keep descriptive model and site notes in work/src. Retain the VISE
 // validation annotations and only strip known catalog comment forms.
 // VISE limits each source file to 256 KiB. Keep the source, literals, validation comments and line
@@ -58,7 +59,7 @@ function compact(text) {
 }
 // Keep both generations of John Dog's correspondence together. Only main
 // imports this module, so loading the People library never loads a second copy.
-const letters=section("Cases","cases")+'local cliModule=require\nlocal LocationBook=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")\nlocal Districts,Tips,Venues=LocationBook.districts,LocationBook.tips,LocationBook.venues\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./inperpetuity_people")\nlocal Fronts=(if type(vise)=="table" then require("inperpetuity_fronts") else cliModule("./inperpetuity_fronts")).fronts\n'+section("Hunts","hunts")+section("HuntParty","huntparty")+section("Search","search")+section("Assault","assault")+section("Optics","optics")+section("Sight","sight")+section("Inbox","inbox")+section("Navigation","navigation")+section("CrewPanel","crewpanel")+section("Raid","raid")+section("Team","team")+section('validLabel','labeltext')+section('LocalNews','localnews')+section('Chronicle','chronicle')+section('Activity','activity')+section('Contracts','contracts')+section('Dispatches','dispatches')+section('Legacy','legacy')+section('Mail','mail')+section('Controller','controller')+section('ControlPass','controlpass')+section('Emblems','emblems')+section('MapMarkers','markers')+section('Services','services')+'\nreturn {localNews=LocalNews,chronicle=Chronicle,activity=Activity,contracts=Contracts,mail=Mail,controller=Controller,control=ControlPass,hunts=Hunts,huntParty=HuntParty,search=Search,assault=Assault,optics=Optics,sight=Sight,inbox=Inbox,navigation=Navigation,brand=components.brand,crewPanel=CrewPanel,raid=Raid,team=Team,emblems=Emblems,mapKey=function(...) return components.mapKey(Emblems,...) end,mapMarkers=MapMarkers,services=Services}\n';
+const letters=section("Cases","cases")+'local cliModule=require\nlocal LocationBook=if type(vise)=="table" then require("inperpetuity_crew") else cliModule("./inperpetuity_crew")\nlocal Districts,Tips,Venues=LocationBook.districts,LocationBook.tips,LocationBook.venues\nlocal components=if type(vise)=="table" then require("inperpetuity_people") else cliModule("./inperpetuity_people")\nlocal Fronts=(if type(vise)=="table" then require("inperpetuity_fronts") else cliModule("./inperpetuity_fronts")).fronts\n'+section("Hunts","hunts")+section("HuntParty","huntparty")+section("Search","search")+section("Assault","assault")+section("Optics","optics")+section("Sight","sight")+section("Inbox","inbox")+section("Navigation","navigation")+section("CrewPanel","crewpanel")+section("Raid","raid")+section("Team","team")+section('validLabel','labeltext')+section('LocalNews','localnews')+section('Chronicle','chronicle')+section('Activity','activity')+section('Contracts','contracts')+section('Dispatches','dispatches')+section('Legacy','legacy')+section('Mail','mail')+section('Controller','controller')+section('ControlPass','controlpass')+section('Emblems','emblems')+section('Services','services')+'\nreturn {localNews=LocalNews,chronicle=Chronicle,activity=Activity,contracts=Contracts,mail=Mail,controller=Controller,control=ControlPass,hunts=Hunts,huntParty=HuntParty,search=Search,assault=Assault,optics=Optics,sight=Sight,inbox=Inbox,navigation=Navigation,brand=components.brand,crewPanel=CrewPanel,raid=Raid,team=Team,emblems=Emblems,mapKey=function(...) return components.mapKey(Emblems,...) end,services=Services}\n';
 const content=compact(letters.replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
 if(Buffer.byteLength(content)>262144) throw Error("VISE correspondence module size limit exceeded");
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_content.luau'),content);
@@ -87,6 +88,21 @@ const fronts=compact((section("FrontsData","frontscatalog")+section("HomeData","
 if(Buffer.byteLength(fronts)>262144) throw Error("VISE fronts module size limit exceeded: "+Buffer.byteLength(fronts));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_fronts.luau'),fronts);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_fronts.luau'),fronts);
+// Pins, menus, bank bridge and native door leases consume only the public
+// simulation table. Keep them in their own module so the rules stay headless.
+// The source module is also required directly by standalone tests ("../src/frontsui");
+// its packaged fallback resolves the generated library beside it.
+const frontsuiSource=section("FrontsUI","frontsui").replace('cliModule("./fronts")','cliModule("./inperpetuity_fronts")');
+const frontsui=compact((frontsuiSource+'\nreturn FrontsUI\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+if(Buffer.byteLength(frontsui)>contracts.maxBytes) throw Error("VISE fronts interface module size limit exceeded: "+Buffer.byteLength(frontsui));
+fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_fronts_ui.luau'),frontsui);
+fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_fronts_ui.luau'),frontsui);
+// Map markers only talk to the host through their explicit arguments. Keep
+// them out of the correspondence library so both can grow independently.
+const markers=compact((section("Emblems","emblems")+section("MapMarkers","markers")+'\nreturn {mapMarkers=MapMarkers}\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+if(Buffer.byteLength(markers)>contracts.maxBytes) throw Error("VISE markers module size limit exceeded: "+Buffer.byteLength(markers));
+fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_markers.luau'),markers);
+fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_markers.luau'),markers);
 // Keep all sources below VISE's 256 KiB per-file limit.
 fs.cpSync(path.join(__dirname,"art/InPerpetuityAudio"),path.join(base,"scripts/InPerpetuityAudio"),{recursive:true});
 const packaged=compact(s.replace(/^[ \t]*--(?! Perpetuity)[^\n]*\n/gm,'').replace(/^[ \t]+/gm,'')
@@ -96,10 +112,21 @@ const packaged=compact(s.replace(/^[ \t]*--(?! Perpetuity)[^\n]*\n/gm,'').replac
   .replace(/(\["0x[0-9A-F]+"\]="\w+",) -- \w+$/gm,'$1'));
 if(Buffer.byteLength(packaged)>262144) throw Error('VISE script size limit exceeded: '+Buffer.byteLength(packaged));
 fs.writeFileSync(path.join(base,'scripts/InPerpetuity.luau'),packaged);
+// Packaging contract: every declared artifact exists, fits VISE's per-module
+// limit and no module was silently dropped from the release. Checked after
+// the last write so a clean checkout (without a previous release directory)
+// enforces the same contract as an incremental build.
+for(const [name,spec] of Object.entries(contracts.modules)){
+  for(const dep of spec.requires||[]) if(!contracts.modules[dep]) throw Error(`Module contract ${name} requires unknown module ${dep}`);
+  const artifact=path.join(base,"scripts",spec.file);
+  if(!fs.existsSync(artifact)) throw Error(`Module contract ${name} is missing its artifact: ${spec.file}`);
+  const bytes=fs.statSync(artifact).size;
+  if(bytes>contracts.maxBytes) throw Error(`Module contract ${name} exceeds ${contracts.maxBytes} bytes: ${bytes}`);
+}
 let tests=fs.readFileSync(path.join(__dirname,'tests/campaign.luau'),'utf8')
 .replace('require("../src/sim")','Systems').replace('require("../src/catalog")','World').replace('require("../src/config")','Settings');
 let full='local Systems,World,Settings,Start,Interface,Mail=table.unpack(require("../scripts/InPerpetuity"))\n'+tests;
-console.log('Luau bytes / main, people, content, crew, fronts, options, ui:',...[packaged,library,content,personnel,fronts,options,ui].map(x=>Buffer.byteLength(x)));
+console.log('Luau bytes / main, people, content, crew, fronts, options, ui, markers, frontsui:',...[packaged,library,content,personnel,fronts,options,ui,markers,frontsui].map(x=>Buffer.byteLength(x)));
 const bridge=path.join(__dirname,'tests/bridge.luau');
 if(!process.argv.includes('--release') && fs.existsSync(bridge)){
   let smoke=fs.readFileSync(bridge,'utf8');

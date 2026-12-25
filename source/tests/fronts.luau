@@ -1,6 +1,6 @@
 -- Standalone Luau. Exercise business fronts, dirty per-base reservoirs, the
 -- daily noon BuckMe credit, story-bank purchases, saves and the menu without VISE.
-local F=require("../src/fronts")
+local F=require("../src/frontsui").fronts
 local C=require("../src/catalog")
 local cfg=table.clone(require("../src/config"))
 assert(cfg.fronts==true,"fronts must be enabled by default")
