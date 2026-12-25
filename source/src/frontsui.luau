@@ -407,8 +407,11 @@ function F.rows(w,C,mode,filters)
         for i,b in ipairs(w.bases or {}) do
             if b.owner==C.player and not C.sites[i].retired then table.insert(ids,i) end
         end
+        -- F.stock goes through F.ensure; keep it out of the sort comparator.
+        local stock={}
+        for _,id in ipairs(ids) do stock[id]=F.stock(w,id) end
         table.sort(ids,function(a,b)
-            local sa,sb=F.stock(w,a),F.stock(w,b)
+            local sa,sb=stock[a],stock[b]
             if sa==sb then return a<b end
             return sa>sb
         end)
@@ -470,15 +473,11 @@ function F.rows(w,C,mode,filters)
     else
         for id=1,#PROPS do table.insert(ids,id) end
     end
-    -- Precompute the effective prices once. Calling the price helpers from
-    -- inside the comparator costs thousands of Luau calls and exhausts the
-    -- runtime's per-tick execution budget on the 512-front list.
+    -- Price helpers are evaluated once per row, never inside the comparator:
+    -- VISE stops a tick after 120000 steps, and a comparator calls them
+    -- thousands of times on the 512-front list.
     local price={}
-    local discounted,scale=F.testMode==true,F.testScale
-    for _,id in ipairs(ids) do
-        local raw=PROPS[id][7]
-        price[id]=if discounted then math.max(1,math.floor(raw/scale)) else raw
-    end
+    for _,id in ipairs(ids) do price[id]=F.frontPrice(id) end
     table.sort(ids,function(a,b)
         local pa,pb=price[a],price[b]
         if pa==pb then return a<b end

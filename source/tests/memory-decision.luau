@@ -326,4 +326,35 @@ test("A refused decision record never blocks the attack",function()
     assert(event.text:find("They remember you defending "..SHOP..".",1,true))
 end)
 
+test("The daily pass validates the live memory once for every rival",function()
+    local mem=newMemory()
+    local fact=defended(mem,shop,{at=100})
+    settle(mem,1)
+    local w,f=world(mem)
+    f.rng=FLIP_RNG
+    local events={}
+    local original=M.valid
+    local calls=0
+    M.valid=function(...) calls+=1 return original(...) end
+    local ok,err=pcall(F.daily,w,C,f,43200,events)
+    M.valid=original
+    assert(ok,err)
+    assert(calls==1,"F.daily validated the memory "..calls.." times for "..#C.rivals.." rivals")
+    local event=assert(attackEvent(events))
+    assert(event.cause=="memory" and event.fact==fact and event.decision=="d1")
+    assert(#M.recentDecisions(mem)==1 and M.valid(mem))
+    -- An invalid memory is checked once too and still contributes nothing.
+    local bad={version=1,seed=1,tick=0,serial=0,queue={},facts={}}
+    bad.rings=bad
+    local w2,f2=world(bad)
+    f2.rng=FLIP_RNG
+    calls=0
+    M.valid=function(...) calls+=1 return original(...) end
+    local ok2,err2=pcall(F.daily,w2,C,f2,43200,{})
+    M.valid=original
+    assert(ok2,err2)
+    assert(calls==1,"a corrupt memory must be rejected once per daily pass, got "..calls)
+    assert(f2.attacks[shop] and f2.attacks[shop].gang=="M7")
+end)
+
 print(string.format("All %d memory decision tests passed",passed))

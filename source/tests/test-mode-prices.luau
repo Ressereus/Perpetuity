@@ -224,9 +224,17 @@ test("Menus, prompts, cards and pin labels show effective prices only",function(
     assert(not otext:find(F.money(math.floor(F.catalog[front][7]*F.sellShare)),1,true),"old front resale is displayed")
 end)
 
-test("Rows price lookups are linear, never repeated inside sort comparators",function()
+test("Rows lookups are linear per row, never repeated inside sort comparators",function()
     F.setTestMode(true)
     local w=S.new(705)
+    local f=F.ensure(w,C)
+    local ownedBases=0
+    for i,b in ipairs(w.bases) do
+        if not C.sites[i].retired and i%3==0 then
+            b.owner=C.player f.stock[i]=i*100 ownedBases+=1
+        end
+    end
+    assert(ownedBases>1)
     local function counted(name,mode,filters)
         local original=F[name]
         local calls=0
@@ -237,11 +245,11 @@ test("Rows price lookups are linear, never repeated inside sort comparators",fun
         return calls,rows
     end
     -- The full 512-front market was the in-game crash: two helper calls per
-    -- comparison exhausted VISE's 120000-step tick budget. Effective front
-    -- prices are precomputed inline once per row, so the sort only reads a
-    -- local table and never calls a price helper.
+    -- comparison exhausted VISE's 120000-step tick budget. Effective prices
+    -- are precomputed once per row, so the sort only reads a local table and
+    -- never calls a helper.
     local frontCalls,frontRows=counted("frontPrice",2)
-    assert(frontCalls==0,"frontPrice calls during front sort: "..frontCalls)
+    assert(frontCalls==#frontRows,"frontPrice calls "..frontCalls.." for "..#frontRows.." rows")
     assert(#frontRows==#F.catalog)
     local homeCalls,homeRows=counted("homePrice",4,F.defaultHomeFilters())
     assert(homeCalls==#F.homes,"homePrice calls "..homeCalls.." for "..#F.homes.." rows")
@@ -258,6 +266,14 @@ test("Rows price lookups are linear, never repeated inside sort comparators",fun
         return pa<pb
     end)
     for i,id in ipairs(expected) do assert(frontRows[i]==id,"front order differs at "..i) end
+    -- Mode 3 (owned bases) used to call F.stock from its comparator, which
+    -- walks F.ensure for both operands on every comparison.
+    local stockCalls,baseRows=counted("stock",3)
+    assert(#baseRows>0 and stockCalls==#baseRows,"stock calls "..stockCalls.." for "..#baseRows.." bases")
+    assert(#baseRows==ownedBases)
+    for i=2,#baseRows do
+        assert((f.stock[baseRows[i-1]] or 0)>=(f.stock[baseRows[i]] or 0),"bases must stay sorted by dirty stock")
+    end
     F.setTestMode(false)
 end)
 

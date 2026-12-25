@@ -1929,4 +1929,38 @@ test("Living summary shows homes owned out of the maximum and rented out of home
     assert(v2.business.garagesOwned==0 and text:find("0 / 140",1,true),"garages owned out of 140")
 end)
 
+test("Attached garages stay indexed per home and ensure restores them",function()
+    local w=quietWorld(780)
+    local f=F.ensure(w,C)
+    local expected={}
+    for id,g in ipairs(F.garages) do
+        if g[8]>0 then
+            expected[g[8]]=expected[g[8]] or {}
+            table.insert(expected[g[8]],id)
+        end
+    end
+    local attached=0
+    for home=1,#F.homes do
+        local list=F.homeGarages(home)
+        local want=expected[home] or {}
+        assert(#list==#want,"home "..home.." garage count")
+        for i=1,#want do assert(list[i]==want[i],"home "..home.." garage "..i) end
+        attached+=#want
+    end
+    assert(attached>0 and attached<#F.garages)
+    -- Owning every home and losing the derived flags must restore every attached garage.
+    for id=1,#F.homes do f.homes[id]=true end
+    f.garages={}
+    local again=F.ensure(w,C)
+    assert(again==f)
+    for id,g in ipairs(F.garages) do
+        if g[8]>0 then assert(f.garages[id]==true,"attached garage "..id.." must follow its home") end
+    end
+    -- F.homeGarages returns a fresh list: editing it cannot change the index.
+    local home=next(expected)
+    local list=F.homeGarages(home)
+    list[1]=99999
+    assert(F.homeGarages(home)[1]~=99999)
+end)
+
 print(string.format("All %d business-front tests passed",passed))

@@ -34,6 +34,9 @@ F.testScale=1000
 F.testMode=false
 F.memoryBiasPerFact=2
 F.memoryBiasCap=6
+-- Whole-dollar balances created on first use. F.at is derived from the clock
+-- separately because it follows the fractional world time.
+local FRONTS_DEFAULTS={cash=0,clean=0,banked=0,fees=0,laundered=0,earned=0,arrears=0,rentEarned=0}
 -- rate: percentage of every dirty reservoir washed per cycle.
 -- fee: percentage kept by the front. trade: price divisor for dirty receipts
 -- generated each cycle (strip clubs only).
@@ -131,8 +134,20 @@ F.homes=Homes
 F.garages=Garages
 F.rentRate=RENT_RATE
 F.kinds=KINDS
+-- Garages attached to each home, indexed once at load. F.ensure runs on every
+-- simulation tick and every stock/upkeep read, so it must not rescan the
+-- 140-garage catalogue for each owned home.
+local HOME_GARAGES={}
+for gid,g in ipairs(Garages) do
+    local hid=g[8]
+    if hid>0 then
+        local list=HOME_GARAGES[hid]
+        if not list then list={} HOME_GARAGES[hid]=list end
+        list[#list+1]=gid
+    end
+end
 local HOME_HAS_GARAGE={}
-for _,g in ipairs(Garages) do if g[8]>0 then HOME_HAS_GARAGE[g[8]]=true end end
+for hid in pairs(HOME_GARAGES) do HOME_HAS_GARAGE[hid]=true end
 F.homeHasGarage=HOME_HAS_GARAGE
 local districtSet,districts={},{}
 for _,h in ipairs(Homes) do
@@ -226,7 +241,8 @@ function F.homesSummary(w)
 end
 function F.homeGarages(homeId)
     local list={}
-    for id,g in ipairs(Garages) do if g[8]==homeId then table.insert(list,id) end end
+    local attached=HOME_GARAGES[homeId]
+    if attached then for i,gid in ipairs(attached) do list[i]=gid end end
     return list
 end
 function F.garagesSummary(w)
@@ -303,12 +319,14 @@ function F.ensure(w,C)
     if type(f.garages)~="table" then f.garages={} end
     if type(f.garageCars)~="table" then f.garageCars={} end
     for hid in pairs(f.homes) do
-        for gid,g in ipairs(Garages) do if g[8]==hid then f.garages[gid]=true end end
+        local attached=HOME_GARAGES[hid]
+        if attached then
+            for _,gid in ipairs(attached) do f.garages[gid]=true end
+        end
     end
     -- Cycle timestamps follow the fractional world clock, unlike whole-dollar balances.
-    for k,v in pairs({cash=0,clean=0,at=math.floor(w.t or 0),banked=0,fees=0,laundered=0,earned=0,arrears=0,rentEarned=0}) do
-        if f[k]==nil then f[k]=v end
-    end
+    for k,v in pairs(FRONTS_DEFAULTS) do if f[k]==nil then f[k]=v end end
+    if f.at==nil then f.at=math.floor(w.t or 0) end
     if f.rng==nil then f.rng=math.max(1,math.floor(w.rng or 12345)) end
     if f.noon==nil then f.noon=nextNoon(w.lastCalendar or w.world or 0) end
     if C then
@@ -552,13 +570,23 @@ local function frontInfo(key)
     if id and id>=1 and id<=#PROPS and PROPS[id] then return id,PROPS[id][1] end
     return nil
 end
-local function memoryInfluence(w,C,family)
-    local info={bonus=0,count=0}
+-- Validating a full memory walks every fact and witness. F.daily asks about
+-- every rival in the same tick, so it validates once and shares the state.
+local function validMemory(w)
     local mem=w.memory
-    if type(mem)~="table" or type(mem.rings)~="table" or type(mem.facts)~="table" then return info end
-    if type(Memory)~="table" or type(Memory.valid)~="function" or type(Memory.recent)~="function" or type(Memory.family)~="function" then return info end
+    if type(mem)~="table" or type(mem.rings)~="table" or type(mem.facts)~="table" then return nil end
+    if type(Memory)~="table" or type(Memory.valid)~="function" or type(Memory.recent)~="function" or type(Memory.family)~="function" then return nil end
     local validOk,valid=pcall(Memory.valid,mem)
-    if not validOk or not valid then return info end
+    if not validOk or not valid then return nil end
+    return mem
+end
+-- `mem` is the result of validMemory for the current tick; false means the
+-- caller already checked and the memory is unavailable. nil asks this
+-- function to check w.memory itself (public F.memoryBias/F.attackWeight).
+local function memoryInfluence(w,C,family,mem)
+    local info={bonus=0,count=0}
+    if mem==nil then mem=validMemory(w) end
+    if not mem then return info end
     local familyKey=Memory.family(family)
     local playerKey=Memory.family(C.player)
     if type(familyKey)~="string" or type(playerKey)~="string" then return info end
@@ -671,8 +699,9 @@ function F.daily(w,C,f,now,events)
                 if r<=0 then target=id break end
             end
             local weights,sum,influence={},0,{}
+            local sharedMem=validMemory(w) or false
             for _,family in ipairs(C.rivals) do
-                local info=memoryInfluence(w,C,family)
+                local info=memoryInfluence(w,C,family,sharedMem)
                 local wgt=1+math.max(0,-F.relation(w,family,C.player))+info.bonus
                 weights[family]=wgt
                 influence[family]=info
