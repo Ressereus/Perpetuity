@@ -602,17 +602,18 @@ function F.defend(w,C,id)
     local f=F.ensure(w,C)
     local atk=f.attacks[id]
     if not atk then return false,"This front is not under attack." end
-    if atk.tried then return false,"You already intervened in this attack. The gang holds the front until the deadline." end
+    if atk.tried then return false,"You already intervened in this attack. The gang holds the front until the deadline.",{gang=atk.gang,tried=true} end
     local strength=3+math.floor(gangFronts(f,atk.gang)/2)
     local defense=F.defense(w,id)
     if defense>=strength then
         f.attacks[id]=nil
         local recovered=math.floor(atk.stolen*.5)
         f.cash=math.min(CASH_CAP,f.cash+recovered)
-        return true,"Defended "..PROPS[id][1].." ("..defense.." vs "..strength.."). Recovered "..F.money(recovered).." of the stolen dirty cash."
+        return true,"Defended "..PROPS[id][1].." ("..defense.." vs "..strength.."). Recovered "..F.money(recovered).." of the stolen dirty cash.",
+            {gang=atk.gang,defense=defense,strength=strength,recovered=recovered,stolen=atk.stolen}
     end
     atk.tried=true
-    return false,"Defense failed ("..defense.." vs "..strength.."). The front stays under attack until the deadline."
+    return false,"Defense failed ("..defense.." vs "..strength.."). The front stays under attack until the deadline.",{gang=atk.gang,defense=defense,strength=strength,tried=true}
 end
 function F.attackGang(w,C,id,call)
     local p=PROPS[id]
@@ -715,11 +716,11 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
         elseif enter then
             local code=acts[a.choice]
             if not code then return end
-            local ok,msg
+            local ok,msg,detail
             if rt and rt.noSave and (code=="Sell" or code=="Guard" or code=="Security") then
                 ok=false msg="Storage unavailable. This action is paused until the campaign can save."
             else
-                ok,msg=F.perform(w,C,id,code,call)
+                ok,msg,detail=F.perform(w,C,id,code,call)
             end
             a.msg=msg a.good=ok
             a.manage=nil
@@ -732,6 +733,9 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
                 if S and S.say then S.say(w,"Fronts",msg) end
                 if save then save() end
             end
+            -- Structured outcome for the runtime's memory/feedback bridge.
+            -- Existing callers ignore the return value and keep the same UI.
+            if code=="Defend" then return {action=code,id=id,ok=ok,detail=detail} end
         end
     elseif a.homeManage then
         local id=a.homeManage

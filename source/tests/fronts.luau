@@ -653,20 +653,44 @@ test("Defending an attacked front succeeds with enough guards and fails only onc
     f.up[shop]={g=1,s=0} -- base defense 1 + 2 per guard = 3
     f.attacks[shop]={gang=gang,deadline=100000,stolen=400}
     f.cash=100
-    local ok,msg=F.defend(w,C,shop)
+    local ok,msg,detail=F.defend(w,C,shop)
     assert(ok and msg:find("Defended Nifty Threads Island Wear",1,true),msg)
     assert(f.attacks[shop]==nil and f.cash==100+200)
+    assert(detail and detail.gang==gang and detail.defense==3 and detail.recovered==200 and detail.stolen==400)
     -- Without upgrades, the same gang's strength 3 beats the shop's base defense 1.
     local w2=quietWorld(706)
     local f2=w2.fronts
     local shoe=idOf("Callus - Decor District")
     f2.owned[shoe]=true
     f2.attacks[shoe]={gang=gang,deadline=100000,stolen=400}
-    ok,msg=F.defend(w2,C,shoe)
+    local detail2
+    ok,msg,detail2=F.defend(w2,C,shoe)
     assert(not ok and msg:find("Defense failed",1,true),msg)
     assert(f2.attacks[shoe] and f2.attacks[shoe].tried==true)
-    local second,why=F.defend(w2,C,shoe)
+    assert(detail2 and detail2.gang==gang and detail2.tried==true)
+    local second,why,detail3=F.defend(w2,C,shoe)
     assert(not second and why:find("already intervened",1,true))
+    assert(detail3 and detail3.tried==true)
+end)
+
+test("A defended front returns a structured outcome to the runtime",function()
+    local w=quietWorld(7051)
+    local f=w.fronts
+    local shop=idOf("Nifty Threads Island Wear")
+    local gang=C.rivals[2]
+    f.owned[shop]=true
+    f.up[shop]={g=1,s=0}
+    f.attacks[shop]={gang=gang,deadline=100000,stolen=400}
+    local S2=dummyS()
+    local saves=0
+    local ui={tab=8,fronts={mode=1,at=1,manage=shop,choice=1}}
+    local out=F.input(ui,w,S2,C,{},0,0,true,function() saves+=1 return true end,nil)
+    assert(type(out)=="table" and out.action=="Defend" and out.id==shop and out.ok==true)
+    assert(out.detail and out.detail.gang==gang and out.detail.defense==3 and out.detail.recovered==200)
+    assert(f.attacks[shop]==nil and saves==1 and ui.fronts.msg:find("Defended",1,true))
+    -- Non-defence actions keep their old return value.
+    local ui2={tab=8,fronts={mode=1,at=1,manage=shop,choice=1}}
+    assert(F.input(ui2,w,S2,C,{},0,0,true,function() return true end,nil)==nil)
 end)
 
 test("An unanswered attack hands the front to the attacker at the deadline",function()
