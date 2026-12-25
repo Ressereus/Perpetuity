@@ -1,0 +1,671 @@
+-- Pure causal feedback presenter. Normalized facts, reports and decisions in;
+-- bounded English UI lines out. No VISE, no natives, no handles, no mutation.
+-- The input schema and channel budgets are documented in MEMORY_FEEDBACK.md.
+local C={}
+C.version=1
+local tones={info=true,positive=true,negative=true,rumour=true}
+C.tones={info=true,positive=true,negative=true,rumour=true}
+C.factKinds={"favor","grievance","defended","betrayal","humiliation","interrogation","recruitment","loss"}
+local factKinds={}
+for _,k in ipairs(C.factKinds) do factKinds[k]=true end
+C.defaultChannel="news"
+
+local limits={
+    toast={title=32,body=88,reason=64},
+    menu={title=40,body=140,reason=96},
+    feed={title=48,body=180,reason=150},
+    news={title=64,body=300,reason=170},
+    chronicle={title=64,body=360,reason=180},
+}
+C.limits={}
+for name,b in pairs(limits) do C.limits[name]={title=b.title,body=b.body,reason=b.reason} end
+
+local function clean(value)
+    local s=if type(value)=="string" then value elseif type(value)=="number" then tostring(value) else ""
+    s=s:gsub("[%c%s]+"," ")
+    return (s:gsub("^%s+",""):gsub("%s+$",""))
+end
+
+-- UTF-8 byte cap. Never cuts a multi-byte sequence; the ellipsis is ASCII.
+local function clip(text,limit)
+    local s=clean(text)
+    if #s<=limit then return s end
+    local n=math.max(1,limit-3)
+    while n>0 do
+        local b=string.byte(s,n+1)
+        if b and b>=128 and b<192 then n-=1 else break end
+    end
+    local out=(s:sub(1,n):gsub("%s+$",""))
+    if out=="" then out=s:sub(1,n) end
+    return out.."..."
+end
+
+local function fit(text,limit,fallback)
+    local s=clip(text,limit)
+    if s~="" then return s end
+    return clip(fallback,limit)
+end
+
+local function upperFirst(s)
+    local b=string.byte(s,1)
+    if b and b>=97 and b<=122 then return string.char(b-32)..s:sub(2) end
+    return s
+end
+
+local function terminate(s)
+    if s=="" then return s end
+    local last=s:sub(-1)
+    if last=="." or last=="!" or last=="?" then return s end
+    return s.."."
+end
+
+-- Only the player's own label is made lower-case mid-sentence. Proper names
+-- and accents are returned verbatim; no string.lower on a display name.
+local function inline(name)
+    if name=="You" then return "you" end
+    if name:sub(1,5)=="Your " then return "your "..name:sub(6) end
+    return name
+end
+
+local function isEntityId(s)
+    return s:match("^[pfld]%d+$")~=nil
+end
+
+local function lookupName(ref,ctx)
+    if ref==nil then return nil end
+    local t=type(ref)
+    if t=="string" or t=="number" then
+        local mapped=ctx.names[ref]
+        if mapped==nil and t=="number" then mapped=ctx.names[tostring(ref)] end
+        if mapped~=nil then
+            local m=clean(mapped)
+            if m~="" then return m end
+        end
+        if t=="string" then
+            local s=clean(ref)
+            if s~="" and not isEntityId(s) then return s end
+        end
+        return nil
+    elseif t=="table" then
+        local name=ref.name or ref.label
+        if name~=nil then
+            local s=clean(name)
+            if s~="" then return s end
+        end
+        local id=if ref.id~=nil then ref.id else ref.uid
+        if id~=nil then return lookupName(id,ctx) end
+    end
+    return nil
+end
+
+local function nameOf(ref,ctx,fallback)
+    local s=lookupName(ref,ctx)
+    if s and s~="" then return s end
+    return fallback
+end
+
+local function idText(value)
+    if type(value)=="string" then
+        local s=clean(value)
+        if s~="" then return s end
+    elseif type(value)=="number" and value==value then
+        return tostring(value)
+    end
+    return nil
+end
+
+local function refKey(ref)
+    if type(ref)=="table" then
+        local id=idText(ref.id) or idText(ref.uid)
+        if id then return id end
+        return idText(ref.name) or idText(ref.label) or "?"
+    end
+    return idText(ref) or "?"
+end
+
+local function normalizeContext(context)
+    local raw=if type(context)=="table" then context else {}
+    local channel=raw.channel
+    if type(channel)~="string" or not limits[channel] then channel=C.defaultChannel end
+    local date
+    if raw.date~=nil then
+        local d=clip(raw.date,40)
+        if d~="" then date=d end
+    end
+    return {channel=channel,limits=limits[channel],names=if type(raw.names)=="table" then raw.names else {},
+        place=raw.place,date=date,records=if type(raw.records)=="table" then raw.records else nil,
+        causes=if type(raw.causes)=="table" then raw.causes else nil}
+end
+
+local function factKind(record)
+    local k=record.kind or record.type
+    if k=="front_defended" then k="defended"
+    elseif k=="questioning" then k="interrogation"
+    elseif k=="grudge" then k="grievance" end
+    if type(k)=="string" and factKinds[k] then return k end
+    return nil
+end
+
+local function recordKind(record)
+    if type(record)~="table" then return "incident" end
+    local k=record.kind or record.type
+    if k=="decision" or k=="choice" then return "decision" end
+    if k=="report" or k=="propagation" or k=="rumour" or k=="rumor" or k=="gossip" then return "report" end
+    if k=="chain" then return "chain" end
+    return "fact"
+end
+
+local function placeOf(record,ctx,fallback)
+    local ref=record.place
+    if ref==nil then ref=ctx.place end
+    local s=if ref~=nil then lookupName(ref,ctx) else nil
+    if s and s~="" then return s end
+    return fallback
+end
+
+local function factKey(record)
+    local kind=factKind(record) or "incident"
+    return table.concat({kind,refKey(record.actor),refKey(record.target),refKey(record.place),refKey(record.victim)},"|")
+end
+
+local function causeIds(record)
+    local out={}
+    local raw=record.cause
+    if type(raw)=="table" then
+        if raw.id~=nil or raw.kind~=nil or raw.type~=nil then
+            local id=idText(raw.id)
+            if id then table.insert(out,id) end
+        else
+            for _,v in ipairs(raw) do
+                local id=if type(v)=="table" then idText(v.id) else idText(v)
+                if id then table.insert(out,id) end
+            end
+        end
+    else
+        local id=idText(raw)
+        if id then table.insert(out,id) end
+    end
+    return out
+end
+
+local function witnessesOf(record,ctx)
+    local raw=record.witnesses
+    local names,total={},0
+    if type(raw)=="table" then
+        total=#raw
+        for i=1,total do
+            local n=lookupName(raw[i],ctx)
+            if n and n~="" then table.insert(names,n) end
+        end
+    elseif type(raw)=="number" and raw>0 then
+        total=math.floor(raw)
+    elseif type(raw)=="string" then
+        local n=lookupName(raw,ctx)
+        if n then total=1 table.insert(names,n) end
+    end
+    return names,total
+end
+
+local function witnessSentence(names,total)
+    if total<=0 then return "No witnesses." end
+    if #names==0 then return total==1 and "1 witness." or total.." witnesses." end
+    if total==1 then return names[1].." saw it." end
+    if #names>=2 then
+        if total==2 then return names[1].." and "..names[2].." saw it." end
+        local extra=total-2
+        return names[1]..", "..names[2].." and "..extra..(if extra==1 then " other" else " others").." saw it."
+    end
+    local extra=total-1
+    return names[1].." and "..extra..(if extra==1 then " other" else " others").." saw it."
+end
+
+local factTitle={favor="Favor done",grievance="Grievance recorded",defended="Front defended",betrayal="Betrayal recorded",
+    humiliation="Humiliation recorded",interrogation="Interrogation recorded",recruitment="Recruitment recorded",loss="A loss to remember"}
+local factTone={favor="positive",defended="positive",recruitment="positive",grievance="negative",betrayal="negative",
+    humiliation="negative",loss="negative",interrogation="info"}
+
+local function atPlace(place)
+    return if place then " at "..place else ""
+end
+
+-- Lower-case clause used after "that", "says" and "Because". Past tense and
+-- modals keep every name usable without subject-verb agreement changes.
+local function eventClause(fact,ctx)
+    local kind=factKind(fact)
+    local actor=inline(nameOf(fact.actor,ctx,"Someone"))
+    local target=inline(nameOf(fact.target,ctx,"someone"))
+    local place=placeOf(fact,ctx,nil)
+    if kind=="favor" then
+        return actor.." did "..target.." a favor"..atPlace(place)
+    elseif kind=="grievance" then
+        local where=if place then " over what happened at "..place else ""
+        return target.." took offense at "..actor..where
+    elseif kind=="defended" then
+        local front=placeOf(fact,ctx,"a local front")
+        local against=if lookupName(fact.target,ctx) then " against "..target else ""
+        return actor.." defended "..front..against
+    elseif kind=="betrayal" then
+        return actor.." betrayed "..target..atPlace(place)
+    elseif kind=="humiliation" then
+        return actor.." humiliated "..target..atPlace(place)
+    elseif kind=="interrogation" then
+        return actor.." questioned "..target..atPlace(place)
+    elseif kind=="recruitment" then
+        return actor.." recruited "..target..atPlace(place)
+    elseif kind=="loss" then
+        return target.." lost "..nameOf(fact.victim,ctx,"someone close")
+    end
+    return actor.." was involved in an incident"..atPlace(place)
+end
+
+local function directReason(fact,ctx)
+    local kind=factKind(fact)
+    local actor=inline(nameOf(fact.actor,ctx,"Someone"))
+    local target=nameOf(fact.target,ctx,"Someone")
+    local front=placeOf(fact,ctx,"the front")
+    if kind=="favor" then return target.." will remember the favor."
+    elseif kind=="grievance" then return target.." will remember it."
+    elseif kind=="defended" then
+        if lookupName(fact.target,ctx) then return target.." failed to take "..front.."." end
+        return "The front held."
+    elseif kind=="betrayal" then return target.." will remember the broken trust."
+    elseif kind=="humiliation" then return target.." will remember the humiliation."
+    elseif kind=="interrogation" then return "Answers were demanded from "..inline(target).."."
+    elseif kind=="recruitment" then return target.." will remember who made the offer."
+    elseif kind=="loss" then
+        if lookupName(fact.actor,ctx) then return target.." blames "..actor.."." end
+        return target.." will not forget."
+    end
+    return "No reliable details are available yet."
+end
+
+local function emit(ctx,fields)
+    local lim=ctx.limits
+    local parents={}
+    for i,p in ipairs(fields.parents or {}) do parents[i]=tostring(p) end
+    local line={
+        id=tostring(fields.id or "event"),
+        kind=fields.kind or "incident",
+        title=fit(fields.title,lim.title,"Incident recorded"),
+        body=fit(fields.body,lim.body,"An event was recorded, but its details are unclear."),
+        reason=fit(fields.reason,lim.reason,"No further explanation was recorded."),
+        tone=if tones[fields.tone] then fields.tone else "info",
+        parents=parents,
+        confirmed=fields.confirmed~=false,
+        channel=ctx.channel,
+        count=fields.count or 1,
+        key=fields.key or "",
+    }
+    if ctx.date then line.date=ctx.date end
+    if fields.basedOnRumour then line.basedOnRumour=true end
+    return line
+end
+
+local function buildFact(record,id,ctx)
+    local kind=factKind(record)
+    if not kind then
+        local actor=nameOf(record.actor,ctx,"Someone")
+        return emit(ctx,{id=id,kind="incident",title="Incident recorded",
+            body=actor.." was involved in an incident, but its details are unclear.",
+            reason="No reliable details are available yet.",tone="info",parents=causeIds(record),confirmed=true,count=1,key=factKey(record)})
+    end
+    local names,total=witnessesOf(record,ctx)
+    local body=upperFirst(eventClause(record,ctx))..". "..witnessSentence(names,total)
+    return emit(ctx,{id=id,kind=kind,title=factTitle[kind],body=body,reason=directReason(record,ctx),tone=factTone[kind],
+        parents=causeIds(record),confirmed=true,count=1,key=factKey(record)})
+end
+
+local function buildAggregate(entries,ctx)
+    local first=entries[1].record
+    local kind=factKind(first)
+    local count=#entries
+    local actor=inline(nameOf(first.actor,ctx,"Someone"))
+    local target=inline(nameOf(first.target,ctx,"someone"))
+    local targetStart=nameOf(first.target,ctx,"Someone")
+    local place=placeOf(first,ctx,nil)
+    local title,body,reason,tone
+    if kind=="favor" then
+        title=count.." favors remembered"
+        body=upperFirst(actor.." did "..target.." "..count.." favors"..atPlace(place)).."."
+        reason=targetStart.." will remember each one."
+        tone="positive"
+    elseif kind=="grievance" then
+        title=count.." grievances recorded"
+        local where=if place then " over what happened at "..place else ""
+        body=upperFirst(target.." logged "..count.." grievances against "..actor..where).."."
+        reason="None of them has been settled."
+        tone="negative"
+    elseif kind=="defended" then
+        local front=placeOf(first,ctx,"a local front")
+        title=count.." fronts defended"
+        local against=if lookupName(first.target,ctx) then " against "..target else ""
+        body=upperFirst(actor.." defended "..front.." "..count.." times"..against).."."
+        reason=if lookupName(first.target,ctx) then targetStart.." failed "..count.." times to take it." else "The front kept holding."
+        tone="positive"
+    elseif kind=="betrayal" then
+        title=count.." betrayals recorded"
+        body=upperFirst(actor.." betrayed "..target.." "..count.." times"..atPlace(place)).."."
+        reason=targetStart.." will not forget any of them."
+        tone="negative"
+    elseif kind=="humiliation" then
+        title=count.." humiliations recorded"
+        body=upperFirst(actor.." humiliated "..target.." "..count.." times"..atPlace(place)).."."
+        reason=targetStart.." will remember every one."
+        tone="negative"
+    elseif kind=="interrogation" then
+        title=count.." interrogations recorded"
+        body=upperFirst(actor.." questioned "..target.." "..count.." times"..atPlace(place)).."."
+        reason="Answers were demanded from "..target.." more than once."
+        tone="info"
+    elseif kind=="recruitment" then
+        title=count.." recruitments recorded"
+        body=upperFirst(actor.." recruited "..target.." "..count.." times"..atPlace(place)).."."
+        reason=targetStart.." will remember who made the offer."
+        tone="positive"
+    elseif kind=="loss" then
+        title=count.." losses remembered"
+        body=upperFirst(target.." lost "..count.." people close to them").."."
+        reason=targetStart.." will carry every loss."
+        tone="negative"
+    else
+        title=count.." incidents recorded"
+        body=upperFirst("there were "..count.." incidents involving "..actor..atPlace(place)).."."
+        reason="Details are limited."
+        tone="info"
+    end
+    local parents={}
+    for _,e in ipairs(entries) do table.insert(parents,e.id) end
+    return emit(ctx,{id="summary:"..entries[1].id,kind=kind or "incident",title=title,body=body,reason=reason,tone=tone,
+        parents=parents,confirmed=true,count=count,key=factKey(first)})
+end
+
+local function buildIndex(entries,ctx)
+    local index={}
+    if ctx.records then
+        for i=1,#ctx.records do
+            local r=ctx.records[i]
+            if type(r)=="table" then
+                local id=idText(r.id)
+                if id and index[id]==nil then index[id]=r end
+            end
+        end
+    end
+    for _,e in ipairs(entries) do
+        if (e.kind=="fact" or e.kind=="report") and e.record.id~=nil then index[e.id]=e.record end
+    end
+    return index
+end
+
+local function resolveRecord(id,index,ctx)
+    if id==nil then return nil end
+    local rec=index[id]
+    if rec then return rec end
+    if ctx.causes then
+        local c=ctx.causes[id]
+        if c==nil then c=ctx.causes[tostring(id)] end
+        if type(c)=="table" and (c.kind~=nil or c.type~=nil) then return c end
+    end
+    return nil
+end
+
+local function resolveLabel(id,ctx)
+    if ctx.causes then
+        local c=ctx.causes[id]
+        if type(c)=="string" then
+            local s=clean(c)
+            if s~="" then return s end
+        end
+    end
+    return nil
+end
+
+local function factFromRef(ref,index,ctx)
+    if type(ref)=="table" then
+        if recordKind(ref)=="fact" then return ref end
+        return nil
+    end
+    local id=idText(ref)
+    if not id then return nil end
+    local r=resolveRecord(id,index,ctx)
+    if r and recordKind(r)=="fact" then return r end
+    return nil
+end
+
+local function reportClaim(record,ctx,index)
+    local fact=factFromRef(record.fact,index,ctx)
+    if fact then return eventClause(fact,ctx) end
+    local claim=clean(record.claim)
+    if claim~="" then return claim end
+    return "something happened, but the details are unclear"
+end
+
+local function reportCauseClause(record,ctx,index)
+    local clause=reportClaim(record,ctx,index)
+    local witness=lookupName(record.witness or record.via or record.source,ctx)
+    if record.confirmed==true then
+        if witness then return "a witness account from "..inline(witness).." says "..clause end
+        return "a confirmed report says "..clause
+    end
+    if witness then return "a rumor attributed to "..inline(witness).." says "..clause end
+    return "an unconfirmed rumor says "..clause
+end
+
+local function buildReport(record,id,ctx,index)
+    local fact=factFromRef(record.fact,index,ctx)
+    local clause=reportClaim(record,ctx,index)
+    local witness=lookupName(record.witness or record.via or record.source,ctx)
+    local holder=lookupName(record.holder or record.knownBy or record.to,ctx)
+    local confirmed=record.confirmed==true
+    local wit=if witness then inline(witness) else nil
+    local title,body,reason
+    if confirmed then
+        title=if witness then "Witness account" else "Confirmed report"
+        if witness and holder then
+            body=holder.." heard from "..wit.." that "..clause.."."
+        elseif witness then
+            body="According to "..wit..", "..clause.."."
+        elseif holder then
+            body=holder.." received confirmation that "..clause.."."
+        else
+            body="It is confirmed that "..clause.."."
+        end
+        reason=if witness then "Named source: "..wit.."." else "Confirmed, but no source was named."
+    else
+        title=if holder then "Rumor reaches "..inline(holder) else "Unconfirmed rumor"
+        if witness and holder then
+            body="Rumor from "..wit.." reaches "..inline(holder)..": "..clause.."."
+        elseif witness then
+            body="A rumor attributed to "..wit.." says "..clause.."."
+        elseif holder then
+            body="An unconfirmed rumor reached "..inline(holder)..": "..clause.."."
+        else
+            body="An unconfirmed rumor says "..clause.."."
+        end
+        reason=if witness then "Unconfirmed; attributed to "..wit.."." else "Unconfirmed; no source was named."
+    end
+    local parents={}
+    if fact then
+        table.insert(parents,idText(fact.id) or (id..":fact"))
+    elseif record.fact~=nil then
+        if type(record.fact)=="table" then
+            table.insert(parents,idText(record.fact.id) or (id..":fact"))
+        else
+            local fid=idText(record.fact)
+            if fid then table.insert(parents,fid) end
+        end
+    end
+    local fkey=if type(record.fact)=="table" then (idText(record.fact.id) or "inline") else (idText(record.fact) or "?")
+    local key="report|"..fkey.."|"..refKey(record.holder or record.knownBy or record.to).."|"..tostring(confirmed)
+    return emit(ctx,{id=id,kind="report",title=title,body=body,reason=reason,tone=if confirmed then "info" else "rumour",
+        parents=parents,confirmed=confirmed,count=1,key=key})
+end
+
+local function causeClause(entry,index,ctx,fallbackId)
+    local id
+    if type(entry)=="table" then
+        local k=recordKind(entry)
+        if k=="report" then return reportCauseClause(entry,ctx,index) end
+        if k=="decision" then return "an earlier decision" end
+        if factKind(entry) then return eventClause(entry,ctx) end
+        local label=clean(entry.label or entry.title or entry.text)
+        if label~="" then return label end
+        id=idText(entry.id) or fallbackId
+    else
+        id=idText(entry)
+    end
+    if id then
+        local rec=resolveRecord(id,index,ctx)
+        if rec then
+            local k=recordKind(rec)
+            if k=="report" then return reportCauseClause(rec,ctx,index) end
+            if k=="fact" and factKind(rec) then return eventClause(rec,ctx) end
+            if k=="decision" then return "an earlier decision" end
+        end
+        local label=resolveLabel(id,ctx)
+        if label then return label end
+    end
+    return "of an earlier event"
+end
+
+local function decisionCauses(record)
+    local raw=if record.causes~=nil then record.causes elseif record.because~=nil then record.because else record.motives
+    if type(raw)=="table" then
+        if raw.id~=nil or raw.kind~=nil or raw.type~=nil then return {raw} end
+        return raw
+    elseif raw~=nil then
+        return {raw}
+    end
+    return {}
+end
+
+local function buildDecision(record,id,ctx,index)
+    local decider=nameOf(record.decider or record.by or record.actor,ctx,"Someone")
+    local action=clean(record.action or record.change or record.text)
+    if action=="" then action="made a different call" end
+    action=(action:gsub("%.$",""))
+    local title=decider.." "..action
+    local body=terminate(title)
+    local effect=clean(record.effect or record.outcome or record.result)
+    if effect~="" then body..=" "..terminate(effect) end
+    local list=decisionCauses(record)
+    local clauses,parents={},{}
+    local rumour=false
+    for i,entry in ipairs(list) do
+        local fallback=id..":cause:"..i
+        table.insert(clauses,causeClause(entry,index,ctx,fallback))
+        local cid=if type(entry)=="table" then (idText(entry.id) or fallback) else idText(entry)
+        if cid then table.insert(parents,cid) end
+        local rec=if type(entry)=="table" then entry else resolveRecord(idText(entry),index,ctx)
+        if rec and recordKind(rec)=="report" and rec.confirmed~=true then rumour=true end
+    end
+    local reason
+    if #clauses==0 then reason="Because the reason was not recorded."
+    elseif #clauses==1 then reason="Because "..clauses[1].."."
+    else
+        local joined=if #clauses==2 then clauses[1].." and "..clauses[2]
+            else table.concat(clauses,", ",1,#clauses-1).." and "..clauses[#clauses]
+        reason="Because "..joined.."."
+    end
+    local tone=record.tone
+    if tone~="info" and tone~="positive" and tone~="negative" then tone="info" end
+    return emit(ctx,{id=id,kind="decision",title=title,body=body,reason=reason,tone=tone,parents=parents,confirmed=true,
+        count=1,key="decision|"..refKey(record.decider or record.by or record.actor).."|"..action,basedOnRumour=rumour or nil})
+end
+
+local function emptyLine(ctx)
+    return emit(ctx,{id="empty",kind="empty",title="Nothing to report",body="No event was recorded.",
+        reason="No cause was given.",tone="info",parents={},confirmed=true,count=1,key="empty"})
+end
+
+local function listFrom(input)
+    if type(input)~="table" then return nil end
+    if input.kind=="chain" or input.type=="chain" then
+        local list={}
+        if type(input.steps)=="table" and #input.steps>0 then
+            for i=1,#input.steps do table.insert(list,input.steps[i]) end
+        else
+            for _,rows in ipairs({input.facts,(if input.reports~=nil then input.reports else (input.rumours or input.rumors)),input.decisions}) do
+                if type(rows)=="table" then for i=1,#rows do table.insert(list,rows[i]) end end
+            end
+        end
+        return list
+    end
+    if #input>0 then
+        local list={}
+        for i=1,#input do list[i]=input[i] end
+        return list
+    end
+    if input.kind~=nil or input.type~=nil then return {input} end
+    return {}
+end
+
+function C.present(input,context)
+    local ctx=normalizeContext(context)
+    local list=listFrom(input)
+    if not list or #list==0 then return {emptyLine(ctx)} end
+    local entries,counters={},{}
+    for i=1,#list do
+        local r=list[i]
+        local kind=recordKind(r)
+        counters[kind]=(counters[kind] or 0)+1
+        local id=if type(r)=="table" then idText(r.id) else nil
+        if not id then
+            local prefix=if kind=="decision" then "decision" elseif kind=="report" then "report" elseif kind=="fact" then "fact" else "incident"
+            id=prefix..":"..counters[kind]
+        end
+        entries[i]={record=r,id=id,kind=kind}
+    end
+    local index=buildIndex(entries,ctx)
+    local lines={}
+    local i=1
+    while i<=#entries do
+        local e=entries[i]
+        if e.kind=="fact" then
+            local key=factKey(e.record)
+            local group={e}
+            local j=i+1
+            while j<=#entries and entries[j].kind=="fact" and factKey(entries[j].record)==key do
+                table.insert(group,entries[j]) j+=1
+            end
+            if #group==1 then table.insert(lines,buildFact(e.record,e.id,ctx))
+            else table.insert(lines,buildAggregate(group,ctx)) end
+            i=j
+        elseif e.kind=="report" then
+            table.insert(lines,buildReport(e.record,e.id,ctx,index)) i+=1
+        elseif e.kind=="decision" then
+            table.insert(lines,buildDecision(e.record,e.id,ctx,index)) i+=1
+        else
+            table.insert(lines,emit(ctx,{id=e.id,kind="incident",title="Incident recorded",
+                body="Someone was involved in an incident, but its details are unclear.",
+                reason="No reliable details are available yet.",tone="info",parents={},confirmed=true,count=1,key="incident"})) i+=1
+        end
+    end
+    if #lines==0 then table.insert(lines,emptyLine(ctx)) end
+    return lines
+end
+
+function C.line(record,context) return C.present(record,context)[1] end
+function C.fact(fact,context) return C.line(fact,context) end
+function C.report(report,context) return C.line(report,context) end
+function C.decision(decision,context) return C.line(decision,context) end
+function C.chain(chain,context) return C.present(chain,context) end
+function C.aggregate(facts,context) return C.present(facts,context) end
+
+-- Provisional adapter from the future Memory shape. This is the only place
+-- that knows its field names; no Memory module is required or imported.
+function C.fromMemory(entry)
+    if type(entry)~="table" then return entry end
+    local kind=entry.kind or entry.type
+    if kind=="decision" or kind=="choice" then
+        return {kind="decision",id=entry.id,decider=entry.decider or entry.by,action=entry.action or entry.change,
+            target=entry.target,effect=entry.effect,causes=entry.causes or entry.because or entry.motives,tone=entry.tone,confirmed=entry.confirmed}
+    end
+    if kind=="report" or kind=="propagation" or kind=="rumour" or kind=="rumor" then
+        return {kind="report",id=entry.id,fact=entry.fact,claim=entry.claim,witness=entry.witness or entry.via or entry.source,
+            holder=entry.holder or entry.knownBy or entry.to,confirmed=entry.confirmed}
+    end
+    return {kind=kind,id=entry.id,actor=entry.actor,target=entry.target,victim=entry.victim,place=entry.place,witnesses=entry.witnesses,
+        at=entry.at,note=entry.note,value=entry.value,district=entry.district,cause=entry.cause}
+end
+
+return C
