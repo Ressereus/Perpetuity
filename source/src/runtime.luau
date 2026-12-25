@@ -3775,37 +3775,6 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 end
                 log("Memory feedback: "..#lines.." toast(s), "..rumors.." rumor(s)")
             end
-            if CausalityBook.newsArticle and S.recordCausalArticle and MemoryBook then
-                local groups,order={},{}
-                for _,entry in ipairs(memoryReport) do
-                    if type(entry)=="table" and entry.fact~=nil then
-                        local key=tostring(entry.fact)
-                        if not groups[key] then groups[key]={} order[#order+1]=key end
-                        table.insert(groups[key],entry)
-                    end
-                end
-                local M=MemoryBook.memory
-                for _,key in ipairs(order) do
-                    local entries=groups[key]
-                    local fact=M and w.memory and M.get(w.memory,entries[1].fact)
-                    if fact then recordMemoryArticle(fact,entries) end
-                end
-            end
-        end
-        -- Remembered decisions are recorded in w.memory.decisions during
-        -- S.update (F.daily). Prime decisionSeen on load so old decisions are
-        -- never replayed as new; each new id is traced once in News.
-        if MemoryBook and CausalityBook and type(w.memory)=="table" and type(w.memory.decisions)=="table" then
-            rt.decisionSeen=rt.decisionSeen or {}
-            for _,decision in ipairs(w.memory.decisions) do
-                if type(decision)=="table" and decision.id~=nil then
-                    local key=tostring(decision.id)
-                    if not rt.decisionSeen[key] then
-                        recordDecisionArticle(decision)
-                        rt.decisionSeen[key]=true
-                    end
-                end
-            end
         end
         -- Leave the game compound dormant while the population index is still probing.
         if sites and not (outside.independent or (vise.story and not rt.asyncCandidates)) and not rt.noClock then outside.reopen(w,S,rt,cal,cfg.leaveRange) end
@@ -3915,6 +3884,44 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
         end
         Notices.tick(vise,w,rt,ui,notify)
+        -- Causal News traces are written after the feed alert collector has run,
+        -- then the bulletin head moves past them. Notices.collect treats any new
+        -- w.news entry whose who is Betrayal as a feed alert, so writing a memory
+        -- article before the collector would toast the same fact twice. Real feed
+        -- entries added since the last tick were already collected above.
+        if memoryReport and #memoryReport>0 and CausalityBook and CausalityBook.newsArticle
+            and S.recordCausalArticle and MemoryBook then
+            local groups,order={},{}
+            for _,entry in ipairs(memoryReport) do
+                if type(entry)=="table" and entry.fact~=nil then
+                    local key=tostring(entry.fact)
+                    if not groups[key] then groups[key]={} order[#order+1]=key end
+                    table.insert(groups[key],entry)
+                end
+            end
+            local M=MemoryBook.memory
+            for _,key in ipairs(order) do
+                local entries=groups[key]
+                local fact=M and w.memory and M.get(w.memory,entries[1].fact)
+                if fact then recordMemoryArticle(fact,entries) end
+            end
+        end
+        -- Remembered decisions are recorded in w.memory.decisions during
+        -- S.update (F.daily). Prime decisionSeen on load so old decisions are
+        -- never replayed as new; each new id is traced once in News.
+        if MemoryBook and CausalityBook and type(w.memory)=="table" and type(w.memory.decisions)=="table" then
+            rt.decisionSeen=rt.decisionSeen or {}
+            for _,decision in ipairs(w.memory.decisions) do
+                if type(decision)=="table" and decision.id~=nil then
+                    local key=tostring(decision.id)
+                    if not rt.decisionSeen[key] then
+                        recordDecisionArticle(decision)
+                        rt.decisionSeen[key]=true
+                    end
+                end
+            end
+        end
+        if rt.bulletins and w.news[1] then rt.bulletins.head=w.news[1] end
         transfer()
         if ui.open and (ui.tab==8 or ui.tab==9) and w.t>=(rt.frontRead or 0) then
             rt.frontRead=w.t+1

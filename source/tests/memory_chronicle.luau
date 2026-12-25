@@ -10,6 +10,7 @@ local Mail=require("../src/mail")
 local M=require("../src/memory").memory
 local F=require("../src/fronts")
 local C=require("../release/Perpetuity/scripts/lib/inperpetuity_causality")
+local Notices=require("../src/notices")
 
 local passed=0
 local function test(name,fn)
@@ -497,6 +498,57 @@ test("Decision citing a grievance fact cites it in Why; decision causes stay rea
     local a2=C.newsArticle(assert(M.getDecision(mem,d2)),nil,{names=namesD,records={decision}},{time=30,world=71})
     assert(a2.context=="Why: an earlier decision.")
     assert(a2.parents[1]==did and not a2.context:find("d1",1,true) and not a2.text:find("d1",1,true))
+end)
+
+test("Causal News articles are not re-announced as feed alerts",function()
+    -- Runtime tick contract: the feed alert collector runs first, then causal
+    -- traces are recorded in w.news and the bulletin head moves past them.
+    -- Notices.collect treats a new Betrayal story as a feed alert, so a memory
+    -- article recorded before it would toast the same fact a second time.
+    local w=S.new(4242)
+    w.news={}
+    w.options={alerts=true,sounds=false}
+    local rt={notices={}}
+    Notices.reset(w,rt)
+    local function notify(title,body,seconds)
+        table.insert(rt.notices,{title=title,body=body,remaining=(seconds or 6)+3})
+    end
+    local shop=shopId()
+    local memId=assert(M.emit(w.memory,{type="betrayal",at=100,actor=M.person(990002),target=M.person(42),
+        place=M.place(shop),note="Broke the truce",value=-2}))
+    local applied,report=assert(M.settle(w.memory,1))
+    assert(applied==1 and #report==1)
+    local namesB=C.memoryNames({player=World.player,groups=World.groups,catalog=F.catalog,
+        rows={{identity={uid=42,name="Maximiliano Richardson"}}}})
+    local lines=C.select(report,{channel="toast",names=namesB},{max=2})
+    assert(#lines==1)
+    local card=C.toast(lines[1])
+    assert(card.title=="Betrayal recorded")
+    assert(card.body=="François (test) betrayed Maximiliano Richardson at Nifty Threads Island Wear.",card.body)
+    notify(card.title,card.body,6)
+    -- A regular Betrayal story from the simulation is still a feed alert.
+    S.say(w,"Betrayal","A regular feed story arrived.")
+    Notices.tick({},w,rt,{},notify)
+    assert(#rt.notices==2 and rt.notices[2].title=="Betrayal" and rt.notices[2].body=="A regular feed story arrived.")
+    -- The causal article for the memory fact lands in w.news after collection.
+    local fact=assert(M.get(w.memory,memId))
+    local article=assert(C.newsArticle(fact,report,{names=namesB},{time=w.t,world=w.world}))
+    assert(article.who=="Betrayal" and article.memoryTrace==true)
+    assert(article.text=="François (test) betrayed Maximiliano Richardson at Nifty Threads Island Wear. No witnesses.")
+    local entry,isNew=S.recordCausalArticle(w,article)
+    assert(isNew==true and w.news[1]==entry)
+    rt.bulletins.head=w.news[1]
+    Notices.tick({},w,rt,{},notify)
+    assert(#rt.notices==2,"the memory article must not be announced as a feed alert")
+    assert(rt.notices[1].title=="Betrayal recorded" and rt.notices[2].title=="Betrayal" and rt.notices[2].motif=="betrayal")
+    assert(rt.notices[1].motif==nil,"the memory card keeps its own copy and is not aggregated as a feed alert")
+    -- A later real feed story is still announced after a causal trace.
+    S.say(w,"Death","Marco died.")
+    Notices.tick({},w,rt,{},notify)
+    local found=false
+    for _,n in ipairs(rt.notices) do if n.body=="Marco died." then found=true end end
+    assert(found,"regular feed alerts must keep working after a causal trace")
+    assert(#rt.notices==3)
 end)
 
 print(string.format("All %d memory chronicle tests passed",passed))
