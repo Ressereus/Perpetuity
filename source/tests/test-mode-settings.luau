@@ -74,4 +74,17 @@ legacy.options.testMode="off"
 O.load(legacy,padInput,C)
 assert(legacy.options.testMode==nil)
 assert(viewFor(legacy,config()).settings[17][2]=="On","an older save follows the build default")
+
+-- Navigation reaches all twenty rows and stops on Reset campaign; the
+-- system rows stay just below Test mode.
+local nav={option=1,updates={state="Not checked",hint=""}}
+local noop=function() end
+for _=1,25 do O.input(nav,1,0,false,padInput,C,noop) end
+assert(nav.option==20,"navigation must stop on Reset campaign")
+O.input(nav,-1,0,false,padInput,C,noop)
+assert(nav.option==19,"Restart mod is row 19")
+O.input(nav,-1,0,false,padInput,C,noop)
+assert(nav.option==18,"Check for updates is row 18")
+O.input(nav,-1,0,false,padInput,C,noop)
+assert(nav.option==17,"Test mode is row 17")
 print("All test mode settings checks passed")
