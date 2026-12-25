@@ -1963,4 +1963,46 @@ test("Attached garages stay indexed per home and ensure restores them",function(
     assert(F.homeGarages(home)[1]~=99999)
 end)
 
+test("Guard upkeep, cards and menu views do not re-ensure per owned property",function()
+    local w=quietWorld(781)
+    local f=F.ensure(w,C)
+    for id=1,#F.homes do f.homes[id]=true end
+    local p=F.catalog[1]
+    local function counted(fn)
+        local original=F.ensure
+        local calls=0
+        F.ensure=function(...) calls+=1 return original(...) end
+        local ok,a,b=pcall(fn)
+        F.ensure=original
+        assert(ok,a)
+        return calls,a,b
+    end
+    local function viewEnsure()
+        local v={}
+        F.view(v,{tab=8,tabs=true,fronts={mode=1,at=1}},w,nil,C,nil,cfg)
+        return v.business.selDefense
+    end
+    local function cardEnsure()
+        local c=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
+        return c and c.title
+    end
+    -- One owned front: baseline work for a single property.
+    f.owned,f.up={},{}
+    f.owned[1]=true f.up[1]={g=1,s=2}
+    local oneUpkeep,upkeepValue=counted(function() return F.upkeep(w,C) end)
+    local oneView=counted(viewEnsure)
+    local oneCard=counted(cardEnsure)
+    -- Every front owned: the work must not grow with the number of fronts.
+    for id=1,#F.catalog do f.owned[id]=true f.up[id]={g=1,s=1} end
+    local allUpkeep,allUpkeepValue=counted(function() return F.upkeep(w,C) end)
+    local allView=counted(viewEnsure)
+    local allCard=counted(cardEnsure)
+    assert(oneUpkeep==1 and allUpkeep==1,"F.upkeep must ensure once, got "..oneUpkeep.." / "..allUpkeep)
+    assert(oneCard==1 and allCard==1,"F.card must ensure once, got "..oneCard.." / "..allCard)
+    assert(allView<=oneView and oneView<=12,"F.view ensure calls must not grow with owned fronts: "..oneView.." -> "..allView)
+    assert(type(upkeepValue)=="number" and upkeepValue>0 and allUpkeepValue>upkeepValue)
+    -- The shortcut reads the same levels and defense as the public readers.
+    assert(f.up[1].g==1 and f.up[1].s==1 and F.levels(w,1)==1 and F.defense(w,1)==F.baseDefense(1)+2+1)
+end)
+
 print(string.format("All %d business-front tests passed",passed))

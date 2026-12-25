@@ -267,10 +267,14 @@ test("Rows lookups are linear per row, never repeated inside sort comparators",f
     end)
     for i,id in ipairs(expected) do assert(frontRows[i]==id,"front order differs at "..i) end
     -- Mode 3 (owned bases) used to call F.stock from its comparator, which
-    -- walks F.ensure for both operands on every comparison.
+    -- walks F.ensure for both operands on every comparison. The rows pass now
+    -- reads the already ensured stock table directly: no F.stock call and a
+    -- single F.ensure per listing, never one per owned base.
     local stockCalls,baseRows=counted("stock",3)
-    assert(#baseRows>0 and stockCalls==#baseRows,"stock calls "..stockCalls.." for "..#baseRows.." bases")
+    assert(#baseRows>0 and stockCalls==0,"mode 3 rows must read f.stock directly, got "..stockCalls.." F.stock calls")
     assert(#baseRows==ownedBases)
+    local ensureCalls,baseRowsAgain=counted("ensure",3)
+    assert(ensureCalls==1 and #baseRowsAgain==#baseRows,"mode 3 rows must ensure once, got "..ensureCalls)
     for i=2,#baseRows do
         assert((f.stock[baseRows[i-1]] or 0)>=(f.stock[baseRows[i]] or 0),"bases must stay sorted by dirty stock")
     end

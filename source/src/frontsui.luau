@@ -407,9 +407,10 @@ function F.rows(w,C,mode,filters)
         for i,b in ipairs(w.bases or {}) do
             if b.owner==C.player and not C.sites[i].retired then table.insert(ids,i) end
         end
-        -- F.stock goes through F.ensure; keep it out of the sort comparator.
+        -- The fronts table is already ensured above. Read its stock directly
+        -- so the sort neither re-enters F.ensure nor calls F.stock.
         local stock={}
-        for _,id in ipairs(ids) do stock[id]=F.stock(w,id) end
+        for _,id in ipairs(ids) do stock[id]=f.stock[id] or 0 end
         table.sort(ids,function(a,b)
             local sa,sb=stock[a],stock[b]
             if sa==sb then return a<b end
@@ -597,7 +598,7 @@ end
 function F.hireGuard(w,C,id,call)
     local f=F.ensure(w,C)
     if not f.owned[id] then return false,"You do not own this business." end
-    local g,s=F.levels(w,id)
+    local g,s=F.levels(w,id,f)
     if g>=MAX_LEVEL then return false,"You already have the maximum number of guards." end
     local ok,why=F.debit(call,GUARD_COST)
     if not ok then return false,why end
@@ -607,7 +608,7 @@ end
 function F.buySecurity(w,C,id,call)
     local f=F.ensure(w,C)
     if not f.owned[id] then return false,"You do not own this business." end
-    local g,s=F.levels(w,id)
+    local g,s=F.levels(w,id,f)
     if s>=MAX_LEVEL then return false,"Security is already at its maximum level." end
     local cost=F.securityCost(id,s)
     local ok,why=F.debit(call,cost)
@@ -621,7 +622,7 @@ function F.defend(w,C,id)
     if not atk then return false,"This front is not under attack." end
     if atk.tried then return false,"You already intervened in this attack. The gang holds the front until the deadline.",{gang=atk.gang,tried=true} end
     local strength=3+math.floor(gangFronts(f,atk.gang)/2)
-    local defense=F.defense(w,id)
+    local defense=F.defense(w,id,f)
     if defense>=strength then
         f.attacks[id]=nil
         local recovered=math.floor(atk.stolen*.5)
@@ -671,7 +672,7 @@ function F.actions(w,C,id)
     if not f.owned[id] then return list end
     if f.attacks[id] then table.insert(list,"Defend") end
     table.insert(list,"Sell")
-    local g,s=F.levels(w,id)
+    local g,s=F.levels(w,id,f)
     if g<MAX_LEVEL then table.insert(list,"Guard") end
     if s<MAX_LEVEL then table.insert(list,"Security") end
     return list
@@ -960,7 +961,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
     if isBase then
         for _,i in ipairs(ids) do
             names[i]=C.sites[i].label
-            stocks[i]=F.stock(w,i)
+            stocks[i]=f.stock[i] or 0
             caps[i]=F.baseCap(C.sites[i])
         end
     end
@@ -975,7 +976,7 @@ function F.view(v,ui,w,S,C,rt,cfg)
     local selEstate=if sel then f.estate[sel] else nil
     local selAttack=if sel then f.attacks[sel] else nil
     local g,sec=0,0
-    if selOwned then g,sec=F.levels(w,sel) end
+    if selOwned then g,sec=F.levels(w,sel,f) end
     local force=F.playerForce(w,C)
     local homesOwned,homesRented,homesRent=F.homesSummary(w)
     local garagesOwned,garageSpaces,garageUsed=F.garagesSummary(w)
@@ -986,14 +987,14 @@ function F.view(v,ui,w,S,C,rt,cfg)
         due=s.due,clean=s.due,banked=s.banked,fees=s.fees,laundered=s.laundered,
         previewProcessed=s.previewProcessed,previewFee=s.previewFee,previewNet=s.previewNet,
         sel=sel,selOwned=selOwned,selBase=selBase,
-        selStock=if selBase then F.stock(w,selBase) else 0,
+        selStock=if selBase then f.stock[selBase] or 0 else 0,
         selCap=if selBase then F.baseCap(C.sites[selBase]) else 0,
         selRate=if selBase then C.sites[selBase].rate else 0,
         dist=dist,bank=rt and rt.frontBank,wait=F.noonWait(w),nextNoon=f.noon,
         names=names,stocks=stocks,caps=caps,ownerNames=ownerNames,
         selEstate=selEstate,selOwnerName=selEstate and C.groups[selEstate].label or nil,
         selAvailable=if sel then F.available(sel) else true,
-        selGuards=g,selSecurity=sec,selDefense=if selOwned then F.defense(w,sel) elseif selEstate then F.gangDefense(sel) else (if sel then F.baseDefense(sel) else 0),
+        selGuards=g,selSecurity=sec,selDefense=if selOwned then F.defense(w,sel,f) elseif selEstate then F.gangDefense(sel) else (if sel then F.baseDefense(sel) else 0),
         selUpkeep=if selOwned then F.upkeepOf(sel,g,sec) else 0,selAttack=selAttack,
         selAttackLeft=selAttack and F.attackWait(w,selAttack) or nil,
         selAttackGang=selAttack and C.groups[selAttack.gang].label or nil,

@@ -338,8 +338,10 @@ function F.ensure(w,C)
 end
 local function validId(id) return type(id)=="number" and id%1==0 and id>=1 and id<=#PROPS end
 local function rivalOf(C,id) return type(id)=="string" and C.groups[id]~=nil and id~=C.player end
-function F.levels(w,id)
-    local u=F.ensure(w).up[id]
+-- Callers that already ensured the fronts table pass it as `f` so reading
+-- guard levels never walks every owned home again.
+function F.levels(w,id,f)
+    local u=(f or F.ensure(w)).up[id]
     return u and u.g or 0,u and u.s or 0
 end
 function F.baseDefense(id)
@@ -363,14 +365,14 @@ function F.upkeep(w,C)
     local f=F.ensure(w,C)
     local total=0
     for id in pairs(f.owned) do
-        local g,s=F.levels(w,id)
+        local g,s=F.levels(w,id,f)
         total+=F.upkeepOf(id,g,s)
     end
     return total
 end
-function F.defense(w,id)
-    local f=F.ensure(w)
-    local g,s=F.levels(w,id)
+function F.defense(w,id,f)
+    f=f or F.ensure(w)
+    local g,s=F.levels(w,id,f)
     local value=F.baseDefense(id)+g*2+s
     if f.arrears>0 then value-=1 end
     return math.max(0,value)
@@ -1058,7 +1060,7 @@ function F.card(w,C,rt)
     end
     local p=PROPS[bi]
     local k=KINDS[p[2]]
-    local g,sec=F.levels(w,bi)
+    local g,sec=F.levels(w,bi,f)
     local atk=f.attacks[bi]
     local info={title=p[1],id=C.player,owner=C.groups[C.player].label}
     if atk and f.owned[bi] then
@@ -1068,7 +1070,7 @@ function F.card(w,C,rt)
         info.status="Under attack - "..F.attackWait(w,atk)
         info.frontStats={
             {"Guards "..g.."/3","Security "..sec.."/3"},
-            {"Defense "..F.defense(w,bi),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
+        {"Defense "..F.defense(w,bi,f),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
             {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
         }
     elseif f.owned[bi] then
@@ -1076,7 +1078,7 @@ function F.card(w,C,rt)
         info.status=(if f.arrears>0 then "Arrears - half speed" else "Operating")
         info.frontStats={
             {"Guards "..g.."/3","Security "..sec.."/3"},
-            {"Defense "..F.defense(w,bi),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
+        {"Defense "..F.defense(w,bi,f),"Upkeep "..F.money(F.upkeepOf(bi,g,sec)).."/day"},
             {"Speed "..k.rate.."% / cycle","Fee "..k.fee.."%"},
         }
     elseif f.estate[bi] then
