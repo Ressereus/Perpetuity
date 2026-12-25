@@ -43,7 +43,8 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local recovering
     local retry,wait=0,0
     local filters={"All","Gang","Civilian","Animal","Dead","Rivals"}
-    local ui={choice=0,mail=1,filter=1,order=1,family=1,rank=1,person=1,open=false,tab=1,option=1,fam=1,feed=1,gamepad=false}
+    -- ui.bases is ephemeral like ui.testlab: never part of defaults or a save.
+    local ui={choice=0,mail=1,filter=1,order=1,family=1,rank=1,person=1,open=false,tab=1,option=1,fam=1,feed=1,gamepad=false,bases=nil}
     ui.updates=components.options.updates(vise)
     local defaults=table.clone(ui)
     ui.testlab={choice=1}
@@ -504,6 +505,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if w then w.event=nil end
         map.stop()
         ui.talk=nil
+        ui.bases=nil
         ui.open=false
         ui.releasing=false
         ui.branch=nil
@@ -2305,7 +2307,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     -- Navigation follows the visible rows. Horizontal input only changes tabs on the tab bar.
     local function selectTab(delta)
         ui.restartConfirm=nil ui.restartError=nil ui.resetConfirm=nil ui.resetError=nil ui.features=nil ui.featureError=nil
-        ui.raidOrder=nil ui.team=nil ui.naming=nil ui.atlas=nil ui.legend=nil ui.siteAction=nil ui.filterCursor=nil ui.setting=nil
+        ui.raidOrder=nil ui.team=nil ui.naming=nil ui.atlas=nil ui.legend=nil ui.siteAction=nil ui.filterCursor=nil ui.setting=nil ui.bases=nil
         ui.inspect=nil ui.angle=.38
         ui.findCol=nil ui.pick=nil
         if journal then journal.search=nil end
@@ -2364,6 +2366,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             ui.pane=if fromDown and Mail.rows(w)>0 then "list" else nil
             ui.choice=0 ui.cancel=nil
         elseif ui.tab==4 then ui.atlas="owners"
+        elseif ui.tab==11 then ui.bases=nil
         end
     end
     local function controls(dt)
@@ -2527,6 +2530,10 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif ui.atlas then ui.atlas=nil ui.tabs=true
             elseif ui.timeline then ui.timeline=nil
             elseif ui.siteAction then ui.siteAction=nil
+            elseif ui.tab==11 and not ui.tabs then
+                -- Bases: Back closes the action menu, then returns to the tab bar.
+                if ui.bases and ui.bases.action then ui.bases.action=nil
+                else ui.tabs=true end
             elseif ui.tab==4 and not ui.tabs then
                 if knownSites[ui.ops] then ui.atlas="sites" ui.owner=w.bases[knownSites[ui.ops]].owner ui.routeWarning=nil
                 else ui.atlas="owners" ui.owner=CREW ui.routeWarning=nil end
@@ -2544,7 +2551,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                 ui.confirm=nil ui.secondary=false
             elseif ui.cancel and ui.cancel>w.t then ui.cancel=nil ui.choice=0
             elseif ui.confirm~=nil and ui.untilTime>w.t then ui.confirm=nil ui.secondary=false
-            else ui.open=false end
+            else ui.open=false ui.bases=nil end
             return
         end
         local cycle=if pressed("Q","LB") or (pressed("A") and not padInput.pressed("A")) then -1 elseif pressed("E","RB") then 1 else 0
@@ -2662,7 +2669,105 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             elseif dy>0 or enter then enterTab(dy>0) padInput.gate() end
             return
         end
-        if ui.tab==3 then
+        if ui.tab==11 then
+            local b=ui.bases
+            if not b then b={sel=1} ui.bases=b end
+            local rows=b.rows or {}
+            if b.action then
+                local actions=b.actions or {}
+                if dx<0 then
+                    b.action=nil
+                elseif dy~=0 and #actions>0 then
+                    b.action=math.clamp(b.action+dy,1,#actions)
+                elseif enter then
+                    local pick=actions[b.action]
+                    local id=pick and pick.id
+                    local row=rows[b.sel or 1]
+                    local site=row and row.id
+                    if id and site then
+                        if id=="gps" then
+                            rt.gpsSite=site
+                            b.action=nil
+                            b.msg="GPS requested for "..(row.name or C.sites[site].label).."."
+                            b.good=true
+                        elseif id=="history" then
+                            local sites=groupSites()
+                            local index=table.find(sites,site)
+                            if index then
+                                ui.tab=4 ui.tabs=false ui.atlas=nil ui.fam=nil ui.ops=index ui.owner=w.bases[site].owner ui.timeline=true ui.siteAction=nil ui.team=nil ui.bases=nil ui.routeWarning=nil
+                            else
+                                b.action=nil
+                                b.msg="This operation is not on the map yet."
+                                b.good=false
+                            end
+                        elseif id=="manage" then
+                            local team=Team.forSite(w,S,C,journal,site)
+                            local sites=groupSites()
+                            local index=table.find(sites,site)
+                            if team and index then
+                                ui.tab=4 ui.tabs=false ui.atlas=nil ui.fam=nil ui.ops=index ui.owner=w.bases[site].owner ui.team=team ui.timeline=nil ui.siteAction=nil ui.bases=nil ui.routeWarning=nil
+                            else
+                                b.action=nil
+                                b.msg=if not team then "Only an operation you own can be managed here." else "This operation is not on the map yet."
+                                b.good=false
+                            end
+                        elseif id=="send_staff" then
+                            b.action=nil
+                            if row.statusKey=="staff_needed" then
+                                local quote=components.orders.staffQuote(w,S,C,site)
+                                if quote then
+                                    ui.raidOrder=quote
+                                    b.msg=nil b.good=nil
+                                else
+                                    b.msg="Staff cannot be sent to this operation right now."
+                                    b.good=false
+                                end
+                            else
+                                b.msg="This operation does not need staff."
+                                b.good=false
+                            end
+                        elseif id=="home" then
+                            b.action=nil
+                            local ok,msg=S.crew.home(w,site)
+                            if ok then
+                                if save() then
+                                    b.msg=msg or "Home moved."
+                                    b.good=true
+                                else
+                                    b.msg="Home could not be saved. Try again."
+                                    b.good=false
+                                end
+                            else
+                                b.msg=msg or "Home cannot be moved here."
+                                b.good=false
+                            end
+                        end
+                    end
+                end
+            else
+                if dy<0 then
+                    if (b.sel or 1)<=1 then ui.tabs=true
+                    else
+                        b.sel=(b.sel or 1)-1
+                        b.id=rows[b.sel] and rows[b.sel].id
+                        b.msg=nil b.good=nil
+                    end
+                elseif dy>0 then
+                    if (b.sel or 1)<#rows then
+                        b.sel=(b.sel or 1)+1
+                        b.id=rows[b.sel] and rows[b.sel].id
+                        b.msg=nil b.good=nil
+                    end
+                elseif dx>0 or enter then
+                    local row=rows[b.sel or 1]
+                    if row and row.actions and #row.actions>0 then
+                        b.actions=row.actions
+                        b.action=1
+                        b.msg=nil b.good=nil
+                    end
+                end
+            end
+        elseif ui.tab==3 then
             local opening=ui.team.cursor and (enter or (dy>0 and dx==0))
             if opening then padInput.gate() end
             if ui.team.tab==5 and not ui.team.cursor and (dx==0 or ui.team.funds) then
@@ -2812,7 +2917,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if wasOpen and rt.hudTime and (not rt.hudSeen or rt.hudTime-rt.hudSeen>400) then
             rt.blind=(rt.blind or 0)+math.clamp(dt,0,.15)
             if rt.blind>=1.5 then
-                rt.blind=nil ui.open=false ui.talk=nil ui.releasing=false ui.naming=nil
+                rt.blind=nil ui.open=false ui.talk=nil ui.releasing=false ui.naming=nil ui.bases=nil
                 if previousTalk then people.talking(nil) end
                 padInput.listen(false) padInput.reset()
                 log("Menu closed / no HUD callback. Check VISE frame_gen_compat and DX12.")
@@ -3147,6 +3252,42 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             return v
         elseif ui.raidOrder then
             components.orders.view(v,ui.raidOrder,w,S,C,rt,dist)
+        elseif v.tab==11 then
+            -- Bases: the pure presenter is projected only while the menu is open on this tab.
+            local vm=Display.bases.project(w,S,C,Fronts,{outlook=Team.management,distance=dist})
+            local rows=vm.rows or {}
+            local b=ui.bases
+            if type(b)~="table" then b={} ui.bases=b end
+            -- Keep the highlighted site by identity when the projected order changes.
+            local sel
+            if b.id~=nil then
+                for n,r in ipairs(rows) do if r.id==b.id then sel=n break end end
+            end
+            if not sel then
+                sel=math.clamp(b.sel or 1,1,math.max(1,#rows))
+                b.id=rows[sel] and rows[sel].id
+            end
+            b.sel=sel b.rows=rows
+            local row=rows[sel]
+            b.actions=row and row.actions or nil
+            if b.action then
+                if not b.actions or #b.actions==0 then b.action=nil
+                else b.action=math.clamp(b.action,1,#b.actions) end
+            end
+            v.bases={summary=vm.summary,rows=rows,count=vm.count or #rows,sel=sel,action=b.action,msg=b.msg,good=b.good,actions=b.actions}
+            if ui.tabs then
+                v.back="Close"
+                v.primary=if row then "Actions" else nil
+            elseif b.action then
+                v.back="List"
+                v.primary="Select"
+                v.nav="Action"
+            else
+                v.back="Tabs"
+                v.primary=if row then "Actions" else nil
+                v.nav=if row then "Site" else nil
+            end
+            return v
         elseif v.tab==4 and not ui.fam then
             local sites=groupSites()
             local count=#sites
@@ -3519,6 +3660,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         raid,accompany,standDown,residents=content.raid(C,NPC,rt,walkable,register,exists,dead,log,call)
         ui=table.clone(defaults)
         ui.testlab={choice=1}
+        ui.bases=nil
         w,journal,people=nil,nil,nil
         S.guard=nil S.displayName=nil S.trusted=nil
         S.onPromotion=nil S.onRecruit=nil S.stillHere=nil S.onDisplaced=nil S.defer=nil
@@ -3822,14 +3964,24 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
         end
         local siteRequest=components.siteView.requestedSite(rt.gpsSite,ui,w,S,knownSites)
+        -- The map's requestedSite only reads the Map operation list. A GPS action
+        -- chosen from the Bases command tab keeps its request on the same rt.gpsSite
+        -- field and is consumed here for the still-open Bases list.
+        if not siteRequest and type(rt.gpsSite)=="number" and ui.open and ui.tab==11 and not ui.tabs then siteRequest=rt.gpsSite end
         rt.gpsSite=nil
         if siteRequest then
             local ok,msg=map.siteGPS(w,siteRequest)
             if ok then
                 if not w.options.sites then rt.pin=siteRequest rt.leadPin=nil end
-                ui.open=false ui.releasing=true
+                ui.open=false ui.releasing=true ui.bases=nil
                 if w.options.alerts then notify("GPS requested",C.sites[siteRequest].label,4) end
-            else ui.routeWarning=msg end
+            else
+                ui.routeWarning=msg
+                if ui.tab==11 and type(ui.bases)=="table" then
+                    ui.bases.msg=msg or "Could not set GPS to this operation."
+                    ui.bases.good=false
+                end
+            end
         end
         local lead,tx,ty,tz=search.lead(w)
         if phase>=3 or ui.open then map.update(w,rt.pin,rt.x,rt.y,lead,tx,ty,tz,not ui.open and padInput.down("DPAD_DOWN")) end
@@ -3843,7 +3995,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local routed,why=map.navigate(w,request)
         if request then
             if routed then
-                ui.open=false ui.releasing=true ui.cancel=nil rt.answerCard=nil
+                ui.open=false ui.releasing=true ui.cancel=nil rt.answerCard=nil ui.bases=nil
                 local _,kind=map.destination(w)
                 local p=C.sites[request.site]
                 if w.options.alerts then
@@ -3965,7 +4117,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             log(reason)
             local active=w~=nil and slot~=nil and rt.ready
             rt.blocked="Restart the game to resume. See vise.log for details."
-            rt.ready=false ui.open=false ui.talk=nil
+            rt.ready=false ui.open=false ui.talk=nil ui.bases=nil
             rt.stopped=pcall(stop)
             if active and rt.stopped then
                 rt.canResume=true

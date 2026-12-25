@@ -18,7 +18,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_causality.luau` | Pure causal feedback presenter: facts, reports, decisions → bounded player-readable lines | — |
 | `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui`, `memory` |
 | `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts`, `memory` |
-| `lib/inperpetuity_ui.luau` | `Display` renderer | `crew`, `people`, `content` |
+| `lib/inperpetuity_ui.luau` | `Display` renderer with the embedded pure Bases presenter (`Display.bases`) | `crew`, `people`, `content` |
 
 ## Fronts: simulation and interface
 
@@ -422,7 +422,83 @@ keep normal prices and identical fingerprints.
 
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
 dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
-`tabCount`, `noticeCount`, `draw`). The people facade re-exports both.
+`tabCount`, `noticeCount`, `draw`, `bases`). The people facade re-exports both.
+`Display.order` is `{1,3,11,4,5,6,8,9,10,7}`: Contracts, Crew, Bases, Map,
+People, News, Fronts, Living, Tests, Options. `Display.tabCount` is 10 and the
+navigation bar draws ten icons and labels between its shoulder hints.
+
+## Bases presenter
+
+`src/basesview.luau` is the pure Bases presenter. The packager embeds it inside
+the existing `inperpetuity_ui.luau` library, before `Display`, and attaches it
+as `Display.bases`; it adds no library artifact and no runtime dependency.
+It reads no global `vise`, calls no native function, draws no random number and
+never mutates `w`, `S`, `C` or `Fronts`. It only reads the public crew helpers
+on the `S.crew` table it receives and the pure `Fronts.baseCap`; dirty stock is
+read directly from `w.fronts.stock[i]` so `Fronts.ensure` is never triggered.
+
+`Display.bases.project(w, S, C, Fronts, opts)` returns
+`{summary = ..., rows = {...}, count = #rows}`. `opts` is optional and never
+modified: `opts.outlook` is the trait-to-text table for manager outlooks
+(the runtime passes `Team.management`) and `opts.distance(i)` supplies the
+displayed distance string. `Display.bases.status` and `Display.bases.base`
+remain available as single-site helpers.
+
+Rows cover only the player's perimeter: owned bases, secured sites waiting for
+staff (`owner == "Vacant"` with `vacantUntil`), teams en route and takeovers in
+progress. Rival sites that are merely known stay on Map/Operations. Rows are
+sorted by priority, then current rate descending, then name and id.
+
+Each row exposes `id`, `name`, `storefront`, `distance`, `status`, `statusKey`,
+`priority`, `tone`, `owned`, `secured`, `enRoute`, `home`, `protected`,
+`baseRate`, `rate`, `incomeBonus`, `defense`, `stock`, `stockCap`, `manager`,
+`posted`, `enRouteStaff`, `etaSeconds`, `etaMinutes`, `vacancy`, `homeBlock`,
+`homeWait` and `actions`.
+
+- `statusKey` is one of `under_raid`, `raid_due`, `objectives`,
+  `claim_pending`, `staff_needed`, `staff_en_route`, `vacant`, `home` or
+  `operating`; `status` is the display label and `tone` is a palette key
+  (`red`, `gold`, `lilac`, `blue` or `mint`).
+- `enRoute` is a boolean (a team is travelling to the site). The travelling
+  team is the always-present array `enRouteStaff`, each entry
+  `{uid, name, trait, trust, wage, first, futureRole}`; it is empty outside
+  `staff_en_route`. `etaSeconds` and `etaMinutes` are set only while en route.
+  This splits the two meanings the original prose gave to `enRoute`.
+- `manager` is `{role, name, trait, outlook, trust, trustMax, trustProgress,
+  trustNext, wage, income, defense}` with `role` `Manager`, `Foreman`, `Vacant`
+  or `None`. A recruited Manager earns `budget.wage` per cycle and can build
+  Trust; a local Foreman has `wage = 0`, no Trust gauge and contributes defense
+  only. `posted` lists named recruits posted at an owned site as `{uid, name,
+  trait, wage, income = 0, defense = 0}`: they are paid but give no income or
+  defense bonus today.
+- `vacancy` is `{need, each, total, available, funds}` only for
+  `staff_needed`: required headcount, fee per person, total fee, recruits
+  available in reserve and crew reserves money. `homeBlock` is the reason Home
+  cannot move (or `nil`) for an owned site; `homeWait` is the remaining Home
+  cooldown string.
+- `actions` is an ordered array of `{id, label}`: `gps` ("GPS site") and
+  `history` ("Site history") always; `manage` ("Assign Crew") for owned sites;
+  `home` ("Move Home here" or "Set as Home") for an owned, non-Home site whose
+  `homeBlock` is nil; `send_staff` ("Send staff") only for `staff_needed`.
+  Nothing else is offered, in particular no assignment, Home or staff action
+  on a site whose team is en route.
+
+`summary` exposes `held`, `secured`, `enRoute`, `total`, `gross`, `wages`,
+`net`, `fees`, `next`, `reserveCount`, `wage`, `signing` and `funds`.
+`held` counts owned rows, `secured` counts `staff_needed`, `enRoute` counts
+`staff_en_route`, `total` is `#rows`. The money and payroll values come from
+`S.crew.budget(w)`; `reserveCount` is a head count of idle recruits and `funds`
+is the crew reserves money.
+
+The runtime keeps its view state in the ephemeral `ui.bases` table (selected
+site id, action index, last message); it is never part of `w` or a save and is
+cleared on tab changes, session resets and menu closure. The Bases actions
+delegate to existing systems: `rt.gpsSite` for GPS (consumed by the same map
+route request), Map tab 4 with `ui.timeline` for Site history, `Team.forSite`
+for Assign Crew, `S.crew.home` followed by `save()` for Home, and
+`orders.staffQuote` through `ui.raidOrder` for Send staff. `tests/bases-tab-mock.luau`
+exercises the runtime with a fake VISE host; the Bases core suites cover the
+presenter and the crew quota.
 
 ## Guardrails
 
@@ -442,4 +518,4 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   `luau source/tests/test-mode-prices.luau`, `luau source/tests/contracts.luau`,
   `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
-  `luau source/tests/fronts.luau`.
+  `luau source/tests/fronts.luau`, `luau source/tests/bases-tab-mock.luau`.

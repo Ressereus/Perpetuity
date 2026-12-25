@@ -3516,7 +3516,7 @@ advance(7)
 assert(not member and not S.guard.active() and first.fallen and not S.crew.find(w,first.uid))
 assert(not findMarker("Bodyguard - "),"dead bodyguard left a marker")
 assert(entities[h] and entities[h].dead and S.crew.find(w,second.uid)==second and not changedGroup)
-tap("F3") for _=1,3 do tap("RB") end
+tap("F3") for _=1,4 do tap("RB") end
 local seen=0
 for _,row in ipairs(view.people) do
     if row.uid==first.uid then

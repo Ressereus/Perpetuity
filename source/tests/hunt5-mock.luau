@@ -3431,7 +3431,7 @@ advance(4)
 assert(h.found,"binocular label didn't identify target")
 sees(j.name)
 enter("F3")
-for _=1,3 do enter("RB") end
+for _=1,4 do enter("RB") end
 local present=false
 for _,person in ipairs(view.people or {}) do
     if person.uid==j.uid then
@@ -3445,7 +3445,7 @@ player.equipped=nil fov=55
 advance(3)
 assert(not table.find(drawn,j.name) and h.found)
 enter("F3")
-if view.tab==5 then for _=1,3 do enter("LB") end end
+if view.tab==5 then for _=1,4 do enter("LB") end end
 enter("DOWN") sees("GPS target") enter("F3")
 row.hurt=p
 advance(1)

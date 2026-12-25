@@ -43,6 +43,14 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
                 stroke(-15,yy+1,-11,yy+5) stroke(-11,yy+5,-5,yy-3)
                 stroke(2,yy,15,yy)
             end
+        elseif i==11 then
+            -- Bases: a command briefcase, distinct from the Fronts storefront and Living house.
+            rect(x-7,y-12,14,9,c,4)
+            rect(x-4,y-9,8,5,bg,1)
+            rect(x-15,y-5,30,19,c,4)
+            rect(x-13,y-3,26,15,bg,2)
+            rect(x-3,y+1,6,7,c,1)
+            dot(x,y+3,1.5,bg)
         else
             for k=-1,1 do
                 local a=k*6
@@ -52,7 +60,10 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
         end
     end
     local x=266
-    local widths={[1]=122,[3]=82,[4]=78,[5]=98,[6]=82,[7]=106,[8]=88,[9]=98,[10]=72}
+    -- Ten tabs share the bar between the two shoulder hints. Bases sits third,
+    -- between Crew and Map, with its own 84 px slot so the row still ends
+    -- before the right shoulder at x=1144.
+    local widths={[1]=110,[3]=72,[4]=62,[5]=92,[6]=76,[7]=96,[8]=84,[9]=92,[10]=64,[11]=84}
     local function center(index)
         local at=266
         for _,i in ipairs(order) do

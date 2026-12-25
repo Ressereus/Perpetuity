@@ -117,6 +117,8 @@ test("Display library exports the renderer directly",function()
     assert(type(Display)=="table","Display must be a table")
     requireAll(Display,{"useGroups","draw"},"Display")
     assert(type(Display.order)=="table" and type(Display.tabCount)=="number" and type(Display.noticeCount)=="number")
+    assert(type(Display.bases)=="table" and type(Display.bases.project)=="function","Display.bases must expose the pure project presenter")
+    assert(Display.tabCount==10 and table.find(Display.order,11),"Bases is the tenth tab")
 end)
 
 local memory=require("../release/Perpetuity/scripts/lib/inperpetuity_memory")

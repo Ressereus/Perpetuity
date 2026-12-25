@@ -43,10 +43,10 @@ local function mentions(s)
     if hits and #hits>1 then table.sort(hits,function(a,b) return a[1]<b[1] end) end
     return hits
 end
-local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living",[10]="Tests"}
+local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living",[10]="Tests",[11]="Bases"}
 local categories={"All","Gang members","Civilians","Animals","Dead","Rivals"}
 local categoryWidths={65,161,109,107,81,122}
-Display.order={1,3,4,5,6,8,9,10,7}
+Display.order={1,3,11,4,5,6,8,9,10,7}
 Display.tabCount=#Display.order
 Display.noticeCount=4
 local portrait={}
@@ -631,6 +631,284 @@ function Display.draw(ui,v,angle)
     if v.naming then return personnel.crewName.draw(v.naming,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac) end
     if v.business then return components.fronts.draw(v.business,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac,rail,listRow,width,v.tabs) end
     if v.team then return content.crewPanel(v.team,rect,dot,line,label,paragraph,face,heading,colors,night,rule,white,muted,pink,mint,lilac,rail,listRow,width,v.tabs,locator,components.funds) end
+    if v.bases then
+        -- Bases: an operational command post. The view model is projected by the
+        -- pure Display.bases presenter; this branch only lays it out and reads it.
+        local b=v.bases
+        local rows=b.rows or {}
+        local sel=math.clamp(b.sel or 1,1,math.max(1,#rows))
+        local row=rows[sel]
+        local s=b.summary or {}
+        local sky=pink
+        local toneColor={red=red,gold=gold,blue=sky,mint=mint,lilac=lilac}
+        local function money(n)
+            n=math.floor((n or 0)+.5)
+            local m=tostring(math.abs(n)):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
+            return (if n<0 then "-$" else "$")..m
+        end
+        local function signed(n,unit)
+            n=n or 0
+            return (if n<0 then "-" elseif n>0 then "+" else "")..(if unit then "$" else "")..math.abs(n)
+        end
+        local function statusBadge(text,tone,x,y)
+            local f=face(18,true)
+            local w=math.ceil(width(text,f))+24
+            rect(x,y,w,24,tone,12,.2)
+            label(text,x+12,y+3,w-24,tone,f)
+            return w
+        end
+        -- Operational banner: crew perimeter counts and the shared payroll.
+        rect(40,116,1350,94,panel,18)
+        local function summaryMetric(x,caption,value,color,w)
+            label(caption,x,128,w,muted,face(18))
+            label(value,x,151,w,color or white,heading(29))
+        end
+        summaryMetric(60,"Bases held",tostring(s.held or 0),mint,105)
+        summaryMetric(174,"Secured",tostring(s.secured or 0),gold,105)
+        summaryMetric(286,"Teams en route",tostring(s.enRoute or 0),sky,136)
+        line(436,130,436,198,rule)
+        summaryMetric(456,"Gross / cycle",money(s.gross),white,128)
+        summaryMetric(592,"Wages / cycle",if (s.wages or 0)>0 then "-"..money(s.wages) else money(0),body,120)
+        local net=s.net or 0
+        summaryMetric(720,"Net / cycle",money(net),if net>0 then mint else white,124)
+        summaryMetric(852,"Fees remaining",money(s.fees),if (s.fees or 0)>0 then gold else muted,150)
+        summaryMetric(1010,"Reserve recruits",tostring(s.reserveCount or 0),lilac,150)
+        summaryMetric(1170,"Crew reserves",money(s.funds),mint,192)
+        local RX,RW=706,684
+        local function drawMessage()
+            if b.msg and b.msg~="" then
+                local tone=if b.good then mint else red
+                rect(RX,748,RW,36,panel,12)
+                dot(RX+18,766,4,tone)
+                label(b.msg,RX+32,756,RW-48,tone,face(20,true))
+            end
+        end
+        label("Operations",50,220,260,white,heading(29))
+        if not row then
+            label("No operations yet",40,370,620,white,big,.5)
+            paragraph("Clear a site, then send a recruited team from your crew reserves to take charge. Your owned bases, secured sites, travelling teams and takeovers in progress will appear here.",96,432,508,muted,face(20),28,5,.5)
+            rect(RX,262,RW,210,panel,18)
+            label("Your command post",RX+24,286,RW-48,white,heading(26))
+            paragraph("Once you hold an operation, select it to see its manager, posted staff, dirty stock and defense. Staff you send travel here from reserve and take charge after one game hour.",RX+24,334,RW-48,body,face(20),29,6)
+            drawMessage()
+            return
+        end
+        label(if #rows==1 then "1 operation" else #rows.." operations",360,228,300,muted,face(18),1)
+        local visible=6
+        local first=math.clamp(sel-3,1,math.max(1,#rows-visible+1))
+        for n=first,math.min(#rows,first+visible-1) do
+            local r=rows[n]
+            local y=258+(n-first)*86
+            listRow(n,sel,y,620,82)
+            local tone=toneColor[r.tone] or body
+            statusBadge(r.status or r.statusKey or "",tone,58,y+8)
+            if r.distance then label(r.distance,470,y+12,172,muted,face(18),1) end
+            local nameSpan=372
+            local nf=face(24,true)
+            if width(r.name or "",nf)>nameSpan then nf=face(22,true) end
+            if width(r.name or "",nf)>nameSpan then nf=face(20,true) end
+            label(r.name or "Operation",58,y+35,nameSpan,white,nf)
+            local rateTone=if r.owned and (r.rate or 0)>0 then mint else muted
+            label("$"..(r.rate or 0).." / cycle",480,y+38,162,rateTone,face(22,true),1)
+            local m=r.manager or {}
+            local who,whoTone
+            if r.owned then
+                if m.role=="Manager" then
+                    who="Manager: "..(m.name or "Unknown") whoTone=lilac
+                    if width(who,face(18))>270 then who=m.name or "Manager" end
+                elseif m.role=="Foreman" then
+                    who="Foreman: "..(m.name or "Unknown") whoTone=lilac
+                    if width(who,face(18))>270 then who=m.name or "Foreman" end
+                else who="Post vacant" whoTone=gold end
+            elseif r.statusKey=="staff_en_route" then
+                local team=r.enRouteStaff or {}
+                if #team>0 then
+                    who="Team: "..(team[1].name or "Recruit")
+                    if #team>1 then who..=" +"..(#team-1) end
+                    whoTone=sky
+                    if width(who,face(18))>270 then who="Team of "..#team.." recruits" end
+                else who="Team en route" whoTone=sky end
+            elseif r.statusKey=="staff_needed" then who="Secured  /  no team yet" whoTone=gold
+            elseif r.statusKey=="claim_pending" then who="Takeover pending" whoTone=lilac
+            elseif r.statusKey=="objectives" then who="Objectives pending" whoTone=gold
+            else who="No team assigned" whoTone=muted end
+            label(who,58,y+60,270,whoTone,face(18))
+            local posted=#(r.posted or {})
+            label("Posted "..posted,334,y+60,92,if posted>0 then lilac else muted,face(18))
+            label(money(r.stock or 0).." / "..money(r.stockCap or 0),428,y+60,214,if (r.stock or 0)>0 then gold else muted,face(18),1)
+        end
+        onBlue=false
+        rail(665,258,512,#rows,first,#rows)
+        -- Detail: header, activity and the named chain of command.
+        local tone=toneColor[row.tone] or body
+        statusBadge(row.status or row.statusKey or "",tone,RX,220)
+        if row.distance then label(row.distance,RX+400,224,RW-400,muted,face(20),1) end
+        headingFit(row.name or "Operation",RX,250,RW,white,37)
+        local hasStorefront=row.storefront and row.storefront~=""
+        if hasStorefront then label(row.storefront,RX,294,RW,sky,face(20)) end
+        local divY=if hasStorefront then 324 else 302
+        line(RX,divY,RX+RW,divY,rule)
+        local ay=divY+12
+        label("Activity",RX,ay,RW,white,heading(24))
+        local top=ay+32
+        rect(RX,top,RW,118,panel,15)
+        local c1,c2,c3=RX+16,RX+232,RX+458
+        local function metric(x,ly,caption,value,color,f,w)
+            label(caption,x,ly,w or 210,muted,face(18))
+            label(value,x,ly+20,w or 210,color or white,f or face(22,true))
+        end
+        metric(c1,top+10,"Base rate","$"..(row.baseRate or 0).." / cycle",white)
+        metric(c2,top+10,"Manager bonus",signed(row.incomeBonus,true).." / cycle",if (row.incomeBonus or 0)>0 then mint else muted)
+        metric(c3,top+10,"Current rate","$"..(row.rate or 0).." / cycle",if row.owned and (row.rate or 0)>0 then mint else muted)
+        local protected=row.home and row.protected
+        metric(c1,top+64,"Defense",if protected then "Protected" else tostring(row.defense or 0),if protected then mint else white)
+        metric(c2,top+64,"Dirty stock",money(row.stock or 0).." / "..money(row.stockCap or 0),if (row.stock or 0)>0 then gold else white,face(20,true),210)
+        local homeY=top+124
+        local homeText,homeColor
+        if row.home then
+            homeText="Current Home"
+            if row.homeWait then homeText..="  /  Next move in "..row.homeWait end
+            homeColor=mint
+        elseif row.homeWait then homeText="Next move in "..row.homeWait homeColor=gold
+        elseif row.homeBlock then homeText=row.homeBlock homeColor=gold
+        elseif row.owned then homeText="Available to move here" homeColor=sky
+        else homeText="Not available yet" homeColor=muted end
+        label("Home",RX,homeY,100,muted,face(18))
+        label(homeText,RX+104,homeY-2,RW-104,homeColor,face(20,true))
+        local oy=homeY+34
+        local m=row.manager or {}
+        local orgTitle="Chain of command"
+        if m.role~="Manager" and m.role~="Foreman" then
+            if row.vacancy then orgTitle="Secured post"
+            elseif row.statusKey=="staff_en_route" or row.enRoute then orgTitle="Team en route"
+            elseif m.role~="Vacant" then orgTitle="Takeover in progress" end
+        end
+        label(orgTitle,RX,oy,RW,white,heading(24))
+        local cardTop=oy+30
+        local cardBottom
+        if m.role=="Manager" then
+            rect(RX,cardTop,RW,116,panel,15)
+            label("Manager",RX+16,cardTop+10,200,mint,face(18,true))
+            label("Wage "..money(m.wage).." / cycle",RX+300,cardTop+10,RW-316,gold,face(18,true),1)
+            headingFit(m.name or "Manager",RX+16,cardTop+30,RW-32,white,26)
+            label((m.trait or "Unknown")..(if m.outlook then "  /  "..m.outlook else ""),RX+16,cardTop+62,RW-32,lilac,face(18))
+            local ty=cardTop+84
+            local trust=math.clamp(m.trust or 0,0,m.trustMax or 5)
+            label("Trust",RX+16,ty,58,muted,face(18))
+            for j=1,(m.trustMax or 5) do rect(RX+74+(j-1)*28,ty+7,24,7,if j<=trust then pink else rule,4) end
+            label(trust.." / "..(m.trustMax or 5),RX+218,ty,76,white,face(18,true))
+            local cx=RX+320
+            label("Income",cx,ty,66,muted,face(18))
+            label(signed(m.income,true).." / cycle",cx+62,ty,132,if (m.income or 0)>0 then mint else muted,face(18,true))
+            label("Defense",cx+200,ty,68,muted,face(18))
+            label(tostring(m.defense or 0),cx+272,ty,76,white,face(18,true))
+            cardBottom=cardTop+116
+        elseif m.role=="Foreman" then
+            rect(RX,cardTop,RW,116,panel,15)
+            label("Foreman",RX+16,cardTop+10,160,lilac,face(18,true))
+            label("Wage $0  /  Outside crew quota",RX+180,cardTop+10,RW-196,gold,face(18,true),1)
+            headingFit(m.name or "Foreman",RX+16,cardTop+30,RW-32,white,26)
+            label((m.trait or "Unknown")..(if m.outlook then "  /  "..m.outlook else ""),RX+16,cardTop+62,RW-32,lilac,face(18))
+            local ty=cardTop+84
+            label("Defense only",RX+16,ty,150,muted,face(18))
+            label(tostring(m.defense or row.defense or 0),RX+170,ty-1,80,white,face(22,true))
+            label("No income bonus",RX+300,ty,RW-316,muted,face(18),1)
+            cardBottom=cardTop+116
+        elseif m.role=="Vacant" then
+            rect(RX,cardTop,RW,92,panel,15)
+            label("Manager post vacant",RX+16,cardTop+12,RW-32,gold,face(20,true))
+            label("No one is assigned to this operation.",RX+16,cardTop+40,RW-32,body,face(20))
+            label("Choose Assign Crew to place a recruited manager or recall one.",RX+16,cardTop+66,RW-32,muted,face(18))
+            cardBottom=cardTop+92
+        elseif row.vacancy then
+            local v=row.vacancy
+            rect(RX,cardTop,RW,122,panel,15)
+            local x1,x2=RX+16,RX+350
+            local function kv(x,ly,caption,value,color)
+                label(caption,x,ly,168,muted,face(18))
+                label(value,x+168,ly-1,150,color or white,face(20,true),1)
+            end
+            kv(x1,cardTop+12,"Assigned","No one yet",white)
+            kv(x2,cardTop+12,"Staff required",tostring(v.need or 0),white)
+            kv(x1,cardTop+46,"Fee per person",money(v.each),white)
+            kv(x2,cardTop+46,"Total fee",money(v.total),gold)
+            kv(x1,cardTop+80,"Recruits available",tostring(v.available or 0),if (v.available or 0)>=(v.need or 0) then white else gold)
+            kv(x2,cardTop+80,"Crew reserves",money(v.funds),if (v.funds or 0)>=(v.total or 0) then mint else gold)
+            cardBottom=cardTop+122
+        elseif row.statusKey=="staff_en_route" or row.enRoute then
+            local team=row.enRouteStaff or {}
+            local eta=row.etaSeconds
+            local etaText
+            if eta==nil then etaText="Arrival time unavailable"
+            elseif eta<=0 then etaText="Arrival imminent"
+            elseif eta<60 then etaText="Arrives in "..math.ceil(eta).." s"
+            else
+                local mins=row.etaMinutes or math.ceil(eta/60)
+                etaText="Arrives in "..mins..(if mins==1 then " minute" else " minutes")
+            end
+            local h=48+math.max(1,#team)*27+10
+            rect(RX,cardTop,RW,h,panel,15)
+            label(etaText,RX+16,cardTop+12,RW-32,sky,face(22,true))
+            for k,p in ipairs(team) do
+                local py=cardTop+44+(k-1)*27
+                local pf=face(21,true)
+                if width(p.name or "",pf)>240 then pf=face(18,true) end
+                label(p.name or "Recruit",RX+16,py,240,white,pf)
+                label(p.trait or "Unknown",RX+270,py+2,104,lilac,face(18))
+                local role=if p.futureRole=="Manager" then "Future Manager" elseif p.futureRole=="Staff" then "Future Staff" else tostring(p.futureRole or "Team member")
+                label(role,RX+380,py+2,140,if p.futureRole=="Manager" then mint else lilac,face(18,true))
+                label(money(p.wage).." / cycle",RX+524,py+2,144,muted,face(18),1)
+            end
+            if #team==0 then label("Team details unavailable.",RX+16,cardTop+46,RW-32,muted,face(18)) end
+            cardBottom=cardTop+h
+        else
+            rect(RX,cardTop,RW,92,panel,15)
+            label(if row.statusKey=="objectives" then "Site objectives pending" else "Takeover pending",RX+16,cardTop+12,RW-32,tone,face(20,true))
+            label("This operation is not yours yet.",RX+16,cardTop+40,RW-32,body,face(20))
+            label("No manager or staff is assigned here.",RX+16,cardTop+66,RW-32,muted,face(18))
+            cardBottom=cardTop+92
+        end
+        if row.owned and not row.enRoute then
+            local posted=row.posted or {}
+            local py=cardBottom+8
+            label("Posted staff",RX+16,py,160,lilac,face(20,true))
+            if #posted>0 then
+                label("Wage only: no income or defense bonus today.",RX+180,py+2,RW-196,muted,face(18),1)
+                for k,p in ipairs(posted) do
+                    local ry=py+24+(k-1)*21
+                    local pf=face(21,true)
+                    if width(p.name or "",pf)>240 then pf=face(18,true) end
+                    label(p.name or "Recruit",RX+16,ry,240,white,pf)
+                    label(p.trait or "Unknown",RX+270,ry+2,104,lilac,face(18))
+                    label(money(p.wage).." / cycle",RX+386,ry+2,130,gold,face(18,true))
+                    label("Wage only",RX+530,ry+2,138,muted,face(18),1)
+                end
+            else
+                label("No staff posted at this site.",RX+180,py+2,RW-196,muted,face(18),1)
+            end
+        end
+        drawMessage()
+        local actions=b.actions or row.actions
+        if b.action and actions and #actions>0 then
+            local n=#actions
+            local rowH=34
+            local h=62+n*rowH
+            local popTop=786-h
+            rect(RX-2,popTop-2,RW+4,h+4,rule,19)
+            rect(RX,popTop,RW,h,panel,17)
+            label("Actions",RX+20,popTop+12,180,white,heading(24))
+            label(row.name or "",RX+200,popTop+17,RW-220,muted,face(18),1)
+            for k,a in ipairs(actions) do
+                local y=popTop+50+(k-1)*rowH
+                local active=k==b.action
+                if active then rect(RX+12,y,RW-24,rowH-4,focusBlue,10) end
+                onBlue=active
+                label(a.label or a.id or "Action",RX+30,y+4,RW-60,if active then white else body,face(22,active))
+                onBlue=false
+            end
+        end
+        return
+    end
     if v.inbox then
         local function drawContact()
             local px,py,step=math.round(left+523*scale),math.round(top+128*scale),64*scale/80

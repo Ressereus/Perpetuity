@@ -2959,7 +2959,7 @@ local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
 local function tap(k) advance(1,k) advance(1) end
 local function tab(n)
-    for _=1,8 do
+    for _=1,#Interface.order do
         if view.tab==n then return end
         tap("E")
     end

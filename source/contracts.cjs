@@ -61,7 +61,7 @@ const modules={
   },
   ui:{
     file:"lib/inperpetuity_ui.luau",
-    role:"Display renderer. Exports Display directly.",
+    role:"Display renderer with the embedded pure Bases presenter. Exports Display directly; Display.bases.project is a pure projection with no VISE, native, RNG or mutation.",
     requires:["crew","people","content"],
   },
 };

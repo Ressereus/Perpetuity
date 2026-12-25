@@ -21,6 +21,7 @@ The build packages the Luau modules, compiles the native plugin, runs its bank, 
     luau source/tests/causality_memory.luau  # real Memory reports to player lines
     luau source/tests/runtime_feedback.luau  # defended fact, witnesses, toast/rumor anti-spam
     luau source/tests/testlab.luau     # manual Tests tab events and decision
+    luau source/tests/bases-tab-mock.luau  # Bases command tab: order, actions, delegation, rendering
     luau source/tests/test-mode-prices.luau  # price test mode purchases, resales and UI
     luau source/tests/test-mode-settings.luau  # Options toggle persistence and row layout
     luau source/tests/Run.luau         # campaign regression suite
