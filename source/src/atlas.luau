@@ -19,9 +19,9 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         local row=v.ops[v.selected]
         if not row then
             label("Operations",54,137,360,white,face(28,true))
-            if v.all then label(v.found.." of "..v.all.." operations shown   /   "..v.remaining.." hidden",54,168,560,muted,face(20)) end
+            if v.all then label(v.found.." of "..v.all.." shown   /   "..(v.discovered or 0).." discovered   /   "..v.remaining.." hidden",54,168,560,muted,face(20)) end
             label("No operations shown yet",54,228,600,white,face(23))
-            paragraph("Operations appear once their owner differs from the usual one, or while a contract, raid or takeover names them.",54,270,580,muted,face(20),28,4)
+            paragraph("Approach an operation to discover it. Discovered sites stay on the map and in this list. Contracts, raids and takeovers also reveal their site while active.",54,270,580,muted,face(20),28,4)
             return
         end
         local battle=v.conflict and v.conflict.site==row.id and v.conflict
@@ -156,7 +156,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
         -- next row, which must not affect the map or timeline.
         label("Operations",54,137,360,white,strong)
         label(v.first.." - "..(v.first+#v.ops-1).." of "..v.total,418,144,226,muted,small,1)
-        if v.all then label(v.found.." of "..v.all.." operations shown   /   "..v.remaining.." hidden",54,168,560,muted,small) end
+        if v.all then label(v.found.." of "..v.all.." shown   /   "..(v.discovered or 0).." discovered   /   "..v.remaining.." hidden",54,168,560,muted,small) end
         local offset=if v.progress then 71 else 0
         if v.progress then
             label(v.progress,54,192,602,mint,face(22,true))
@@ -173,6 +173,8 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             label(p.site,108,y+4,416,if selected then white else text,face(24,true))
             label(p.distance,530,y+7,110,if focused then white else muted,small,1)
             local state=p.status
+            local seen=state=="" and p.discovered
+            if seen then state="Discovered" end
             if p.timing and p.timing~="" then
                 local event=if p.kind=="Takeover" then (if p.owner=="Vacant" then "Staff" else "Claim")
                     elseif p.kind=="Planned" then "Raid" else "Turf war"
@@ -180,7 +182,7 @@ return function(v,rect,dot,line,label,face,heading,colors,landBands,coastline,sh
             end
             label(p.label,108,y+34,264,if focused then white else color,small)
             if state~="" then
-                label(state,380,y+34,260,if focused then white else signalColor[p.kind] or muted,caption,1)
+                label(state,380,y+34,260,if focused then white elseif seen then mint else signalColor[p.kind] or muted,caption,1)
             end
         end
         return

@@ -65,7 +65,7 @@ function M.operation(w,C,S,map,rt,i,dist,timeLeft)
     local p,b=C.sites[i],w.bases[i]
     local kind=map.kind(w,i,rt.pin)
     local status=if kind=="War" then "Turf war" elseif kind=="Planned" then "Raid tip" elseif kind=="Intel" then "Officer located" elseif kind=="Operation" then "" else kind
-    return {id=i,owned=b.owner==C.player,site=p.label,store=p.storefront,owner=b.owner,
+    return {id=i,owned=b.owner==C.player,discovered=S.discovered(w,i),site=p.label,store=p.storefront,owner=b.owner,
         label=if b.vacantUntil then "Secured" else C.groups[b.owner].label,kind=kind,timing=map.timing(w,i,kind),
         leader=if kind=="Objectives" then "Finish GTA objectives ("..(b.tasks or w.claim.tasks)..") to secure the site."
             elseif b.vacantUntil then (if b.staffDue then "Staff en route" else "Needs staff") elseif b.head.due then "Vacant   /   "..timeLeft(b.head.due)

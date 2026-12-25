@@ -2980,7 +2980,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local sites=groupSites()
             local count=#sites
             local found,remaining,total=S.explored(w)
-            v.sites=C.sites v.owners=owners v.found=found v.remaining=remaining v.all=total
+            local discovered=0
+            for _,i in ipairs(sites) do if S.discovered(w,i) then discovered+=1 end end
+            v.sites=C.sites v.owners=owners v.found=found v.remaining=remaining v.all=total v.discovered=discovered
             if ui.team then
                 if ui.team.manage==sites[ui.ops] and w.bases[ui.team.manage].owner==CREW then
                     Team.view(v,ui.team,w,S,C,journal)

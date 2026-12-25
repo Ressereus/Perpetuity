@@ -2437,8 +2437,10 @@ end
 -- under VISE's per-module size limit. The runtime keeps selection and actions.
 function F.options(ui,o,cfg,seen,total,found)
     found=found or seen
+    local iconText=if o.sites then found.." of "..total.." operations visible, "..(total-found).." hidden; "..seen.." discovered by you. Approach an operation to discover it. Changed owners and tracked sites or disputes always stay visible."
+        else "Only tracked sites and disputes stay on the game map. "..seen.." of "..total.." operations discovered by you so far."
     return {
-        {"Operation icons",if o.sites then "Changed owners" else "Tracked only",found.." of "..total.." operations visible, "..(total-found).." hidden. An operation appears once its owner differs from the usual one. Tracked sites and disputes always stay on the game map."},
+        {"Operation icons",if o.sites then "Discovered sites" else "Tracked only",iconText},
         {"Floating names",({"Off","During Focus","Constant"})[o.names],"Hold binoculars steady to record a person in People. Their name stays visible within your normal range. Off hides labels and stops new sightings."},
         {"Show names for",({"Everyone nearby","Gang members","Nearby leaders","Contract targets"})[o.who],"Choose whose names you see. Gang members includes your crew. Everyone nearby also includes civilians and animals you interact with."},
         {"Label opacity",o.opacity.."%","Adjust names, roles and disposition together. Lower values make the text more transparent."},
