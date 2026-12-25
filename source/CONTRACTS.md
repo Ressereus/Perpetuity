@@ -14,6 +14,7 @@ list is [contracts.cjs](contracts.cjs); the executable checks are
 | `lib/inperpetuity_fronts.luau` | Fronts/homes/garages data and simulation | — |
 | `lib/inperpetuity_fronts_ui.luau` | Fronts interface: bank bridge, menus, pins, notices, doors | `fronts` |
 | `lib/inperpetuity_markers.luau` | Map marker controller `{mapMarkers}` | — |
+| `lib/inperpetuity_memory.luau` | Pure memory bus `{memory=M}`: typed facts, rings, witness propagation, pack/unpack | — |
 | `lib/inperpetuity_people.luau` | People/world facade | `options`, `crew`, `fronts_ui` |
 | `lib/inperpetuity_content.luau` | Contracts, mail, chronicle, raids, services | `crew`, `people`, `fronts` |
 | `lib/inperpetuity_ui.luau` | `Display` renderer | `crew`, `people`, `content` |
@@ -74,6 +75,115 @@ needs, so it has no dependency on `content` or any other mod library. The
 correspondence library no longer exports `mapMarkers`; headless marker tests
 load the markers library directly.
 
+## Memory: typed facts and witness propagation
+
+`src/memory.luau` is a pure headless library exported as `{memory=M}` by
+`lib/inperpetuity_memory.luau`. It reads no global `vise`, calls no native
+function, performs no I/O, stores no handles and draws no random number. Its
+only module-level state is the fact-type catalogue extended by
+`M.defineType`. Everything a save needs is in the `mem` table returned by
+`M.new` or `M.unpack`; `M.pack` returns one bounded canonical string.
+
+The runtime is not wired to this library yet. Decision modules will emit
+facts and read recent memory through the surface below.
+
+### Data shapes
+
+- `mem = {version=1, seed, tick, serial, queue={id,...}, rings={[entity]={id,...}}, facts={[id]=fact}}`.
+  `queue` is FIFO. Each ring is oldest-to-newest and holds at most
+  `M.limits.ring` ids. `facts` is the bounded index of retained records.
+- Entity keys: `p<uid>` (person), `f<family>` (family/gang), `l<site>`
+  (place/front), `d<district>`. Person and place ids are positive integers;
+  family and district ids are printable tokens without packing delimiters.
+- `fact = {id, type, at, actor?, target, place?, district?, value, note?, cause?, settled, witnesses={...}, deliveries={{to, via, channel}}}`.
+  `id` is assigned once by `emit` and never changes. `at` is the game date.
+  `cause` is the id of an earlier fact (causal parent, DAG guaranteed by
+  `cause < id`). `settled` is 0 while queued and the settling tick afterwards.
+  `witnesses` keeps the explicit `{person, trait, loyalty, family?, district?, kin?}`
+  records. `deliveries` explains every recipient: `channel` is `target` or
+  `place` for a confirmed direct delivery, or `family`, `district` or `kin`
+  with `via` set to the witness person for a rumour.
+- `M.new(opts?)`: `opts = {seed?, tick?}`. The seed is stored provenance only;
+  rules never draw from it. Defaults are `seed=1`, `tick=0`.
+- `M.emit(mem, event) -> id | nil, err`: validates and queues without
+  applying. `event = {type, at, target, actor?, place?, district?, value?, note?, cause?, witnesses?}`.
+  `type` accepts a catalogue name or code. `at` is an integer in
+  `[0, 1e9]`, `value` an integer in `[-3, 3]` (default: type valence),
+  `note` at most 24 printable characters without delimiters. A witness has
+  `person` (required), `trait` (default `Neutral`), `loyalty` in `[0, 5]`
+  (default 1), optional `family`, `district`, and up to four `kin` people.
+  Duplicate witness people are refused. Rejected emissions do not consume an
+  id or change the state.
+- `M.settle(mem, tick) -> applied, report | nil, err` (alias `M.step`):
+  drains the queue only when `tick` is strictly greater than `mem.tick`;
+  a repeated or older tick returns `0, {}`. Each queued fact is applied
+  exactly once. `report` is the ordered list of applications for this tick,
+  one entry per delivery:
+  `{fact, type, at, actor?, target, place?, district?, value, note?, cause?, settled, to, via, channel, trait?, loyalty?, confirmed, rumor}`.
+  `fact` is the source fact id, `cause` its causal parent (or nil), and
+  `confirmed` is true only for `target`/`place` channels; witness channels
+  are `rumor=true`.
+- `M.recent(mem, entity, limit?) -> {fact,...}`: newest first, read-only
+  views, at most `M.limits.ring` entries. `M.get(mem, id)` returns a retained
+  fact or nil. `M.stats(mem)` returns `{facts, pending, entities, entries, bytes}`.
+  `M.explain(fact)` returns readable lines naming the cause, witnesses and
+  delivery channels.
+- `M.propagate(fact, witnesses) -> {delivery,...} | nil, err`: pure primitive
+  used by `settle`; the input fact and witnesses are never modified.
+- `M.valid(mem) -> true | false, err`; `M.pack(mem) -> string | nil, err`;
+  `M.unpack(text) -> mem | nil, err`. Packing is canonical and rejects any
+  invalid state. Unpacking refuses malformed text, duplicate or dangling
+  references, causal cycles, non-finite numbers, oversized strings and
+  non-data values (functions, threads, userdata or metatables).
+
+### Catalogue and propagation rules
+
+Built-in types (`name`, `code`, `valence`, `gravity`, allowed witness
+channels, targets):
+
+| Type | Code | Valence | Gravity | Channels | Targets |
+|---|---|---:|---:|---|---|
+| `favor` | `F` | +2 | 1 | kin, family | person |
+| `grievance` | `G` | -1 | 1 | kin, family | person |
+| `defended` | `D` | +1 | 2 | family, district (+ place) | place |
+| `betrayal` | `B` | -2 | 3 | kin, family, district | person |
+| `humiliation` | `H` | -1 | 2 | family, district | person |
+| `interrogation` | `Q` | -1 | 1 | kin, family | person |
+| `recruitment` | `R` | +1 | 1 | family, district | person |
+| `loss` | `L` | -2 | 3 | kin, family, district | person |
+
+`M.defineType({name, code, valence, gravity, channels, place?, targets?})`
+extends the catalogue at load time. Names are unique, codes are unique and
+at most three uppercase alphanumerics. The packed form stores the code, so a
+save using a custom type requires the same definition before unpacking.
+
+`M.propagate` always delivers to `target`, then to `place` when the type has
+`place=true` and the fact names a different place. Witnesses are visited in
+their explicit list order and channels in `family`, `district`, `kin` order.
+Recipients are unique, so a witness cannot duplicate the target or another
+witness's recipient. The list stops at `M.limits.deliveries` (12).
+
+For each witness, `effective = min(5, loyalty + gravity - 1)`. A channel is
+carried when the type allows it, the witness has a recipient for it, and
+`effective` reaches the temperament threshold:
+
+| Temperament | family | district | kin |
+|---|---:|---:|---:|
+| `Cautious` | 4 | 5 | 1 |
+| `Hotheaded` | 1 | 0 | 1 |
+| `Resourceful` | 2 | 3 | 2 |
+| `Loyal` | 1 | 4 | 0 |
+| `Bold` | 1 | 1 | 1 |
+| `Neutral` | 3 | 5 | 1 |
+
+There is no randomness and no dependence on `pairs` iteration order.
+`M.limits`: `ring=6`, `queue=32`, `facts=64`, `entities=128`, `witnesses=6`,
+`kin=4`, `deliveries=12`, `note=24`, `id=24`, `bytes=49152`. The packed
+string is at most 49,152 bytes; the oldest settled facts fade first when the
+byte budget is reached. Pending facts keep their place until settled.
+The contract test loads `lib/inperpetuity_memory.luau` directly, and
+`tests/memory.luau` exercises the headless rules from `src/memory.luau`.
+
 ## Options and display
 
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
@@ -92,5 +202,5 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   compares the final/checkpoint/saved states with stored references and
   verifies save/restore and mid-run resume.
 - Run the headless suites after `node source/build.cjs --release`:
-  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/memory.luau`, `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
   `luau source/tests/Run.luau`, `luau source/tests/fronts.luau`.

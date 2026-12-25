@@ -103,6 +103,12 @@ const markers=compact((section("Emblems","emblems")+section("MapMarkers","marker
 if(Buffer.byteLength(markers)>contracts.maxBytes) throw Error("VISE markers module size limit exceeded: "+Buffer.byteLength(markers));
 fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_markers.luau'),markers);
 fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_markers.luau'),markers);
+// Memory is pure and headless: it depends on no runtime library and no VISE
+// callback. Keep it in its own module so decision systems can load it alone.
+const memory=compact((section("Memory","memory")+'\nreturn Memory\n').replace(/^[ \t]*--[^\n]*\n/gm,'').replace(/^[ \t]+/gm,''));
+if(Buffer.byteLength(memory)>contracts.maxBytes) throw Error("VISE memory module size limit exceeded: "+Buffer.byteLength(memory));
+fs.writeFileSync(path.join(base,'scripts/lib/inperpetuity_memory.luau'),memory);
+fs.writeFileSync(path.join(__dirname,'lib/inperpetuity_memory.luau'),memory);
 // Keep all sources below VISE's 256 KiB per-file limit.
 fs.cpSync(path.join(__dirname,"art/InPerpetuityAudio"),path.join(base,"scripts/InPerpetuityAudio"),{recursive:true});
 const packaged=compact(s.replace(/^[ \t]*--(?! Perpetuity)[^\n]*\n/gm,'').replace(/^[ \t]+/gm,'')
@@ -121,12 +127,13 @@ for(const [name,spec] of Object.entries(contracts.modules)){
   const artifact=path.join(base,"scripts",spec.file);
   if(!fs.existsSync(artifact)) throw Error(`Module contract ${name} is missing its artifact: ${spec.file}`);
   const bytes=fs.statSync(artifact).size;
-  if(bytes>contracts.maxBytes) throw Error(`Module contract ${name} exceeds ${contracts.maxBytes} bytes: ${bytes}`);
+  const limit=spec.maxBytes||contracts.maxBytes;
+  if(bytes>limit) throw Error(`Module contract ${name} exceeds ${limit} bytes: ${bytes}`);
 }
 let tests=fs.readFileSync(path.join(__dirname,'tests/campaign.luau'),'utf8')
 .replace('require("../src/sim")','Systems').replace('require("../src/catalog")','World').replace('require("../src/config")','Settings');
 let full='local Systems,World,Settings,Start,Interface,Mail=table.unpack(require("../scripts/InPerpetuity"))\n'+tests;
-console.log('Luau bytes / main, people, content, crew, fronts, options, ui, markers, frontsui:',...[packaged,library,content,personnel,fronts,options,ui,markers,frontsui].map(x=>Buffer.byteLength(x)));
+console.log('Luau bytes / main, people, content, crew, fronts, options, ui, markers, memory, frontsui:',...[packaged,library,content,personnel,fronts,options,ui,markers,memory,frontsui].map(x=>Buffer.byteLength(x)));
 const bridge=path.join(__dirname,'tests/bridge.luau');
 if(!process.argv.includes('--release') && fs.existsSync(bridge)){
   let smoke=fs.readFileSync(bridge,'utf8');

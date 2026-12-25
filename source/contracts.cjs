@@ -37,6 +37,12 @@ const modules={
     role:"Self-contained map marker controller with its emblem artwork. Exports {mapMarkers=function}.",
     requires:[],
   },
+  memory:{
+    file:"lib/inperpetuity_memory.luau",
+    role:"Pure headless memory bus: typed facts, bounded per-entity rings and queue, deterministic witness propagation and canonical pack/unpack. Exports {memory=M}.",
+    requires:[],
+    maxBytes:maxBytes,
+  },
   people:{
     file:"lib/inperpetuity_people.luau",
     role:"People and world facade. Re-exports options, the extended fronts table and the other shared libraries.",

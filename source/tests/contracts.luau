@@ -114,6 +114,33 @@ test("Display library exports the renderer directly",function()
     assert(type(Display.order)=="table" and type(Display.tabCount)=="number" and type(Display.noticeCount)=="number")
 end)
 
+local memory=require("../release/Perpetuity/scripts/lib/inperpetuity_memory")
+local M=memory.memory
+test("Memory library is a self-contained headless {memory=M} contract",function()
+    assert(type(memory)=="table" and type(M)=="table","memory must export {memory=M}")
+    requireAll(M,{"new","emit","settle","step","recent","get","stats","explain","valid","pack","unpack","propagate","defineType","type","entity","person","family","place","district","kindOf"},"memory")
+    requireFields(M,{"types","carry","limits","traits"},"memory")
+    for _,name in ipairs({"favor","grievance","defended","betrayal","humiliation","interrogation","recruitment","loss"}) do
+        local d=M.types[name]
+        assert(type(d)=="table" and type(d.code)=="string" and type(d.channels)=="table" and type(d.targets)=="table","missing memory type "..name)
+    end
+    assert(type(M.limits)=="table" and M.limits.ring>0 and M.limits.queue>0 and M.limits.bytes>0 and M.limits.bytes<=262144)
+    for _,name in ipairs({"input","view","draw","syncPins","bank","balance","mail","chronicle","people","runtime"}) do
+        assert(M[name]==nil,"runtime method leaked into memory: "..name)
+    end
+    local mem=assert(M.new({seed=1}))
+    local id=assert(M.emit(mem,{type="defended",at=10,target=M.place(3),actor=M.family("Kolt"),witnesses={
+        {person=M.person(4),trait="Loyal",loyalty=3,family=M.family("Kolt"),district=M.district("Vice City")},
+    }}))
+    local applied,report=M.settle(mem,10)
+    assert(applied==1 and #report==3 and report[1].confirmed and report[2].rumor and report[2].channel=="family")
+    local text=assert(M.pack(mem))
+    assert(type(text)=="string" and #text<=M.limits.bytes)
+    local restored=assert(M.unpack(text))
+    assert(M.pack(restored)==text and M.valid(restored))
+    assert(M.get(restored,id).cause==nil and #M.recent(restored,M.place(3))==1)
+end)
+
 local people=require("../release/Perpetuity/scripts/lib/inperpetuity_people")
 test("People facade re-exports options, display data and the extended fronts table",function()
     requireFields(people,{"features","options","neighborhoods","siteView","funds","brand","mapKey","atlas","fronts","orders","injuries","figure","people","ambient","localSpawns"},"people facade")
