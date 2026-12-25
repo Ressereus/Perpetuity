@@ -15,7 +15,7 @@ local Config = {
     territoryStep = 2, territoryCap = 15,
     alone = 15, clashChance = 18, clashGap = 360, patrolChance = 12,
     idleWeight = 35, passingWeight = 25, aheadWeight = 15, travelThreshold = 50,
-    wars = true, encounters = true, bank = true, fronts = true, key = "F3", padOpen = true,
+    wars = true, encounters = true, bank = true, fronts = true, testMode = true, key = "F3", padOpen = true,
     spawnRange = 170, leaveRange = 215, radius = 62, saveKey = "campaign",
     tensionRise = 30, afterEvent = 40, fireMin = 50, fireMax = 55,
     respawnQuiet = 20, clashLine = -25, warLine = -35,

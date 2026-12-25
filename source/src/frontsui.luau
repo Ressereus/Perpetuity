@@ -18,7 +18,6 @@ local FILTER_DEFS=F.homeFilterDefs
 local defaultFilters=F.defaultHomeFilters
 local gangFronts=F.gangFronts
 local BANK=F.bankBucket
-local SELL_SHARE=F.sellShare
 local CASH_CAP=F.cashCap
 local GUARD_COST=F.guardCost
 local GUARD_WAGE=F.guardWage
@@ -418,7 +417,7 @@ function F.rows(w,C,mode,filters)
     if mode==6 then
         for id=1,#Garages do table.insert(ids,id) end
         table.sort(ids,function(a,b)
-            local pa,pb=Garages[a][6],Garages[b][6]
+            local pa,pb=F.garagePrice(a),F.garagePrice(b)
             if pa==pb then return a<b end
             return pa<pb
         end)
@@ -441,7 +440,7 @@ function F.rows(w,C,mode,filters)
                 if keep and ga==3 and HOME_HAS_GARAGE[id] then keep=false end
                 local pr=fl.price or 1
                 if keep and pr>1 then
-                    local p=h[7]
+                    local p=F.homePrice(id)
                     if pr==2 then keep=p<100000
                     elseif pr==3 then keep=p>=100000 and p<=500000
                     elseif pr==4 then keep=p>500000 and p<=1500000
@@ -455,7 +454,7 @@ function F.rows(w,C,mode,filters)
             for id in pairs(f.homes) do if Homes[id] then table.insert(ids,id) end end
         end
         table.sort(ids,function(a,b)
-            local pa,pb=Homes[a][7],Homes[b][7]
+            local pa,pb=F.homePrice(a),F.homePrice(b)
             if pa==pb then return a<b end
             return if mode==5 then pa>pb else pa<pb
         end)
@@ -467,7 +466,7 @@ function F.rows(w,C,mode,filters)
         for id=1,#PROPS do table.insert(ids,id) end
     end
     table.sort(ids,function(a,b)
-        local pa,pb=PROPS[a][7],PROPS[b][7]
+        local pa,pb=F.frontPrice(a),F.frontPrice(b)
         if pa==pb then return a<b end
         return if mode==1 then pa>pb else pa<pb
     end)
@@ -479,16 +478,17 @@ function F.buy(w,id,call)
     local f=F.ensure(w)
     if f.owned[id] then return false,"You already own "..p[1].."." end
     if f.estate[id] then return false,p[1].." belongs to "..f.estate[id].."." end
-    local ok,why=F.debit(call,p[7])
+    local price=F.frontPrice(id)
+    local ok,why=F.debit(call,price)
     if not ok then return false,why end
     f.owned[id]=true
-    return true,"Bought "..p[1].." for "..F.money(p[7])..". It starts working next cycle."
+    return true,"Bought "..p[1].." for "..F.money(price)..". It starts working next cycle."
 end
 function F.sell(w,id,call)
     local p=PROPS[id]
     local f=F.ensure(w)
     if not p or not f.owned[id] then return false,nil,"You do not own this business." end
-    local value=math.floor(p[7]*SELL_SHARE)
+    local value=F.frontSaleValue(id)
     if not call then return false,nil,"The bank is unavailable. Try again in a moment." end
     if not F.credit(call,value) then return false,nil,"The bank could not accept the sale proceeds. Try again in a moment." end
     f.owned[id]=nil
@@ -501,12 +501,13 @@ function F.buyHome(w,id,call)
     if not h then return false,"This home is not for sale." end
     local f=F.ensure(w)
     if f.homes[id] then return false,"You already own "..h[1].."." end
-    local ok,why=F.debit(call,h[7])
+    local price=F.homePrice(id)
+    local ok,why=F.debit(call,price)
     if not ok then return false,why end
     f.homes[id]=true
     local attached=F.homeGarages(id)
     for _,gid in ipairs(attached) do f.garages[gid]=true end
-    return true,"Bought "..h[1].." for "..F.money(h[7])..(if #attached>0 then " with "..#attached..(if #attached==1 then " garage" else " garages") else "")..". It is vacant; open Rentals to rent it out."
+    return true,"Bought "..h[1].." for "..F.money(price)..(if #attached>0 then " with "..#attached..(if #attached==1 then " garage" else " garages") else "")..". It is vacant; open Rentals to rent it out."
 end
 function F.sellHome(w,id,call)
     local h=Homes[id]
@@ -516,7 +517,7 @@ function F.sellHome(w,id,call)
     for _,gid in ipairs(attached) do
         if F.garageHasCars(f,gid) then return false,nil,"Empty the attached garage before selling this home." end
     end
-    local value=math.floor(h[7]*SELL_SHARE)
+    local value=F.homeSaleValue(id)
     if not call then return false,nil,"The bank is unavailable. Try again in a moment." end
     if not F.credit(call,value) then return false,nil,"The bank could not accept the sale proceeds. Try again in a moment." end
     f.homes[id]=nil
@@ -551,10 +552,11 @@ function F.buyGarage(w,id,call)
     local f=F.ensure(w)
     if g[8]>0 then return false,g[1].." comes with "..Homes[g[8]][1].."." end
     if f.garages[id] then return false,"You already own "..g[1].."." end
-    local ok,why=F.debit(call,g[6])
+    local price=F.garagePrice(id)
+    local ok,why=F.debit(call,price)
     if not ok then return false,why end
     f.garages[id]=true
-    return true,"Bought "..g[1].." for "..F.money(g[6])..". It has "..g[7]..(if g[7]==1 then " vehicle space." else " vehicle spaces.")
+    return true,"Bought "..g[1].." for "..F.money(price)..". It has "..g[7]..(if g[7]==1 then " vehicle space." else " vehicle spaces.")
 end
 function F.sellGarage(w,id,call)
     local g=Garages[id]
@@ -562,7 +564,7 @@ function F.sellGarage(w,id,call)
     if not g or not f.garages[id] then return false,nil,"You do not own this garage." end
     if F.garageHasCars(f,id) then return false,nil,"Remove the stored vehicles before selling this garage." end
     if g[8]>0 then return false,nil,"This garage comes with "..Homes[g[8]][1]..". Sell the home instead." end
-    local value=math.floor(g[6]*SELL_SHARE)
+    local value=F.garageSaleValue(id)
     if not call then return false,nil,"The bank is unavailable. Try again in a moment." end
     if not F.credit(call,value) then return false,nil,"The bank could not accept the sale proceeds. Try again in a moment." end
     f.garages[id]=nil
@@ -1174,7 +1176,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             local right,color
             if owned then right,color="Owned",mint
             elseif g[8]>0 then right,color="With home",muted
-            else right,color=F.money(g[6]),mint end
+            else right,color=F.money(F.garagePrice(id)),mint end
             label(right,470,y+10,160,color,bold,1)
             local detail=g[2].." / "..g[7].."p"..(if g[8]>0 then " / With "..Homes[g[8]][1] else "")..(owned and " / "..#(a.garageCars and a.garageCars[id] or {}).." stored" or "")
             label(detail,62,y+40,440,if selected then primary else muted,sm)
@@ -1188,7 +1190,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             label(h[1],62,y+9,398,white,nf)
             local right,color
             if a.mode==4 then
-                if owned then right,color="Owned",mint else right,color=F.money(h[7]),mint end
+                if owned then right,color="Owned",mint else right,color=F.money(F.homePrice(id)),mint end
             else
                 if rented then right,color="+"..F.money(F.homeRent(id)).." / d",mint else right,color="Vacant",muted end
             end
@@ -1213,7 +1215,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             if width(p[1],nf)>398 then nf=face(20,true) end
             if width(p[1],nf)>398 then nf=face(18,true) end
             label(p[1],62,y+9,398,white,nf)
-            local right=if portfolio then k.rate.."% / c" elseif F.available(id) then F.money(p[7]) else "Unavailable"
+            local right=if portfolio then k.rate.."% / c" elseif F.available(id) then F.money(F.frontPrice(id)) else "Unavailable"
             label(right,470,y+10,160,if not portfolio and not F.available(id) then muted else mint,bold,1)
             local rivalName=not portfolio and a.ownerNames and a.ownerNames[id] or nil
             local detail=if rivalName then "Rival-owned / "..rivalName else k.label.." / "..p[3]
@@ -1302,16 +1304,16 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             label(key,741,y,270,muted,sm)
             label(val,1015,y-1,361,color or white,if weight then bold else base,1)
         end
-        row(523,"Purchase price",if attached then "Included with home" else F.money(g[6]),white,true)
+        row(523,"Purchase price",if attached then "Included with home" else F.money(F.garagePrice(gid)),white,true)
         row(547,"Vehicle spaces",tostring(g[7])..(if g[7]==1 then " space" else " spaces"),mint,true)
         row(571,"Vehicles stored",tostring(a.selGarageUsed or 0).." / "..tostring(g[7]),white)
         row(595,"Status",if owned then (if attached then "Yes - "..Homes[homeId][1] else "Owned - standalone") elseif attached then "Included - "..Homes[homeId][1] else "Available to buy",statusColor)
         row(619,"Home included",if attached then Homes[homeId][1] else "None - sold separately",lilac)
-        row(643,"Resale value",if attached then "Not sold separately" else F.money(math.floor(g[6]*SELL_SHARE)),if attached then muted else white)
+        row(643,"Resale value",if attached then "Not sold separately" else F.money(F.garageSaleValue(gid)),if attached then muted else white)
         if a.garageManage then
             rect(720,674,676,100,fill,15)
             for n,code in ipairs(a.garageActions or {}) do
-                local text=if code=="Sell" then "Sell  for "..F.money(math.floor(g[6]*SELL_SHARE)).." paid to bank now" else code
+                local text=if code=="Sell" then "Sell  for "..F.money(F.garageSaleValue(gid)).." paid to bank now" else code
                 local chosen=n==(a.garageChoice or 1)
                 label((if chosen then "> " else "  ")..text,734,686+(n-1)*22,648,if chosen then mint else lilac,if chosen then face(20,true) else sm)
             end
@@ -1319,7 +1321,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             rect(720,682,676,76,if a.good then fill else {.1,.18,.29},15)
             paragraph(a.msg,739,695,640,if a.good then mint else amber,sm,26,2)
         elseif a.confirm==gid then
-            paragraph("Buy "..g[1].." for "..F.money(g[6]).." from your bank? Press Enter again to confirm.",724,684,665,white,bold,29,2)
+            paragraph("Buy "..g[1].." for "..F.money(F.garagePrice(gid)).." from your bank? Press Enter again to confirm.",724,684,665,white,bold,29,2)
         else
             local hint
             if owned then
@@ -1397,11 +1399,11 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             label(key,741,y,270,muted,sm)
             label(val,1015,y-1,361,color or white,if weight then bold else base,1)
         end
-        row(523,"Purchase price",F.money(h[7]),white,true)
+        row(523,"Purchase price",F.money(F.homePrice(hid)),white,true)
         row(547,"Rent per day (clean)","+"..F.money(F.homeRent(hid)).." / day",mint,true)
         row(571,"Rooms",tostring(h[8]))
         row(595,"Floor area",tostring(h[9]).." m2")
-        row(619,"Resale value",F.money(math.floor(h[7]*SELL_SHARE)))
+        row(619,"Resale value",F.money(F.homeSaleValue(hid)))
         row(643,"Status",if owned then (if rented then "Renting out" else "Vacant - not earning") else "Available to buy",if owned and not rented then amber else (if owned then mint else lilac))
         if a.homeManage then
             rect(720,674,676,100,fill,15)
@@ -1409,7 +1411,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
                 local text
                 if code=="RentOut" then text="Rent out  for "..F.money(F.homeRent(hid)).." clean / day at noon"
                 elseif code=="StopRent" then text="Stop renting  (vacant again)"
-                else text="Sell  for "..F.money(math.floor(h[7]*SELL_SHARE)).." paid to bank now" end
+                else text="Sell  for "..F.money(F.homeSaleValue(hid)).." paid to bank now" end
                 local chosen=n==(a.homeChoice or 1)
                 label((if chosen then "> " else "  ")..text,734,686+(n-1)*22,648,if chosen then mint else lilac,if chosen then face(20,true) else sm)
             end
@@ -1417,7 +1419,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             rect(720,682,676,76,if a.good then fill else {.1,.18,.29},15)
             paragraph(a.msg,739,695,640,if a.good then mint else amber,sm,26,2)
         elseif a.confirm==hid then
-            paragraph("Buy "..h[1].." for "..F.money(h[7]).." from your bank? Press Enter again to confirm.",724,684,665,white,bold,29,2)
+            paragraph("Buy "..h[1].." for "..F.money(F.homePrice(hid)).." from your bank? Press Enter again to confirm.",724,684,665,white,bold,29,2)
         else
             local hint
             if owned then
@@ -1503,7 +1505,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     end
     local receipts=F.trade(id)
     if owned then
-        row(523,"Purchase price",F.money(p[7]),white,true)
+        row(523,"Purchase price",F.money(F.frontPrice(id)),white,true)
         row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
         row(571,"Laundering fee",k.fee.."%")
         row(595,"Guards / security",(a.selGuards or 0).." / 3   /   "..(a.selSecurity or 0).." / 3",white,true)
@@ -1520,11 +1522,11 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         row(523,"Status","Unavailable - not for sale",amber,true)
         row(547,"Kind",k.label)
         row(571,"Area",p[3])
-        row(595,"Purchase price",F.money(p[7]).." (closed)",muted)
+        row(595,"Purchase price",F.money(F.frontPrice(id)).." (closed)",muted)
         row(619,"Base defense rating",tostring(a.selDefense or 0))
         row(643,"Role","Listed for information only",muted)
     else
-        row(523,"Purchase price",F.money(p[7]),white,true)
+        row(523,"Purchase price",F.money(F.frontPrice(id)),white,true)
         row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
         row(571,"Laundering fee",k.fee.."%")
         row(595,"Dirty receipts / cycle",if receipts>0 then "+"..F.money(receipts) else "None",if receipts>0 then amber else muted,receipts>0)
@@ -1536,7 +1538,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         for n,code in ipairs(a.selActions or {}) do
             local text
             if code=="Defend" then text="Defend  ("..(a.selDefense or 0).." vs gang "..(a.selAttackerStrength or 0)..")"
-            elseif code=="Sell" then text="Sell  for "..F.money(math.floor(p[7]*SELL_SHARE)).." paid to bank now"
+            elseif code=="Sell" then text="Sell  for "..F.money(F.frontSaleValue(id)).." paid to bank now"
             elseif code=="Guard" then text="Hire guard  "..F.money(GUARD_COST).." + "..F.money(GUARD_WAGE).."/day"
             else text="Upgrade security  "..F.money(F.securityCost(id,a.selSecurity or 0)).." + upkeep" end
             local chosen=n==(a.choice or 1)
@@ -1548,7 +1550,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     elseif a.confirm==id then
         local prompt
         if rival then prompt="Attack "..p[1].." ("..(a.selOwnerName or rival)..") for "..F.money(a.selAttackCost or 0).."? Press Enter again to confirm."
-        else prompt="Buy "..p[1].." for "..F.money(p[7]).." from your bank? Press Enter again to confirm." end
+        else prompt="Buy "..p[1].." for "..F.money(F.frontPrice(id)).." from your bank? Press Enter again to confirm." end
         paragraph(prompt,724,684,665,white,bold,29,2)
     else
         local hint

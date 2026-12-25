@@ -31,12 +31,15 @@ local simulationFunctions={
     "protect","gangAssets","gangFronts","ownerOf","pick","relation",
     "adjustRelation","valid","pack","unpack","steal","daily","payNoon","earn",
     "lose","summary","accrue","noonWait","card","memoryBias","attackWeight",
+    "frontPrice","homePrice","garagePrice","frontSaleValue","homeSaleValue",
+    "garageSaleValue","setTestMode","testModeActive",
 }
 local simulationFields={
     "catalog","kinds","homes","garages","rentRate","homeHasGarage",
     "homeDistrictValues","homeFilterDefs","defaultHomeFilters","cashCap",
     "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost",
     "guardWage","bankBucket","maxLevel","memoryBiasPerFact","memoryBiasCap",
+    "testScale","testMode",
 }
 -- Everything below belongs to the interface and must not leak into the
 -- headless library. Runtime callbacks are never part of the simulation.
@@ -56,6 +59,8 @@ test("Fronts simulation is a self-contained headless library",function()
     for _,name in ipairs({"cashCap","sellShare","noonSecond","trickle","startFunds","theftShare","guardCost","guardWage","bankBucket","maxLevel","rentRate"}) do
         assert(type(F[name])=="number","fronts contract field "..name.." must be a number")
     end
+    assert(F.testScale==1000 and F.testMode==false and F.testModeActive()==false,"test pricing must default to normal")
+    assert(F.frontPrice(1)==F.catalog[1][7] and F.homePrice(1)==F.homes[1][7] and F.garagePrice(1)==F.garages[1][6])
     for _,name in ipairs({"catalog","kinds","homes","garages","homeHasGarage","homeDistrictValues","homeFilterDefs"}) do
         assert(type(F[name])=="table","fronts contract data "..name.." must be a table")
     end

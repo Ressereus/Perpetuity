@@ -42,10 +42,12 @@ simulation fields:
   `gangAssets`, `gangFronts`, `ownerOf`, `pick`, `relation`,
   `adjustRelation`, `valid`, `pack`, `unpack`, `steal`, `daily`, `payNoon`,
   `earn`, `lose`, `summary`, `accrue`, `noonWait`, `card`, `memoryBias`,
-  `attackWeight`;
+  `attackWeight`, `frontPrice`, `homePrice`, `garagePrice`, `frontSaleValue`,
+  `homeSaleValue`, `garageSaleValue`, `setTestMode`, `testModeActive`;
 - limits and identity: `cashCap`, `sellShare`, `noonSecond`, `trickle`,
   `startFunds`, `theftShare`, `guardCost`, `guardWage`, `bankBucket`,
-  `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`.
+  `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`, `testScale`,
+  `testMode`.
 
 The interface adds the bank bridge, purchases and sales, guards, attacks,
 menus, pins, notices, save wiping and native door leases. It returns the same
@@ -379,6 +381,39 @@ they are queued by `emit`, applied by the next `M.settle`, validated by
 `M.valid`, and preserved by `M.pack`/`M.unpack` and `Mail.storage`/`Mail.restore`.
 The `Causality.fromMemory`/`Causality.fact` presenter already renders them.
 
+### Manual test pricing mode
+
+The manual-test switch lives on the same `F` table extended by `frontsui`:
+
+- `F.testScale = 1000` and `F.testMode = false` by default in the headless
+  library. `F.setTestMode(enabled)` sets `F.testMode = (enabled == true)` and
+  returns the real boolean state; `F.testModeActive()` returns it read-only.
+- `F.frontPrice(id)`, `F.homePrice(id)`, `F.garagePrice(id)` return the
+  effective purchase price: outside test mode the catalogue price unchanged;
+  in test mode `math.max(1, math.floor(original / F.testScale))`.
+- `F.frontSaleValue(id)`, `F.homeSaleValue(id)`, `F.garageSaleValue(id)`
+  return `math.floor(effectivePurchasePrice * F.sellShare)` (share 0.5).
+  Buying in test mode and reselling therefore never returns more than half
+  the price actually paid; a price of 1 resells for 0.
+
+`F.buy`, `F.buyHome` and `F.buyGarage` debit exactly the effective purchase
+price and their receipts show it. `F.sell`, `F.sellHome` and `F.sellGarage`
+credit exactly the effective sale value and show it. `F.rows` filters and
+sorts homes, garages and fronts by effective prices. The Fronts/Homes/Garages
+menu rows, purchase-price rows, resale rows, sell-action lines, confirmation
+prompts, the owned-front sell line, the HUD cards (`F.card`), the pause-map
+pin labels (`F.homePinLabel`, `F.garagePinLabel`) all show effective prices,
+so the old catalogue price is never displayed in test mode. Rent, upkeep,
+guard/security/attack costs, dirty receipts, trade income and gang economy
+keep their original catalogue values.
+
+`source/src/config.luau` now ships `testMode = true` as the temporary build
+setting for manual testing. The library does not read the config: the runtime
+is expected to call `Fronts.setTestMode(cfg.testMode ~= false)` at launch and
+the Tests tab may call `Fronts.setTestMode(not Fronts.testModeActive())`.
+Headless suites and the golden scenario never call `setTestMode`, so they
+keep normal prices and identical fingerprints.
+
 ## Options and display
 
 `inperpetuity_options.luau` exports `{features, options}` and has no runtime
@@ -400,6 +435,7 @@ dependency. `inperpetuity_ui.luau` exports `Display` (`useGroups`, `order`,
   `luau source/tests/memory.luau`, `luau source/tests/memory-campaign.luau`,
   `luau source/tests/memory-decisions.luau`, `luau source/tests/memory-decision.luau`,
   `luau source/tests/memory-grievance.luau`, `luau source/tests/memory-events.luau`,
-  `luau source/tests/contracts.luau`, `luau source/tests/golden.luau`,
+  `luau source/tests/test-mode-prices.luau`, `luau source/tests/contracts.luau`,
+  `luau source/tests/golden.luau`,
   `luau source/tests/causality.luau`, `luau source/tests/Run.luau`,
   `luau source/tests/fronts.luau`.
