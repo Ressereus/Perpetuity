@@ -675,8 +675,19 @@ end
 -- Settle front throughput and strip receipts once per playable cycle, then
 -- release clean money due into BuckMe every game day at noon. Returns the
 -- amount added to w.pending.
-function F.accrue(w,C,cfg)
+function F.accrue(w,C,cfg,enabled)
     local f=F.ensure(w,C)
+    -- Contracts only and disabled Operations pause every business cycle and
+    -- property payout. Keep deadlines and the noon clock in step with the pause
+    -- so re-enabling never replays missed cycles or seizes a front on return.
+    if enabled and not enabled(w,"sites") then
+        local nowT=math.floor(w.t or 0)
+        local shift=math.max(0,nowT-(f.at or nowT))
+        f.at=nowT
+        for _,atk in pairs(f.attacks or {}) do atk.deadline+=shift end
+        f.noon=nextNoon(w.lastCalendar or w.world or 0)
+        return 0,{}
+    end
     local events={}
     local every=cfg.payEvery or 600
     local elapsed=math.floor((w.t-f.at)/every)
@@ -1084,6 +1095,16 @@ function F.syncPins(w,C,vise)
         pins.build=nil
     end
     if type(w.fronts)~="table" then return end
+    if w.features and (w.features.only==true or w.features.sites==false) then
+        if #pins.ids>0 or pins.build then
+            for _,id in ipairs(pins.ids) do removeBlip(vise,id) end
+            table.clear(pins.ids)
+            saveBlipIds()
+            pins.sig,pins.at=nil,0
+            pins.build=nil
+        end
+        return
+    end
     local f=F.ensure(w,C)
     local textKey=if vise.gameui and type(vise.gameui.text_key)=="function" then vise.gameui.text_key
         elseif gm and type(gm.text_key)=="function" then gm.text_key else nil

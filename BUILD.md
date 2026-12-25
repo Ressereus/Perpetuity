@@ -1,6 +1,8 @@
-# Building Perpetuity 0.5.12 Alpha
+# Building Perpetuity 0.5.16 Alpha
 
-Players can use the [Windows download](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.12-alpha). These steps are for developers.
+Setup uses the VISE paths in `installer/Payload.cs` to detect a complete installation for Perpetuity-only mode. This check permits writing only Perpetuity files. Keep the normal loader verification and replacement rules separate.
+
+For the pinned VISE runtime, use the [0.5.16 Windows download](https://github.com/wShimp/Perpetuity/releases/tag/v0.5.16-alpha). These steps are for developers.
 
 ## Windows x64
 
@@ -8,14 +10,15 @@ Install Node.js (tested with 24), Visual Studio 2022 Build Tools with Desktop de
 
     powershell -NoProfile -File .\build.ps1
 
-The build packages the Luau modules, compiles the native plugin, runs its bank and save-slot tests, stages the mod in `build/Files/Perpetuity`, and compiles `build/Install Perpetuity.exe`. It never launches the game. To work on scripts alone, run `node source/build.cjs --release`. The generated scripts are under `source/release/Perpetuity/scripts`. With the Luau CLI available, run `luau source/tests/Run.luau` after packaging to exercise the campaign.
+The build packages the Luau modules, compiles the native plugin, runs its bank, save-slot and release checks, stages the mod in `build/Files/Perpetuity`, and compiles `build/Install Perpetuity.exe`. It never launches the game. To work on scripts alone, run `node source/build.cjs --release`. The generated scripts are under `source/release/Perpetuity/scripts`. With the Luau CLI available, run `luau source/tests/Run.luau` after packaging to exercise the campaign.
 
 ## Try a local build
 
-Extract the [0.5.12 Alpha Windows ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.12-alpha/Perpetuity-0.5.12-Alpha-Windows.zip) into a fresh staging folder. Keep its `Files/VISE` runtime and license notices. Copy the contents of `build` listed below into the matching locations in that folder.
+Extract the [0.5.16 Alpha Windows ZIP](https://github.com/wShimp/Perpetuity/releases/download/v0.5.16-alpha/Perpetuity-0.5.16-Alpha-Windows.zip) into a fresh staging folder. Keep its `Files/VISE` runtime and license notices. Copy the contents of `build` listed below into the matching locations in that folder.
 
 - `Files/Perpetuity` contains your plugin, scripts, fonts and sound cues.
 - `Install Perpetuity.exe` checks your rebuilt files and the pinned VISE 0.9.7 runtime against the embedded manifest.
+- Include `VISE-compatible.txt` at the ZIP root. Each row gives the version and lowercase SHA-256 hashes of xinput1_4.dll, vise_core.dll and plugins/vise-luau.asi, separated by spaces. List only sets whose remaining files match the baseline. The online updater reads this list from the verified Perpetuity package.
 
 Follow [the installation guide](INSTALL.txt). Back up saves and campaign data before playtesting. Keep the manifest in `installer/Payload.cs` up to date if you add or rename files. The build refreshes hashes for existing mod files automatically.
 
@@ -23,7 +26,7 @@ Follow [the installation guide](INSTALL.txt). Back up saves and campaign data be
 
 The build runs the offline installer tests in `installer/UpdateTests.cs`. Release the same setup binary as both Install-Perpetuity.exe and the ZIP's Install Perpetuity.exe. Keep version numbers in sync in setup, native plugin and Luau. The script header identifies the installed version.
 
-The installer checks the most recent 30 public releases for the highest numeric vX.Y.Z-alpha or vX.Y.Z with a matching Windows ZIP. Publish the ZIP SHA-256 in SHA256SUMS.txt at the tagged commit, with two spaces before the filename. GitHub's asset digest must match. Both checks trust the project’s GitHub account. They do not authenticate the publisher independently. Run the ZIP through a prior installer before publishing. If the payload paths change, users need the new installer.
+The installer checks the most recent 30 public releases for the highest numeric vX.Y.Z-alpha or vX.Y.Z with a matching Windows ZIP. Publish SHA-256 for both the ZIP and Install-Perpetuity.exe in SHA256SUMS.txt at the tagged commit, with two spaces before each filename. GitHub's asset digests must match. Both checks trust the project’s GitHub account. They do not authenticate the publisher independently. Keep the assembly name “Install Perpetuity” and version X.Y.Z.0 for restart verification. Run the ZIP through a prior installer before publishing.
 
 ## Where to edit
 

@@ -2,11 +2,17 @@
 
 ## Story slot helper
 
-InPerpetuity.asi includes the story slot helper, the DualSense fallback and the payment adapter. Remove the former separate Bank and Slots plugins before installing. It uses the ABI 1.5 event interface to answer a script query on a story load. This version recognizes both the older root-only startup line and VISE 0.9.7's versioned line. It reads the VISE log beside vise_core.dll, counts new title loads since bootstrap and ignores repeated reads of the same load. Keep info logging enabled. The script compares the count with the generation from vise.gameui.save_get. A missing, incomplete or ambiguous result keeps the script waiting. It retries once per second. The plugin has no save writer and does not modify GTA saves. The included build.cmd compiles the combined plugin and runs both test suites.
+InPerpetuity.asi includes the story slot helper, the DualSense fallback and the payment adapter. Remove the former separate Bank and Slots plugins before installing. It uses the ABI 1.5 event interface to answer a script query on a story load. This version recognizes both the older root-only startup line and VISE 0.9.7's versioned line. It reads the VISE log beside vise_core.dll, counts new title loads since bootstrap and ignores repeated reads of the same load. Keep info logging enabled. The script compares the count with the generation from vise.gameui.save_get. A missing, incomplete or ambiguous result keeps the script waiting. It retries once per second. The plugin has no save writer and does not modify GTA saves. The included build.cmd compiles the combined plugin and runs the offline tests.
 
 When VISE reports no gamepad, the script can request [Windows controller input](https://learn.microsoft.com/en-us/windows/win32/api/joystickapi/ns-joystickapi-joyinfoex) for a standard DualSense (054C/0CE6). With the game in the foreground, the helper reports the D-pad, ×, ○, L1, R1 and R3 to an open menu. While driving with the menu closed, it reports only R3 and D-pad Down for the shortcut. For questioning on foot, it reports only L2 and D-pad Right. Each request expires after 1.1 seconds without a renewal. The helper leaves the controller bindings alone.
 
 The controller helper accepts boolean flags on `inperpetuity.pad.watch`. Send `{"active":true}` for menu input. Set `drive` or `query` to true for the corresponding shortcut. Both flags default to false. Disabling `active`, enabling both shortcuts at once or sending a malformed request stops polling. Only questioning responses on `inperpetuity.pad.cross` include `"query":true`. Their `nav` mask uses bit 512 for L2 (JOY_BUTTON7) and bit 128 for D-pad Right, with `down` and `drive` both false.
+
+## Manual release check
+
+Selecting **Options → Check for updates** sends `inperpetuity.update.check` with a numeric request ID. A Windows worker fetches public release metadata from a fixed GitHub endpoint over HTTPS. It uses the same tag and Windows package rules as Setup, including alpha releases. The request contains no save data, paths or IDs. The script thread returns the matching ID, tag and a bounded notes excerpt or an error via `inperpetuity.update.result`. Checks never install anything. The plugin can unload without waiting for the network.
+
+Build tests use a local fixture. To exercise the public endpoint separately, run `build\release-tests.exe --check-public-release` from the repository root. No game or installer is required.
 
 ## InPerpetuityBank
 

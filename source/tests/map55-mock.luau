@@ -2958,7 +2958,10 @@ local view,draw=nil,Interface.draw
 Interface.draw=function(ui,v) view=v draw(ui,v) end
 -- Every site is discovered here so the map and family menus can be exercised
 -- in full. Fog-of-war behavior is covered by discovery.luau.
+-- Every site is treated as known for this UI pass; strict fog-of-war behavior
+-- is covered by discovery.luau.
 for i,site in ipairs(World.sites) do if not site.retired then S.discover(w,i) end end
+S.known=function(world,i) return world.bases[i]~=nil and not World.sites[i].retired end
 local function tap(k) advance(1,k) advance(1) end
 tap("F3")
 for _,tab in ipairs({1,3,4,5,6,8,9,7}) do

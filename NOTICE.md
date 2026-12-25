@@ -1,4 +1,4 @@
-# Perpetuity 0.5.12 Alpha
+# Perpetuity 0.5.16 Alpha
 
 Perpetuity is an independent, unofficial mod for offline Story Mode.
 It contains no game source code from Rockstar Games or Take-Two

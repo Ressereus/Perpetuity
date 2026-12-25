@@ -2,6 +2,7 @@
 #include "game.hpp"
 #include "support.hpp"
 #include "doors.hpp"
+#include "updates.hpp"
 
 namespace {
 using namespace inperpetuity;
@@ -60,6 +61,7 @@ void VISE_CALL onEvent(void* user,vise_str_view_t name,vise_str_view_t data) noe
 }
 
 void VISE_CALL onTick(void* user, double) noexcept {
+    updates::tick();
     support::tick();
     auto& p=*static_cast<Plugin*>(user);
     doors::tick();
@@ -84,7 +86,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         api.log(VISE_LOG_ERROR,"Perpetuity: remove the two obsolete helper plugins before loading InPerpetuity.asi.");
         return VISE_ERR_ALREADY_REGISTERED;
     }
-    if (auto rc=vise::fill_info(info,"InPerpetuity","0.5.12","Perpetuity");rc!=VISE_OK) return rc;
+    if (auto rc=vise::fill_info(info,"InPerpetuity","0.5.16","Perpetuity");rc!=VISE_OK) return rc;
     plugin.bank.host=api;
     auto rc=api.subscribe_event(inperpetuity::requestName,onEvent,&plugin,&plugin.requests);
     if (rc==VISE_OK) rc=api.subscribe_event(pingName,onEvent,&plugin,&plugin.ping);
@@ -99,12 +101,14 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         plugin.stop();
         return rc;
     }
+    updates::start(api);
     api.log(VISE_LOG_INFO,"InPerpetuityBank: event bridge active, waiting for Perpetuity");
     return VISE_OK;
 }
 
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
     if (host && plugin.bank.host.get()==host) {
+        updates::stop();
         plugin.stop();
         support::stop();
     }

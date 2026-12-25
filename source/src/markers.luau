@@ -423,6 +423,11 @@ local function mapMarkers(vise,Nav,C,log,S,cfg)
         local job=kind=="Contract"
         local war,planned=kind=="War",kind=="Planned"
         local officer=if kind=="Intel" then b.head.uid else nil
+        if S and S.enabled and not S.enabled(w,"sites") and not (job or highlight or gps) then
+            remove(sites[i])
+            sites[i]=nil arrivals[i]=nil hidden[i]=nil
+            return
+        end
         local old=sites[i]
         local show=(w.options.sites and known(w,i)) or highlight or job or war or planned or officer~=nil or kind=="Objectives" or (w.claim~=nil and w.claim.site==i)
         if not show then
