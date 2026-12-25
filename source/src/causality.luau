@@ -1010,6 +1010,7 @@ function C.memoryNames(data)
             end
         end
     end
+    for k,v in pairs(C.testNames or {}) do if names[k]==nil then names[k]=v end end
     return names
 end
 
@@ -1278,6 +1279,158 @@ function C.memoryNotes(facts, ctx, opts)
         end
     end
     return out
+end
+
+-- Test lab -----------------------------------------------------------------
+-- Reserved test identities (uid range 990001..990099) must never collide
+-- with real campaign people. Real names win when the same key exists.
+C.testNames={
+    ["p990001"]="Élodie (test)",
+    ["p990002"]="François (test)",
+    ["p990003"]="Sam (test)",
+}
+C.testActions={
+    {id="favor",label="Favor",desc="Spare a person: a favor the target will remember."},
+    {id="grievance",label="Grievance",desc="A rival gang loses a front and takes offence."},
+    {id="defended",label="Front defended",desc="Hold a front with two test witnesses; watch the spreading line and News."},
+    {id="betrayal",label="Betrayal",desc="François (test) breaks trust with a target."},
+    {id="humiliation",label="Humiliation",desc="Publicly humiliate a target."},
+    {id="interrogation",label="Interrogation",desc="Question a target and obtain a lead."},
+    {id="recruitment",label="Recruitment",desc="Recruit a target into your crew."},
+    {id="loss",label="Loss",desc="A target loses someone close."},
+    {id="decision",label="Remembered decision",desc="Emit a defended fact, then a rival's attack decision caused by it."},
+    {id="pricemode",label="Price test mode",desc="Toggle the front price test scale."},
+    {id="reset",label="Reset memory",desc="Erase all campaign memory. Fronts and money are kept. Requires two presses."},
+}
+
+local function testPerson(M,opts,fallbackUid)
+    local list=if type(opts)=="table" and type(opts.realPeople)=="table" then opts.realPeople else {}
+    for _,p in ipairs(list) do
+        local uid=if type(p)=="table" then tonumber(p.uid or p.id) elseif type(p)=="number" then p else nil
+        if uid and uid>=1 and uid%1==0 then
+            local key=M.person(uid)
+            if key then return key,uid end
+        end
+    end
+    local key=M.person(fallbackUid)
+    return key,fallbackUid
+end
+
+local function testFront(opts)
+    local catalog=if type(opts)=="table" and type(opts.catalog)=="table" then opts.catalog else {}
+    local frontId=if type(opts)=="table" then opts.frontId else nil
+    if not finiteNumber(frontId) or frontId%1~=0 or not catalog[frontId] then frontId=if #catalog>0 then 1 else nil end
+    if not frontId then return nil,nil,"the front","" end
+    local row=catalog[frontId]
+    local name=if type(row)=="table" then clean(row[1]) else ""
+    local area=if type(row)=="table" then clean(row[3]) else ""
+    return frontId,name,(if name~="" then name else "the front"),area
+end
+
+-- Build one valid Memory.emit event for the test lab. opts: {M, now?,
+-- player?, rivals?, catalog?, frontId?, realPeople?}. Returns nil when Memory
+-- or a required entity is unavailable.
+function C.testEvent(kind, opts)
+    if type(opts)~="table" or type(opts.M)~="table" then return nil end
+    local M=opts.M
+    local now=if finiteNumber(opts.now) then math.clamp(math.floor(opts.now),0,1000000000) else 0
+    local player=if opts.player~=nil then tostring(opts.player) else "Crew"
+    local actorFamily=M.family(player)
+    local rivals=if type(opts.rivals)=="table" then opts.rivals else {}
+    local r1=if type(rivals[1])=="string" then rivals[1] else "Kolt"
+    local r2=if type(rivals[2])=="string" then rivals[2] else r1
+    local fam1=M.family(r1)
+    local fam2=M.family(r2) or fam1
+    local frontId,_,frontName,area=testFront(opts)
+    local frontKey=if frontId then M.place(frontId) else nil
+    local district=if area~="" then M.district(area) else nil
+    local targetKey=testPerson(M,opts,990001)
+    local favorKey=testPerson(M,opts,990003)
+    if kind=="favor" then
+        if not (actorFamily and favorKey) then return nil end
+        local e={type="favor",at=now,actor=actorFamily,target=favorKey,note="Spared your life",value=2}
+        if frontKey then e.place=frontKey end
+        if district then e.district=district end
+        return e
+    elseif kind=="grievance" then
+        if not (actorFamily and fam1 and frontKey) then return nil end
+        local e={type="grievance",at=now,actor=actorFamily,target=fam1,place=frontKey,note="Lost the front",value=-1}
+        if district then e.district=district end
+        return e
+    elseif kind=="defended" then
+        if not (actorFamily and frontKey) then return nil end
+        local e={type="defended",at=now,actor=actorFamily,target=frontKey,place=frontKey,note="Held the front",value=1}
+        if district then e.district=district end
+        local w1={person=M.person(990001),trait="Loyal",loyalty=3}
+        local w2={person=M.person(990002),trait="Hotheaded",loyalty=2}
+        if not (w1.person and w2.person) then return nil end
+        if fam1 then w1.family=fam1 end
+        if fam2 then w2.family=fam2 end
+        if district then w1.district=district w2.district=district end
+        e.witnesses={w1,w2}
+        return e
+    elseif kind=="betrayal" then
+        local actor=M.person(990002)
+        if not (actor and targetKey) then return nil end
+        local e={type="betrayal",at=now,actor=actor,target=targetKey,note="Broke the truce",value=-2}
+        if frontKey then e.place=frontKey end
+        return e
+    elseif kind=="humiliation" then
+        if not (actorFamily and targetKey) then return nil end
+        local e={type="humiliation",at=now,actor=actorFamily,target=targetKey,note="Public humiliation",value=-1}
+        if frontKey then e.place=frontKey end
+        return e
+    elseif kind=="interrogation" then
+        if not (actorFamily and targetKey) then return nil end
+        local e={type="interrogation",at=now,actor=actorFamily,target=targetKey,note="Gave up a lead",value=-1}
+        if frontKey then e.place=frontKey end
+        return e
+    elseif kind=="recruitment" then
+        if not (actorFamily and targetKey) then return nil end
+        return {type="recruitment",at=now,actor=actorFamily,target=targetKey,note="Joined your crew",value=1}
+    elseif kind=="loss" then
+        if not targetKey then return nil end
+        return {type="loss",at=now,target=targetKey,note="Lost someone close",value=-2}
+    end
+    return nil
+end
+
+-- Build the M.recordDecision payload for the test lab, citing an existing
+-- retained fact id. The decider is the first known rival family.
+function C.testDecision(opts, causeId)
+    if type(opts)~="table" or type(opts.M)~="table" then return nil end
+    if not finiteNumber(causeId) or causeId<1 then return nil end
+    local M=opts.M
+    local rivals=if type(opts.rivals)=="table" then opts.rivals else {}
+    local r1=if type(rivals[1])=="string" then rivals[1] else "Kolt"
+    local decider=M.family(r1)
+    local frontId,_,frontName=testFront(opts)
+    local target=if frontId then M.place(frontId) else nil
+    if not (decider and target) then return nil end
+    local now=if finiteNumber(opts.now) then math.clamp(math.floor(opts.now),0,1000000000) else 0
+    local limit=if type(M.limits)=="table" and finiteNumber(M.limits.decisionText) then M.limits.decisionText else 64
+    local action="attacked your front "..frontName
+    if #action>limit then action=clip(action,limit) end
+    local effect="Attacking "..frontName.."."
+    if #effect>limit then effect=clip(effect,limit) end
+    return {at=now,decider=decider,action=action,target=target,effect=effect,causes={causeId},tone="negative"}
+end
+
+-- Fresh empty memory for the test lab reset, preserving seed and tick when
+-- supplied. Returns mem or nil, err; never mutates the old memory.
+function C.testReset(M, opts)
+    if type(M)~="table" or type(M.new)~="function" then return nil,"memory unavailable" end
+    local o=if type(opts)=="table" then opts else {}
+    local seed=if finiteNumber(o.seed) then math.clamp(math.floor(o.seed),0,2147483647) else 1
+    local tick=if finiteNumber(o.tick) then math.clamp(math.floor(o.tick),0,1000000000) else 0
+    local ok,mem,err=pcall(M.new,{seed=seed,tick=tick})
+    if not ok then return nil,tostring(mem) end
+    if not mem then return nil,err or "memory refused" end
+    if type(M.valid)=="function" then
+        local valid,why=M.valid(mem)
+        if not valid then return nil,why end
+    end
+    return mem
 end
 
 return C

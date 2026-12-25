@@ -45,7 +45,7 @@ return function(v,tabs,rect,dot,line,label,face,ink,muted,white,blue,accent,rail
         end
     end
     local x=266
-    local widths={[1]=122,[3]=82,[4]=78,[5]=98,[6]=82,[7]=106,[8]=88,[9]=98}
+    local widths={[1]=122,[3]=82,[4]=78,[5]=98,[6]=82,[7]=106,[8]=88,[9]=98,[10]=72}
     local function center(index)
         local at=266
         for _,i in ipairs(order) do

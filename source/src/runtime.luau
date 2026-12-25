@@ -8,6 +8,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     S.storyApi=vise.story
     Display.useGroups(C.groups)
     local function log(text) vise.log("[Perpetuity] "..tostring(text)) end
+    if Fronts.setTestMode then pcall(Fronts.setTestMode,cfg.testMode~=false) end
     local function handle(h) return type(h)=="string" and #h==16 and h~=string.rep("\0",16) end
     local errors={}
     local function call(name,sig,...)
@@ -44,6 +45,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local ui={choice=0,mail=1,filter=1,order=1,family=1,rank=1,person=1,open=false,tab=1,option=1,fam=1,feed=1,gamepad=false}
     ui.updates=components.options.updates(vise)
     local defaults=table.clone(ui)
+    ui.testlab={choice=1}
     local blockGame,guardKeys=ControlPass(vise,log)
     local padInput=Controller(vise.input,cfg,call,log,vise.events)
     local operations={}
@@ -132,6 +134,126 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             end
         end
         return memoryNotesFor(facts,limit)
+    end
+    local function testActions()
+        if CausalityBook and type(CausalityBook.testActions)=="table" then return CausalityBook.testActions end
+        return {}
+    end
+    local function testLabOpts()
+        local people={}
+        if type(w.crew)=="table" and type(w.crew[1])=="table" then
+            local p=w.crew[1]
+            if type(p.uid)=="number" and p.uid>0 then people[#people+1]={uid=p.uid,name=p.name or "Crew member"} end
+        end
+        for _,row in ipairs(rt.actors or {}) do
+            local id=row.identity
+            if type(id)=="table" and type(id.uid)=="number" and id.uid>0 then
+                people[#people+1]={uid=id.uid,name=id.name or "Actor"}
+            end
+        end
+        if type(w.bases)=="table" and type(w.bases[1])=="table" and type(w.bases[1].head)=="table" then
+            local h=w.bases[1].head
+            if type(h.uid)=="number" and h.uid>0 then people[#people+1]={uid=h.uid,name=h.name or "Officer"} end
+        end
+        local frontId=1
+        if type(w.fronts)=="table" and type(w.fronts.owned)=="table" then
+            local id=next(w.fronts.owned)
+            if type(id)=="number" and Fronts.catalog and Fronts.catalog[id] then frontId=id end
+        end
+        return {M=MemoryBook.memory,now=w.t,player=CREW,rivals=C.rivals,catalog=Fronts.catalog,frontId=frontId,realPeople=people}
+    end
+    local function runTestAction(actionId,save)
+        local lab=ui.testlab or {choice=1}
+        ui.testlab=lab
+        if actionId~="reset" then lab.confirmReset=nil end
+        if not (MemoryBook and CausalityBook and w and w.memory) then
+            lab.msg="Campaign memory is unavailable." lab.good=false
+            return false
+        end
+        local M=MemoryBook.memory
+        if actionId=="pricemode" then
+            if not Fronts.setTestMode then
+                lab.msg="Price test mode is unavailable in this build." lab.good=false
+                return false
+            end
+            local ok,state=pcall(Fronts.setTestMode,not (Fronts.testMode==true))
+            if not ok then
+                lab.msg="Could not toggle price test mode: "..tostring(state) lab.good=false
+                return false
+            end
+            local on=if type(state)=="boolean" then state else Fronts.testMode==true
+            cfg.testMode=on
+            lab.msg=if on then "Price test mode ON - prices divided by 1000." else "Price test mode OFF - normal prices."
+            lab.good=on
+            log("Testlab price mode "..(if on then "ON" else "OFF"))
+            return true
+        end
+        if actionId=="reset" then
+            if not lab.confirmReset or w.t>lab.confirmReset then
+                lab.confirmReset=w.t+5
+                lab.msg="Press again to erase ALL campaign memory. Fronts and money are kept."
+                lab.good=false
+                return true
+            end
+            lab.confirmReset=nil
+            local mem,err=CausalityBook.testReset(M,{seed=w.memory.seed or w.rng,tick=w.memory.tick or 0})
+            if not mem then
+                lab.msg="Memory reset failed: "..tostring(err) lab.good=false
+                return false
+            end
+            w.memory=mem
+            rt.memorySeen={} rt.decisionSeen={}
+            if save then save() end
+            lab.msg="Campaign memory reset. Fronts and money were kept."
+            lab.good=true
+            log("Testlab memory reset")
+            return true
+        end
+        local opts=testLabOpts()
+        local function emitFact(kind)
+            local okEmit,event=pcall(CausalityBook.testEvent,kind,opts)
+            if not okEmit or not event then return nil,if not okEmit then tostring(event) else "unavailable" end
+            local ok,id,err=pcall(M.emit,w.memory,event)
+            if not ok then return nil,tostring(id) end
+            if not id then return nil,tostring(err or "emission refused") end
+            return id
+        end
+        if actionId=="decision" then
+            local factId,err=emitFact("defended")
+            if not factId then
+                lab.msg="Could not emit the test fact: "..tostring(err) lab.good=false
+                return false
+            end
+            local okDec,decision=pcall(CausalityBook.testDecision,opts,factId)
+            if not okDec or not decision then
+                lab.msg="Test fact emitted, but the decision is unavailable." lab.good=false
+                return false
+            end
+            local okRec,id,recErr=pcall(M.recordDecision,w.memory,decision)
+            if not okRec then
+                lab.msg="Test fact emitted, decision error: "..tostring(id) lab.good=false
+                return false
+            end
+            if not id then
+                lab.msg="Test fact emitted, decision refused: "..tostring(recErr) lab.good=false
+                return false
+            end
+            if save then save() end
+            lab.msg="Emitted: front defended (fact #"..tostring(factId)..") and decision "..tostring(id).."."
+            lab.good=true
+            log("Testlab emitted defended #"..tostring(factId).." and decision "..tostring(id))
+            return true
+        end
+        local id,err=emitFact(actionId)
+        if not id then
+            lab.msg="Could not emit "..tostring(actionId)..": "..tostring(err) lab.good=false
+            return false
+        end
+        if save then save() end
+        lab.msg="Emitted: "..tostring(actionId).." (fact #"..tostring(id)..")."
+        lab.good=true
+        log("Testlab emitted "..tostring(actionId).." #"..tostring(id))
+        return true
     end
     local function recordMemoryArticle(fact,report)
         if not (fact and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
@@ -2284,7 +2406,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         if delta~=0 then
             ui.previous=ui.tab ui.slide=0
         else ui.slide=1 end
-        ui.ops=1 ui.timeline=nil ui.returnStory=nil ui.sorted=nil ui.routeWarning=nil ui.money=nil ui.reviewing=nil ui.pane=nil ui.scroll=nil ui.fronts=nil
+        ui.ops=1 ui.timeline=nil ui.returnStory=nil ui.sorted=nil ui.routeWarning=nil ui.money=nil ui.reviewing=nil ui.pane=nil ui.scroll=nil ui.fronts=nil ui.testlab=nil
         local ix=table.find(Display.order,ui.tab) or 1
         ui.tab=Display.order[(ix-1+delta)%#Display.order+1]
         ui.confirm=nil ui.cancel=nil ui.branch=nil ui.fam=nil ui.owner=CREW ui.treeFocus=nil ui.familySite=nil
@@ -2688,6 +2810,20 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             local padButton=padInput.labels().filter or "X"
             local outcome=Fronts.input(ui,w,S,C,rt,dx,dy,enter,save,call,pressed("F",padButton))
             if outcome then defendFeedback(outcome) end
+        elseif ui.tab==10 then
+            local lab=ui.testlab or {choice=1}
+            ui.testlab=lab
+            local actions=testActions()
+            if #actions>0 then
+                lab.choice=math.clamp(lab.choice or 1,1,#actions)
+                if dy~=0 then
+                    lab.choice=(lab.choice-1+dy)%#actions+1
+                    lab.msg=nil lab.good=nil lab.confirmReset=nil
+                elseif enter then
+                    local action=actions[lab.choice]
+                    if action then runTestAction(action.id,save) end
+                end
+            end
         elseif ui.tab==7 then
             components.options.input(ui,dy,dx,enter,padInput,C,action)
         elseif ui.tab==5 then
@@ -3091,6 +3227,18 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
             ui.padFilterGlyph=padLabels.askGlyph or "square"
             Fronts.view(v,ui,w,S,C,rt,cfg)
             return v
+        elseif v.tab==10 then
+            local actions=testActions()
+            local lab=ui.testlab or {choice=1}
+            ui.testlab=lab
+            lab.choice=math.clamp(lab.choice or 1,1,math.max(1,#actions))
+            local rows={}
+            for _,a in ipairs(actions) do rows[#rows+1]={id=a.id,label=a.label,desc=a.desc or ""} end
+            v.testlab={title="Tests",rows=rows,choice=lab.choice,msg=lab.msg,good=lab.good,
+                intro="Trigger real memory events to check toasts, News and menu notes. Each test emits a real fact into campaign memory.",
+                mode=Fronts.testMode==true,scale=Fronts.testScale or 1000}
+            v.nav="Action" v.primary="Run" v.back="Close"
+            return v
         elseif ui.raidOrder then
             components.orders.view(v,ui.raidOrder,w,S,C,rt,dist)
         elseif v.tab==4 and not ui.fam then
@@ -3464,6 +3612,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         search=openSearch()
         raid,accompany,standDown,residents=content.raid(C,NPC,rt,walkable,register,exists,dead,log,call)
         ui=table.clone(defaults)
+        ui.testlab={choice=1}
         w,journal,people=nil,nil,nil
         S.guard=nil S.displayName=nil S.trusted=nil
         S.onPromotion=nil S.onRecruit=nil S.stillHere=nil S.onDisplaced=nil S.defer=nil

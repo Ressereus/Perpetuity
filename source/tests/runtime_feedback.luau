@@ -77,7 +77,10 @@ test("memoryNames resolves player, gangs, places, districts and people",function
     assert(names.p42=="Élodie" and names.p43=="François" and names.p1=="You")
     assert(names.p50=="Marco" and names.p51=="Chloé" and names.p52=="Renée" and names.p7=="Zoë")
     -- Missing / malformed data never throws and never invents a name.
-    assert(next(C.memoryNames(nil))==nil and next(C.memoryNames({}))==nil)
+    local empty=C.memoryNames(nil)
+    assert(next(empty)==nil)
+    local emptyTable=C.memoryNames({})
+    assert(emptyTable.p42==nil and emptyTable.l1==nil and emptyTable.p990002=="François (test)")
     local bad=C.memoryNames({player="Crew",groups="no",catalog={{}},rows={{identity={uid=-1,name="Ghost"}}},people={{uid=0,name="Zero"}}})
     assert(bad.fCrew=="You" and bad.p0==nil)
 end)

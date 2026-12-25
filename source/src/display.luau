@@ -43,10 +43,10 @@ local function mentions(s)
     if hits and #hits>1 then table.sort(hits,function(a,b) return a[1]<b[1] end) end
     return hits
 end
-local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living"}
+local tabs={[1]="Contracts",[3]="Crew",[4]="Map",[5]="People",[6]="News",[7]="Options",[8]="Fronts",[9]="Living",[10]="Tests"}
 local categories={"All","Gang members","Civilians","Animals","Dead","Rivals"}
 local categoryWidths={65,161,109,107,81,122}
-Display.order={1,3,4,5,6,8,9,7}
+Display.order={1,3,4,5,6,8,9,10,7}
 Display.tabCount=#Display.order
 Display.noticeCount=4
 local portrait={}
@@ -643,6 +643,42 @@ function Display.draw(ui,v,angle)
         end
         return content.inbox(v,portrait,rect,dot,line,label,paragraph,face,width,rail,listRow,
             white,body,muted,ink,panel,tile,rule,focusBlue,pink,mint,gold,red,scale,drawContact)
+    end
+    if v.testlab then
+        local t=v.testlab
+        local rows=t.rows or {}
+        local choice=math.clamp(t.choice or 1,1,math.max(1,#rows))
+        label(t.title or "Tests",50,137,299,white,heading(32))
+        paragraph(t.intro or "",50,182,594,body,small,24,3)
+        for i,r in ipairs(rows) do
+            local y=270+(i-1)*43
+            local active=listRow(i,choice,y,594,38)
+            label(r.label or r.id or "Test",66,y+8,562,if active and not v.tabs then white else body,face(21,true))
+        end
+        line(707,140,1387,140,rule)
+        local sel=rows[choice]
+        if sel then
+            label("Test action",852,150,534,pink,face(20,true))
+            label(sel.label or sel.id or "Test",852,182,534,white,face(30,true))
+            paragraph(sel.desc or "",852,228,534,body,small,26,4)
+        else
+            label("No test actions available.",852,182,534,muted,normal)
+        end
+        line(707,360,1387,360,rule)
+        label("Price test mode",852,378,534,muted,face(20,true))
+        local on=t.mode==true
+        label(if on then "Test mode: ON - prices divided by "..tostring(t.scale or 1000) else "Test mode: OFF - normal prices",852,410,534,if on then gold else body,face(22,true))
+        paragraph("Front prices and payouts use the test scale while ON.",852,445,534,muted,small,24,2)
+        line(707,512,1387,512,rule)
+        label("Last result",852,530,534,muted,face(20,true))
+        local msg=t.msg
+        local tone=muted
+        if msg then
+            if t.good then tone=mint else tone=red end
+        end
+        paragraph(msg or "Choose a test action and press Enter.",852,562,534,tone,face(21,true),27,4)
+        paragraph("Test facts are real Memory facts. Reset erases all campaign memory, not fronts or money.",852,700,534,muted,small,23,3)
+        return
     end
     local function affiliation(p)
         return if p.role=="Police officer" then p.role else p.group.."    /    "..p.role
