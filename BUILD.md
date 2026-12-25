@@ -14,6 +14,12 @@ The build packages the Luau modules, compiles the native plugin, runs its bank, 
 
     luau source/tests/contracts.luau   # module boundaries and public surfaces
     luau source/tests/golden.luau      # 30-day golden, save round-trip, invariants
+    luau source/tests/memory.luau      # typed memory bus, rings, witness propagation
+    luau source/tests/memory-campaign.luau  # campaign tick, save/restore, migration
+    luau source/tests/memory-decision.luau  # memory-weighted gang attacks
+    luau source/tests/causality.luau   # player-readable causal feedback
+    luau source/tests/causality_memory.luau  # real Memory reports to player lines
+    luau source/tests/runtime_feedback.luau  # defended fact, witnesses, toast/rumor anti-spam
     luau source/tests/Run.luau         # campaign regression suite
     luau source/tests/fronts.luau      # standalone fronts simulation and interface
 
@@ -39,6 +45,7 @@ The installer checks the most recent 30 public releases for the highest numeric 
 
 - [Luau modules](source/src) cover gameplay, menus, contracts and the simulation. [The packager](source/build.cjs) enforces the VISE script size limit.
 - [Luau module contracts](source/CONTRACTS.md) list every packaged library, its dependencies and its public surface. [The machine-readable manifest](source/contracts.cjs) is consumed by the packager; [the contract tests](source/tests/contracts.luau) exercise it.
+- [Memory feedback design](source/MEMORY_FEEDBACK.md) documents the player-readable causal feedback: what is shown for a direct fact, a named witness account, an unconfirmed rumor and a motivated decision, and where the runtime consumes it.
 - [Art and audio](source/art) contain the portrait, fonts and sound cues.
 - [Native plugin](native/README.md) covers story slots, input fallback and the payment adapter.
 - [Installer](installer) contains the Windows installer and baseline file manifest.
