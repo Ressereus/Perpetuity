@@ -800,7 +800,7 @@ end
 local function recipientPhrase(names,total)
     if total<=0 or #names==0 then return "Unconfirmed; no recipient was named." end
     local items={}
-    local shown=math.min(#names,3)
+    local shown=math.min(#names,4)
     for i=1,shown do items[#items+1]=names[i] end
     local extra=total-shown
     if extra>0 then items[#items+1]=extra..(if extra==1 then " other" else " others") end
@@ -1094,6 +1094,81 @@ function C.defendFact(outcome, rows, opts)
     if district then event.district=district end
     if #witnesses>0 then event.witnesses=witnesses end
     return event
+end
+
+-- Build one persistent News article for a defended fact and its deliveries.
+-- fact: real Memory fact (settled or pending); report: optional real settle
+-- entries (all entries for this fact are selected). ctx: presenter context
+-- with names; opts: {time?, world?}. Returns nil for a non-defended fact.
+function C.newsArticle(fact, report, ctx, opts)
+    if type(fact)~="table" then return nil end
+    local normalized=if fact.kind~=nil then fact else C.fromMemory(fact)
+    if type(normalized)~="table" or normalized.kind~="defended" then return nil end
+    local base=normalizeContext(ctx)
+    local channel="chronicle"
+    base.channel=channel
+    base.limits=limits[channel]
+    local direct=C.fact(normalized,base)
+    local entries={}
+    if type(report)=="table" and #report>0 then
+        for _,entry in ipairs(report) do
+            if type(entry)=="table" and (entry.fact==fact.id or tostring(entry.fact)==tostring(fact.id)) then
+                entries[#entries+1]=entry
+            end
+        end
+    end
+    if #entries==0 and type(fact.deliveries)=="table" then
+        for _,d in ipairs(fact.deliveries) do
+            if type(d)=="table" then
+                local confirmed=d.channel=="target" or d.channel=="place"
+                entries[#entries+1]={fact=fact.id,type=fact.type,at=fact.at,actor=fact.actor,target=fact.target,
+                    place=fact.place,district=fact.district,value=fact.value,note=fact.note,cause=fact.cause,
+                    settled=fact.settled,to=d.to,via=d.via,channel=d.channel,confirmed=confirmed,rumor=not confirmed}
+            end
+        end
+    end
+    local spread
+    if #entries>0 then
+        local lines=C.select(entries,base,{max=2})
+        for _,line in ipairs(lines) do
+            if line.tone=="rumour" then spread=line break end
+        end
+    end
+    local body=direct.body
+    local reason=direct.reason
+    if spread then
+        body=body.." "..spread.body
+        reason=reason.." "..spread.reason
+    end
+    local placeName=lookupName(fact.target,base)
+    local headlineRaw=if placeName then direct.title.." at "..placeName else direct.title
+    local lim=limits.news
+    local headline=fit(headlineRaw,lim.title,"Front defended")
+    local articleBody=fit(body,lim.body,direct.body)
+    local articleReason=fit(reason,lim.reason,direct.reason)
+    local parents={tostring(fact.id)}
+    local cause=idText(fact.cause)
+    if cause and cause~=parents[1] then parents[#parents+1]=cause end
+    local time=if type(opts)=="table" and finiteNumber(opts.time) then math.floor(opts.time)
+        elseif finiteNumber(fact.at) then math.floor(fact.at) else 0
+    local world=if type(opts)=="table" and finiteNumber(opts.world) then math.floor(opts.world) else nil
+    local article={
+        who="Front defended",
+        headline=headline,
+        text=articleBody,
+        context="Why: "..articleReason,
+        place=placeName,
+        time=time,
+        tone=direct.tone,
+        count=#entries,
+        parents=parents,
+        cause=fact.cause,
+        eventId=fact.id,
+        dedup="news|"..tostring(normalized.kind).."|"..tostring(fact.id),
+        memoryTrace=true,
+    }
+    if world then article.world=world end
+    return article
 end
 
 return C

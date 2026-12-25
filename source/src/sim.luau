@@ -67,7 +67,8 @@ local function campaign(C, cfg)
         Execution="Captives",Deal="Exchanges",Wounded="Survivors",Defection="Defections",Informant="Sources",
         DriveBy="Drive-by shootings",Skirmish="Street clashes",
         Meeting="Meetings",Reprisal="Reprisals",Wire="Street report",Reunion="Familiar faces",
-        Weather="Weather",Search="Police",Fire="Fire watch",Wildlife="Wildlife"}
+        Weather="Weather",Search="Police",Fire="Fire watch",Wildlife="Wildlife",
+        ["Front defended"]="Front defense"}
     function S.public(e)
         return topics[e.who] and not e.text:find("Get close",1,true) and not e.text:find("up ahead",1,true)
     end
@@ -141,6 +142,59 @@ local function campaign(C, cfg)
         w.seq += 1
         table.insert(w.feed, 1, {who=from, text=body, time=math.floor(w.t),signal=signal})
         if #w.feed > 22 then table.remove(w.feed) end
+    end
+    -- Persistent causal traces live in w.news (saved as worldNews by the
+    -- runtime). One article per source fact, updated in place when more
+    -- deliveries settle; never pushed through w.feed/S.say.
+    local function causalCopy(e)
+        local out=table.clone(e)
+        if type(e.parents)=="table" then out.parents=table.clone(e.parents) end
+        return out
+    end
+    local function sameCausal(a,b)
+        if type(a)~="table" or type(b)~="table" then return false end
+        if a.dedup~=nil and b.dedup~=nil and a.dedup==b.dedup then return true end
+        return a.memoryTrace==true and b.memoryTrace==true and a.who=="Front defended" and b.who=="Front defended"
+            and a.eventId~=nil and b.eventId~=nil and tostring(a.eventId)==tostring(b.eventId)
+    end
+    function S.recordCausalArticle(w, article)
+        if type(w)~="table" or type(article)~="table" or not enabled(w,"news") then return nil end
+        if type(w.news)~="table" then w.news={} end
+        for _,e in ipairs(w.news) do
+            if sameCausal(e,article) then
+                for k,v in pairs(article) do
+                    if type(v)~="table" then e[k]=v end
+                end
+                if type(article.parents)=="table" then e.parents=table.clone(article.parents) end
+                return e,false
+            end
+        end
+        local entry=causalCopy(article)
+        S.fileReport(w,entry)
+        return entry,true
+    end
+    -- Mail.storage keeps a small causalNews backup because w.news is saved
+    -- separately by the runtime. Merge it back on load without duplicating.
+    function S.rehydrateCausalNews(w)
+        if type(w)~="table" or type(w.causalNews)~="table" then return 0 end
+        if type(w.news)~="table" then w.news={} end
+        local added=0
+        for i=#w.causalNews,1,-1 do
+            local e=w.causalNews[i]
+            if type(e)=="table" then
+                local exists=false
+                for _,old in ipairs(w.news) do
+                    if sameCausal(old,e) then exists=true break end
+                end
+                if not exists then
+                    table.insert(w.news,1,causalCopy(e))
+                    added+=1
+                end
+            end
+        end
+        while #w.news>100 do table.remove(w.news) end
+        w.causalNews=nil
+        return added
     end
 
     -- Campaign IDs survive despawns. Ordinary members get an ID on encounter.

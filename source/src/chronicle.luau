@@ -292,12 +292,20 @@ return function(C,S)
             and newer.world and e.world and newer.world-e.world<3600
     end
     function N.edition(news)
-        local picked,sites,people,skipped={},{},{},{}
+        local picked,sites,people,skipped,traces={},{},{},{},{}
         for _,e in ipairs(news) do
             local k=e.who
             if not S.public(e) or e.brief or routine[k] then continue end
             if k=="Wire" and e.text:find(" finished the meeting.",1,true) then continue end
             if k=="Dispute" and e.text:find(" moving on ",1,true) then continue end
+            if e.memoryTrace or e.causal then
+                local key=if e.dedup~=nil then tostring(e.dedup)
+                    elseif e.eventId~=nil then tostring(e.eventId) else e
+                if traces[key] then continue end
+                traces[key]=true
+                table.insert(picked,e)
+                continue
+            end
             local site=sites[e.place]
             if (k=="Death" or k=="Injury") and e.actor and sameIncident(site,e) and site.former==e.actor then continue end
             local index=if personal[k] then people else sites

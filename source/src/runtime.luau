@@ -104,6 +104,16 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
     local function memoryContext(channel)
         return {channel=channel,names=memoryNames()}
     end
+    local function recordDefendedArticle(fact,report)
+        if not (fact and CausalityBook and CausalityBook.newsArticle and S.recordCausalArticle) then return end
+        local ok,article=pcall(CausalityBook.newsArticle,fact,report,{channel="news",names=memoryNames()},{time=w.t,world=w.world})
+        if not ok then log("Memory chronicle skipped: "..tostring(article)) return end
+        if not article then return end
+        local okSave,saved,isNew=pcall(S.recordCausalArticle,w,article)
+        if not okSave then log("Memory chronicle failed: "..tostring(saved)) return end
+        if saved then rt.newsWritten=nil end
+        if isNew and saved then log("Memory chronicle #"..tostring(fact.id).." / "..tostring(saved.place or "front")) end
+    end
     local function defendFeedback(outcome)
         if not (MemoryBook and CausalityBook and outcome and outcome.action=="Defend" and outcome.ok) then return end
         local M=MemoryBook.memory
@@ -120,8 +130,9 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         local row=Fronts.catalog and Fronts.catalog[outcome.id]
         local frontName=if row then tostring(row[1]) else "front"
         log("Memory defended #"..tostring(id).." / "..frontName.." / "..witnessCount.." witnesses")
+        local fact
         local okLine,line=pcall(function()
-            local fact=M.get(w.memory,id) or {id=id,type="defended",at=event.at,actor=event.actor,target=event.target,
+            fact=M.get(w.memory,id) or {id=id,type="defended",at=event.at,actor=event.actor,target=event.target,
                 place=event.place,district=event.district,value=0,witnesses=event.witnesses or {}}
             return CausalityBook.fact(CausalityBook.fromMemory(fact),memoryContext("toast"))
         end)
@@ -131,6 +142,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         -- The confirmed delivery for this fact would repeat the direct toast:
         -- remember its stable key so the next settle only adds the spreading line.
         rt.memorySeen["report|"..tostring(id).."|"..tostring(event.target).."|true"]=true
+        recordDefendedArticle(fact,nil)
     end
     -- VISE rewrites the shared file per key. Only defer secondary writes
     -- on routine saves. Explicit commits and slot transitions drain them.
@@ -182,6 +194,7 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
         Mail.init(w)
         local read,news=pcall(storage.get,"worldNews")
         w.news=if value and read and type(news)=="table" then news elseif enabled(w,"news") then table.clone(w.feed) else {}
+        if S.rehydrateCausalNews then S.rehydrateCausalNews(w) end
         Notices.reset(w,rt)
         if vise.story and vise.story.flow_refresh then pcall(vise.story.flow_refresh) end
         if w.job then
@@ -3639,6 +3652,22 @@ local function launch(vise,C,cfg,S,Display,Nav,NPC,Input,GameKit)
                     if line.tone=="rumour" then rumors+=1 end
                 end
                 log("Memory feedback: "..#lines.." toast(s), "..rumors.." rumor(s)")
+            end
+            if CausalityBook.newsArticle and S.recordCausalArticle and MemoryBook then
+                local groups,order={},{}
+                for _,entry in ipairs(memoryReport) do
+                    if type(entry)=="table" and entry.type=="defended" then
+                        local key=tostring(entry.fact)
+                        if not groups[key] then groups[key]={} order[#order+1]=key end
+                        table.insert(groups[key],entry)
+                    end
+                end
+                local M=MemoryBook.memory
+                for _,key in ipairs(order) do
+                    local entries=groups[key]
+                    local fact=M and w.memory and M.get(w.memory,entries[1].fact)
+                    if fact then recordDefendedArticle(fact,entries) end
+                end
             end
         end
         -- Leave the game compound dormant while the population index is still probing.

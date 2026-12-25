@@ -203,7 +203,7 @@ test("Selection collapses deliveries into one confirmed line and one spreading l
     assert(spread.id=="spread:1" and spread.kind=="report" and spread.tone=="rumour" and spread.confirmed==false)
     assert(spread.title=="Word is spreading")
     assert(spread.body=="Élodie and François are spreading the word that you defended Vespucci Arcade.")
-    assert(spread.reason=="Unconfirmed; reaching Kolt, Vice City, S4S and 1 other.")
+    assert(spread.reason=="Unconfirmed; reaching Kolt, Vice City, S4S and Downtown.")
     assert(spread.count==4 and spread.dedup=="spread|1" and #spread.parents==1 and spread.parents[1]=="1")
     assert(#spread.body<=88 and #spread.reason<=64,"spreading line fits the toast budget")
     -- A tighter budget keeps the immediate confirmed fact only.

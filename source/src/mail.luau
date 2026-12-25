@@ -35,6 +35,26 @@ end
 function Mail.snapshot(w)
     local out=table.clone(w)
     out.news=nil
+    out.causalNews=nil
+    -- w.news is saved under its own worldNews key. Keep a small bounded
+    -- backup of persistent causal traces in the campaign snapshot so a
+    -- restore can still rehydrate them if that secondary write is missing.
+    if type(w.news)=="table" then
+        local causal,seen={},{}
+        for _,e in ipairs(w.news) do
+            if type(e)=="table" and e.memoryTrace then
+                local key=if e.dedup~=nil then tostring(e.dedup) elseif e.eventId~=nil then tostring(e.eventId) else nil
+                if key==nil or not seen[key] then
+                    if key then seen[key]=true end
+                    local copy=table.clone(e)
+                    if type(e.parents)=="table" then copy.parents=table.clone(e.parents) end
+                    causal[#causal+1]=copy
+                    if #causal>=12 then break end
+                end
+            end
+        end
+        if #causal>0 then out.causalNews=causal end
+    end
     out.letters=nil
     if out.oldMail and #out.oldMail==0 then out.oldMail=nil end
     -- History is stored independently. Keep a short fallback for 0.1.2 readers.
