@@ -51,16 +51,16 @@ simulation fields:
   `testMode`.
 
 Catalogue rows are `{name, kind, area, x, y, z, price[, unavailable[, protected]]}`.
-`unavailable=true` keeps a shop listed but not for sale. Automotive fronts are
-never open to attack or takeover: `Pay 'n' Spray`, `Car Wash`/`CarWash`,
-`Car Rental` and every `* Mod Shop` kind (cars and bikes, including Racing,
-Chopper and Donk Mod Shop). They remain ordinary buyable, ownable and sellable
-fronts. `F.attackable(id)` is false for them, `F.attackGang` refuses, the
-Market panel shows "Not open to attack", and `F.daily` excludes them from both
-player-front raids and gang-versus-gang takeovers. The optional 9th catalogue
-field `protected=true` can also mark an individual front explicitly; the four
-mod shops added on 2026-12-26 carry it in addition to the kind rule. Gas
-stations are not part of this protection rule.
+`unavailable=true` keeps a shop listed but not for sale. These fronts are
+never open to attack or takeover: `Pay 'n' Spray`, `Car Rental` and every
+`* Mod Shop` kind (cars and bikes, including Racing, Chopper and Donk Mod
+Shop). They remain ordinary buyable, ownable and sellable fronts.
+`F.attackable(id)` is false for them, `F.attackGang` refuses, the Market panel
+shows "Not open to attack", and `F.daily` excludes them from both player-front
+raids and gang-versus-gang takeovers. The optional 9th catalogue field
+`protected=true` can also mark an individual front explicitly; the four mod
+shops added on 2026-12-26 carry it in addition to the kind rule. **Car washes
+(`Car Wash`/`CarWash`) and gas stations remain attackable.**
 
 The interface adds the bank bridge, purchases and sales, guards, attacks,
 menus, pins, notices, save wiping and native door leases. It returns the same
