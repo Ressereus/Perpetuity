@@ -19,6 +19,13 @@ local THEFT=.25
 local GUARD_COST=5000
 local GUARD_WAGE=150
 local MAX_LEVEL=3
+-- Security is a fixed, three-step investment independent of the purchase
+-- price: each level adds one defense point and cuts the share stolen when
+-- this front is raided. Guards remain the cheap upfront defense option.
+local SECURITY_COST={8000,18000,35000}
+local SECURITY_UPKEEP={35,70,130}
+local SECURITY_THEFT={.20,.15,.10}
+local SECURITY_NAMES={"Alarm system","Camera monitoring","Reinforced vault"}
 local DEFENSE={Bank=4,Club=3,CarWash=2,Jewelry=2,Pawn=2}
 F.cashCap=CASH_CAP
 F.sellShare=SELL_SHARE
@@ -28,6 +35,10 @@ F.startFunds=START_FUNDS
 F.theftShare=THEFT
 F.guardCost=GUARD_COST
 F.guardWage=GUARD_WAGE
+F.securityCosts=SECURITY_COST
+F.securityUpkeep=SECURITY_UPKEEP
+F.securityTheft=SECURITY_THEFT
+F.securityNames=SECURITY_NAMES
 F.bankBucket=BANK
 F.maxLevel=MAX_LEVEL
 F.testScale=1000
@@ -51,7 +62,7 @@ local KINDS={
     Pawn={label="Pawn shop",rate=7,fee=18},
     Jewelry={label="Jewelry store",rate=8,fee=16},
     CarWash={label="Car wash",rate=10,fee=15},
-    Club={label="Strip club",rate=20,fee=16,trade=150},
+    Club={label="Strip club",rate=20,fee=16,trade=1500},
     ["Bar"]={label="Bar",rate=6,fee=18},
     ["Barbershop"]={label="Barbershop",rate=4,fee=22},
     ["Car Rental"]={label="Car rental",rate=7,fee=17},
@@ -353,13 +364,19 @@ end
 function F.attackCost(id)
     return 5000+math.floor(PROPS[id][7]*.02)
 end
+-- Cost of the next security level, given the current level (0..2).
+-- Fixed prices: an alarm costs the same for a thrift store and for the bank.
 function F.securityCost(id,level)
-    local factor=.18
-    if level==0 then factor=.05 elseif level==1 then factor=.10 end
-    return math.floor(PROPS[id][7]*factor)
+    return SECURITY_COST[(level or 0)+1]
 end
 function F.upkeepOf(id,g,s)
-    return math.floor(PROPS[id][7]/2000)+g*GUARD_WAGE+s*math.floor(PROPS[id][7]/5000)
+    return math.floor(PROPS[id][7]/2000)+g*GUARD_WAGE+(SECURITY_UPKEEP[s] or 0)
+end
+-- Share of the dirty stock stolen when this front is the raid target.
+-- Each security level removes five percentage points: 25, 20, 15, 10%.
+function F.theftShareAt(w,id,f)
+    local _,s=F.levels(w,id,f)
+    return SECURITY_THEFT[s] or THEFT
 end
 function F.upkeep(w,C)
     local f=F.ensure(w,C)
@@ -715,9 +732,11 @@ function F.daily(w,C,f,now,events)
                 pick-=weights[family]
                 if pick<=0 then attacker=family break end
             end
-            local stolen=F.steal(f,THEFT)
+            local share=F.theftShareAt(w,target,f)
+            local stolen=F.steal(f,share)
             f.attacks[target]={gang=attacker,deadline=now+86400,stolen=stolen}
             local text=C.groups[attacker].label.." are attacking "..PROPS[target][1].."! Defend it before noon tomorrow. "..F.money(stolen).." of dirty cash was stolen."
+            if share<THEFT then text..=" Security limited the loss to "..math.floor(share*100+.5).."% of dirty cash." end
             local info=influence[attacker]
             if info and info.bonus>0 and info.fact and info.reason then
                 local reason=info.reason

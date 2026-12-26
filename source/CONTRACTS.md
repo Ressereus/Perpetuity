@@ -38,14 +38,15 @@ simulation fields:
 - rules: `money`, `kind`, `available`, `homeRent`, `homesSummary`,
   `homeGarages`, `garagesSummary`, `garageHasCars`, `trade`, `baseCap`,
   `stock`, `ensure`, `levels`, `baseDefense`, `gangDefense`, `attackCost`,
-  `securityCost`, `upkeepOf`, `upkeep`, `defense`, `playerForce`, `protect`,
+  `securityCost`, `theftShareAt`, `upkeepOf`, `upkeep`, `defense`, `playerForce`, `protect`,
   `gangAssets`, `gangFronts`, `ownerOf`, `pick`, `relation`,
   `adjustRelation`, `valid`, `pack`, `unpack`, `steal`, `daily`, `payNoon`,
   `earn`, `lose`, `summary`, `accrue`, `noonWait`, `card`, `memoryBias`,
   `attackWeight`, `frontPrice`, `homePrice`, `garagePrice`, `frontSaleValue`,
   `homeSaleValue`, `garageSaleValue`, `setTestMode`, `testModeActive`;
 - limits and identity: `cashCap`, `sellShare`, `noonSecond`, `trickle`,
-  `startFunds`, `theftShare`, `guardCost`, `guardWage`, `bankBucket`,
+  `startFunds`, `theftShare`, `guardCost`, `guardWage`, `securityCosts`,
+  `securityUpkeep`, `securityTheft`, `securityNames`, `bankBucket`,
   `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`, `testScale`,
   `testMode`.
 
@@ -74,6 +75,44 @@ Rules for changes:
    `memoryBias`/`attackWeight` rules. Memory never changes the RNG sequence:
    with an absent, empty, packed or corrupt memory the legacy weights and the
    event text are byte-for-byte unchanged.
+
+### Guards, security, theft and club receipts
+
+Guards remain the cheap upfront defense option: up to three per front, each
+costs `$5,000` and `$150/day` and adds `+2` defense. Security is a separate
+three-level investment with fixed costs and benefits independent of the
+purchase price, so an alarm costs the same for a thrift store and for the
+private bank:
+
+| Level | Name | Install cost | Daily upkeep at this level | Defense | Share stolen if this front is raided |
+|---|---|---:|---:|---:|---:|
+| 0 | None | — | $0 | +0 | 25% |
+| 1 | Alarm system | $8,000 | $35 | +1 | 20% |
+| 2 | Camera monitoring | $18,000 | $70 | +2 | 15% |
+| 3 | Reinforced vault | $35,000 | $130 | +3 | 10% |
+
+`F.securityCost(id,currentLevel)` returns the install cost of the next level
+(`$8,000`, `$18,000`, `$35,000` for current levels `0`, `1`, `2`).
+`F.upkeepOf(id,g,s)` is `floor(price/2000) + g*$150 + securityUpkeep[s]`, with
+the cumulative daily security upkeep from the table (`$0`, `$35`, `$70`,
+`$130`). `F.defense` stays `baseDefense + g*2 + s`; each security level adds
+one defense point, each guard adds two. The existing `f.up[id]={g,s}` save
+shape is unchanged, so older campaigns keep their guard and security levels.
+
+`F.theftShareAt(w,id,f)` returns the fraction stolen from all dirty
+reservoirs and strip cash when `id` is the raid target: `25%` with no
+security, then `20%`, `15%`, `10%`. `F.daily` calls `F.steal` with that share
+for the selected target and appends a sentence to the attack event when
+security reduced the loss. `F.theftShare` remains the base `0.25` constant.
+The new public fields are `securityCosts`, `securityUpkeep`, `securityTheft`
+and `securityNames`; `frontsui.luau` aliases them explicitly.
+
+Strip clubs are the only fronts that mint dirty receipts. Their `trade`
+divisor is `1500`: Delights Cabaret (`$540,000`) adds `$360` per cycle and
+The Vault and NINE1NINE (`$840,000`) add `$560` each. All other fronts only
+launder existing dirty money. At the 20% club rate and 16% fee, a club's
+steady-state net is about `$302` or `$470` per cycle, roughly a twelve-day
+payback in game cycles rather than a money printer.
 
 ## Map markers
 

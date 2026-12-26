@@ -68,9 +68,9 @@ test("Catalogue carries clothing, shoe, salon, club and bank fronts with launder
     assert(F.kinds.Bank.rate==35 and F.kinds.Bank.fee==6)
     assert(F.catalog[idOf("Delights Cabaret")][2]=="Club")
     assert(F.catalog[idOf("Gibson Brothers Bank")][2]=="Bank")
-    assert(F.trade(idOf("Delights Cabaret"))==3600)
-    assert(F.trade(idOf("The Vault - Crosstown"))==5600)
-    assert(F.trade(idOf("NINE1NINE - Crosstown"))==5600)
+    assert(F.trade(idOf("Delights Cabaret"))==360)
+    assert(F.trade(idOf("The Vault - Crosstown"))==560)
+    assert(F.trade(idOf("NINE1NINE - Crosstown"))==560)
     assert(F.trade(idOf("Onyx Salon"))==0)
     assert(F.money(0)=="$0" and F.money(135000)=="$135,000" and F.money(10000000)=="$10,000,000")
     assert(F.cashCap==10000000 and F.sellShare==.5 and F.flush==nil)
@@ -249,16 +249,16 @@ test("Fronts work together: percentages add, fees are weighted and dirty is spli
     w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
     f.stock[1]=5000
     f.owned[idOf("RON Car Wash - Bayside")]=true -- 10% at 15%
-    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, plus $3,600 dirty receipts
+    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, plus $360 dirty receipts
     w.t=cfg.payEvery
     F.accrue(w,C,cfg)
-    -- Dirty before washing: $5,000 base + $3,600 club receipts. Total speed 30%.
-    assert(f.stock[1]==3500 and f.cash==2520)
-    assert(f.laundered==1500+1080 and f.fees==404 and f.clean==2176 and f.earned==2176)
+    -- Dirty before washing: $5,000 base + $360 club receipts. Total speed 30%.
+    assert(f.stock[1]==3500 and f.cash==252)
+    assert(f.laundered==1500+108 and f.fees==251 and f.clean==1357 and f.earned==1357)
     local s=F.summary(w,C)
-    assert(s.rate==30 and s.totalRate==30 and s.dirty==6020 and s.dirtyBase==3500 and s.dirtyTrade==2520)
+    assert(s.rate==30 and s.totalRate==30 and s.dirty==3752 and s.dirtyBase==3500 and s.dirtyTrade==252)
     assert(s.stockCap==F.baseCap(C.sites[1]) and s.avgFee>15.66 and s.avgFee<15.67)
-    assert(s.previewProcessed==math.floor(3500*.3)+math.floor(2520*.3))
+    assert(s.previewProcessed==math.floor(3500*.3)+math.floor(252*.3))
     assert(s.previewFee==math.floor(s.previewProcessed*s.avgFee/100))
     assert(s.previewNet==s.previewProcessed-s.previewFee)
 end)
@@ -266,15 +266,15 @@ end)
 test("A strip club generates dirty receipts itself and launders a share of its own trade",function()
     local w=S.new(657)
     local f=w.fronts
-    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, $3,600 receipts per cycle
+    f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, $360 receipts per cycle
     w.t=cfg.payEvery
     F.accrue(w,C,cfg)
-    -- $3,600 receipts, 20% washed = $720, fee $115, net $605, $2,880 left dirty.
-    assert(f.cash==2880 and f.laundered==720 and f.fees==115 and f.clean==605 and f.earned==605)
+    -- $360 receipts, 20% washed = $72, fee $11, net $61, $288 left dirty.
+    assert(f.cash==288 and f.laundered==72 and f.fees==11 and f.clean==61 and f.earned==61)
     w.t=2*cfg.payEvery
     F.accrue(w,C,cfg)
-    -- Add $3,600 -> $6,480; 20% = $1,296; fee $207; net $1,089.
-    assert(f.cash==5184 and f.laundered==720+1296 and f.fees==115+207 and f.clean==605+1089)
+    -- Add $360 -> $648; 20% = $129; fee $20; net $109.
+    assert(f.cash==519 and f.laundered==72+129 and f.fees==11+20 and f.clean==61+109)
     -- No base income was involved: clean money comes only from the club's own trade here.
     assert(w.pending==0 and next(f.stock)==nil)
 end)
@@ -301,9 +301,9 @@ test("Total laundering speed is capped at 100% and strip receipts are fully wash
     local s=F.summary(w,C)
     assert(s.owned==#F.catalog and s.totalRate>224 and s.rate==100)
     local receipts=F.trade(idOf("Delights Cabaret"))+F.trade(idOf("The Vault - Crosstown"))+F.trade(idOf("NINE1NINE - Crosstown"))
-    assert(receipts==14800 and f.laundered==14800 and f.cash==0)
-    local fee=math.floor(14800*s.avgFee/100)
-    assert(f.fees==fee and f.clean==14800-fee and f.earned==14800-fee)
+    assert(receipts==1480 and f.laundered==1480 and f.cash==0)
+    local fee=math.floor(1480*s.avgFee/100)
+    assert(f.fees==fee and f.clean==1480-fee and f.earned==1480-fee)
 end)
 
 test("Clean proceeds and sale money wait for noon and then join pending BuckMe exactly once",function()
@@ -493,7 +493,7 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.business.mode==1 and v.primary=="Manage")
     text=render(v,ui)
-    for _,needle in ipairs({"Your portfolio","Owned","Choose Manage to sell the front","3% of dirty stock / cycle","Laundering fee","Guards / security","Defense rating","Daily upkeep","$67 / day"}) do
+    for _,needle in ipairs({"Your portfolio","Owned","Choose Manage to sell, hire guards","3% of dirty stock / cycle","Laundering fee","Guards / security / theft","25%","Defense rating","Daily upkeep","$67 / day"}) do
         assert(text:find(needle,1,true),needle.." missing from portfolio view")
     end
     -- Enter opens the per-front action menu; Backspace cancels it.
@@ -502,7 +502,7 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     F.view(v,ui,w,S2,C,rt,cfg)
     assert(v.primary=="Choose" and v.nav=="Action" and v.back=="Cancel")
     text=render(v,ui)
-    for _,needle in ipairs({"> Sell  for $67,500 paid to bank now","Hire guard  $5,000 + $150/day","Upgrade security  $6,750 + upkeep"}) do
+    for _,needle in ipairs({"> Sell  for $67,500 paid to bank now","Hire guard  $5,000 + $150/day","Install Alarm system  $8,000 + $35/day"}) do
         assert(text:find(needle,1,true),needle.." missing from action menu")
     end
     assert(F.back(ui)==true and ui.fronts.manage==nil)
@@ -531,7 +531,7 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     local v3={tabs=false}
     F.view(v3,ui3,w2,S2,C,rt,cfg)
     local t3=render(v3,ui3)
-    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$3,600","Launders + dirty receipts"}) do
+    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$360","Launders + dirty receipts"}) do
         assert(t3:find(needle,1,true),needle.." missing from strip club view")
     end
     ui3.fronts.at=table.find(F.rows(w2,C,2),idOf("Gibson Brothers Bank"))
@@ -644,6 +644,55 @@ test("A rival attack steals a quarter of the dirty stock and locks the front for
     assert(f2.stock[1]==1000 and f2.cash==0 and f2.clean==0 and f2.laundered==0)
 end)
 
+test("Security cuts the stolen share in fixed steps and the attack reports it",function()
+    local shop=idOf("Nifty Threads Island Wear")
+    local expected={[1]={share=.20,stolen=280,stock=800,cash=320},
+                    [2]={share=.15,stolen=210,stock=850,cash=340},
+                    [3]={share=.10,stolen=140,stock=900,cash=360}}
+    for level=1,3 do
+        local w=quietWorld(720+level)
+        local f=w.fronts
+        f.owned[shop]=true
+        f.up[shop]={g=0,s=level}
+        w.bases[1].owner=C.player w.bases[1].vacantUntil=nil w.bases[1].tasks=nil
+        f.stock[1]=1000 f.cash=400
+        for _,family in ipairs(C.rivals) do f.gangFunds[family]=0 end
+        f.rng=10 -- first pick(100) is 11: attack on the player's only front
+        local events={}
+        F.daily(w,C,f,43200,events)
+        local atk=assert(f.attacks[shop])
+        local e=expected[level]
+        assert(F.theftShareAt(w,shop,f)==e.share)
+        assert(atk.stolen==e.stolen,"security level "..level.." should steal "..e.stolen)
+        assert(f.stock[1]==e.stock and f.cash==e.cash)
+        assert(events[1].text:find("Security limited the loss to "..math.floor(e.share*100+.5).."% of dirty cash.",1,true),events[1].text)
+    end
+    -- Unupgraded fronts keep the historical 25% theft.
+    local w=quietWorld(724)
+    local f=w.fronts
+    f.owned[shop]=true
+    assert(F.theftShareAt(w,shop,f)==.25)
+end)
+
+test("Security prices and upkeep are fixed, cumulative and independent of the front price",function()
+    local thrift=idOf("Nifty Threads Island Wear")
+    local bankId=idOf("Gibson Brothers Bank")
+    for _,id in ipairs({thrift,bankId}) do
+        assert(F.securityCost(id,0)==8000 and F.securityCost(id,1)==18000 and F.securityCost(id,2)==35000)
+        assert(F.securityCost(id,3)==nil)
+        for level=1,3 do assert(F.securityNames[level] and type(F.securityNames[level])=="string") end
+    end
+    assert(F.securityCosts[1]==8000 and F.securityCosts[2]==18000 and F.securityCosts[3]==35000)
+    assert(F.securityUpkeep[1]==35 and F.securityUpkeep[2]==70 and F.securityUpkeep[3]==130)
+    assert(F.securityTheft[1]==.20 and F.securityTheft[2]==.15 and F.securityTheft[3]==.10)
+    -- Thrift base upkeep is $67/day; the bank's is $600/day. Security adds the same fixed upkeep to both.
+    assert(F.upkeepOf(thrift,0,0)==67 and F.upkeepOf(thrift,0,1)==102 and F.upkeepOf(thrift,0,2)==137 and F.upkeepOf(thrift,0,3)==197)
+    assert(F.upkeepOf(bankId,0,0)==600 and F.upkeepOf(bankId,0,1)==635 and F.upkeepOf(bankId,0,2)==670 and F.upkeepOf(bankId,0,3)==730)
+    -- Guards keep their own flat price and wage.
+    assert(F.guardCost==5000 and F.guardWage==150)
+    assert(F.upkeepOf(bankId,3,3)==600+450+130)
+end)
+
 test("Defending an attacked front succeeds with enough guards and fails only once otherwise",function()
     local w=quietWorld(705)
     local f=w.fronts
@@ -728,16 +777,21 @@ test("Guards, security, daily upkeep and unpaid arrears change speed and defense
     local ok,msg=F.hireGuard(w,C,shop,b.call)
     assert(not ok and msg:find("maximum",1,true) and b.balance==before)
     assert(F.defense(w,shop)==1+3*2)
-    assert(F.buySecurity(w,C,shop,b.call)) -- $6,750
-    assert(F.buySecurity(w,C,shop,b.call)) -- $13,500
-    assert(F.buySecurity(w,C,shop,b.call)) -- $24,300
+    local beforeSecurity=b.balance
+    local installed,securityMsg=F.buySecurity(w,C,shop,b.call) -- $8,000, fixed price
+    assert(installed and b.balance==beforeSecurity-8000)
+    assert(securityMsg:find("Alarm system",1,true) and securityMsg:find("theft limited to 20%",1,true) and securityMsg:find("$35/day",1,true))
+    assert(F.buySecurity(w,C,shop,b.call)) -- $18,000
+    assert(F.buySecurity(w,C,shop,b.call)) -- $35,000
+    assert(b.balance==beforeSecurity-8000-18000-35000)
     local s1,s2=F.levels(w,shop)
     assert(s1==3 and s2==3)
+    assert(F.theftShareAt(w,shop,f)==.10)
     ok,msg=F.buySecurity(w,C,shop,b.call)
     assert(not ok and msg:find("maximum",1,true))
     assert(F.defense(w,shop)==1+6+3)
     local upkeep=F.upkeepOf(shop,3,3)
-    assert(upkeep==67+3*150+3*27 and F.upkeep(w,C)==upkeep)
+    assert(upkeep==67+3*150+130 and F.upkeep(w,C)==upkeep)
     -- Noon pays upkeep from clean due first, then pending, then credits the rest.
     f.clean=5000 w.pending=1000 f.noon=12*3600 w.world=12*3600
     local paid=F.payNoon(w,C,f,12*3600,{})

@@ -22,6 +22,9 @@ local CASH_CAP=F.cashCap
 local GUARD_COST=F.guardCost
 local GUARD_WAGE=F.guardWage
 local MAX_LEVEL=F.maxLevel
+local SECURITY_NAMES=F.securityNames
+local SECURITY_UPKEEP=F.securityUpkeep
+local THEFT=F.theftShare
 -- Pause-map and radar pins for every front, colour-coded by ownership.
 local BLIP_STYLE=0xFA79D23F
 local BLIP_COLORS={owned=0x5EF5C4,attacked=0xD52D41,rival=0xFF75BA,available=0x45C4FF}
@@ -614,7 +617,8 @@ function F.buySecurity(w,C,id,call)
     local ok,why=F.debit(call,cost)
     if not ok then return false,why end
     f.up[id]={g=g,s=s+1}
-    return true,"Security upgraded at "..PROPS[id][1].." for "..F.money(cost)..". Daily upkeep rises."
+    local theft=math.floor((F.securityTheft[s+1] or THEFT)*100+.5)
+    return true,"Installed "..SECURITY_NAMES[s+1].." at "..PROPS[id][1].." for "..F.money(cost)..". +1 defense, theft limited to "..theft.."% of dirty cash. Security upkeep: "..F.money(SECURITY_UPKEEP[s+1]).."/day."
 end
 function F.defend(w,C,id)
     local f=F.ensure(w,C)
@@ -994,7 +998,8 @@ function F.view(v,ui,w,S,C,rt,cfg)
         names=names,stocks=stocks,caps=caps,ownerNames=ownerNames,
         selEstate=selEstate,selOwnerName=selEstate and C.groups[selEstate].label or nil,
         selAvailable=if sel then F.available(sel) else true,
-        selGuards=g,selSecurity=sec,selDefense=if selOwned then F.defense(w,sel,f) elseif selEstate then F.gangDefense(sel) else (if sel then F.baseDefense(sel) else 0),
+        selGuards=g,selSecurity=sec,selTheft=if selOwned then F.theftShareAt(w,sel,f) else THEFT,
+        selDefense=if selOwned then F.defense(w,sel,f) elseif selEstate then F.gangDefense(sel) else (if sel then F.baseDefense(sel) else 0),
         selUpkeep=if selOwned then F.upkeepOf(sel,g,sec) else 0,selAttack=selAttack,
         selAttackLeft=selAttack and F.attackWait(w,selAttack) or nil,
         selAttackGang=selAttack and C.groups[selAttack.gang].label or nil,
@@ -1519,10 +1524,11 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
     end
     local receipts=F.trade(id)
     if owned then
+        local theftPct=math.floor((a.selTheft or THEFT)*100+.5)
         row(523,"Purchase price",F.money(F.frontPrice(id)),white,true)
         row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
         row(571,"Laundering fee",k.fee.."%")
-        row(595,"Guards / security",(a.selGuards or 0).." / 3   /   "..(a.selSecurity or 0).." / 3",white,true)
+        row(595,"Guards / security / theft",(a.selGuards or 0).."/3   "..(a.selSecurity or 0).."/3   "..theftPct.."%",white,true)
         row(619,"Defense rating",tostring(a.selDefense or 0)..(atk and ("   vs gang "..(a.selAttackerStrength or 0)) or ""),if atk and (a.selDefense or 0)<(a.selAttackerStrength or 0) then amber else white,true)
         row(643,"Daily upkeep",F.money(a.selUpkeep or 0).." / day",if a.arrears>0 then amber else lilac)
     elseif rival then
@@ -1554,7 +1560,10 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             if code=="Defend" then text="Defend  ("..(a.selDefense or 0).." vs gang "..(a.selAttackerStrength or 0)..")"
             elseif code=="Sell" then text="Sell  for "..F.money(F.frontSaleValue(id)).." paid to bank now"
             elseif code=="Guard" then text="Hire guard  "..F.money(GUARD_COST).." + "..F.money(GUARD_WAGE).."/day"
-            else text="Upgrade security  "..F.money(F.securityCost(id,a.selSecurity or 0)).." + upkeep" end
+            else
+                local level=a.selSecurity or 0
+                text="Install "..(SECURITY_NAMES[level+1] or "security").."  "..F.money(F.securityCost(id,level)).." + "..F.money(SECURITY_UPKEEP[level+1] or 0).."/day"
+            end
             local chosen=n==(a.choice or 1)
             label((if chosen then "> " else "  ")..text,734,686+(n-1)*22,648,if chosen then mint else lilac,if chosen then face(20,true) else sm)
         end
@@ -1570,7 +1579,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         local hint
         if owned then
             if atk then hint="This front is under attack and cannot launder until defended. Open the action menu to defend before the deadline, or sell it now to protect your money."
-            else hint="Choose Manage to sell the front, hire guards or upgrade security. Upkeep is paid every noon from clean proceeds, then pending BuckMe money." end
+            else hint="Choose Manage to sell, hire guards (+2 defense) or security (+1 defense, less theft). Upkeep is paid every noon from clean proceeds, then pending BuckMe money." end
         elseif rival then
             if a.canAttack then
                 hint="This front belongs to a rival gang. Attack it to take it over. The operation cost is paid from your bank."

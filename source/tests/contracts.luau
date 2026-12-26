@@ -27,7 +27,7 @@ local simulationFunctions={
     "money","kind","available","homeRent","homesSummary","homeGarages",
     "garagesSummary","garageHasCars","homePinLabel","garagePinLabel","trade",
     "baseCap","stock","ensure","levels","baseDefense","gangDefense",
-    "attackCost","securityCost","upkeepOf","upkeep","defense","playerForce",
+    "attackCost","securityCost","theftShareAt","upkeepOf","upkeep","defense","playerForce",
     "protect","gangAssets","gangFronts","ownerOf","pick","relation",
     "adjustRelation","valid","pack","unpack","steal","daily","payNoon","earn",
     "lose","summary","accrue","noonWait","card","memoryBias","attackWeight",
@@ -38,7 +38,8 @@ local simulationFields={
     "catalog","kinds","homes","garages","rentRate","homeHasGarage",
     "homeDistrictValues","homeFilterDefs","defaultHomeFilters","cashCap",
     "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost",
-    "guardWage","bankBucket","maxLevel","memoryBiasPerFact","memoryBiasCap",
+    "guardWage","securityCosts","securityUpkeep","securityTheft","securityNames",
+    "bankBucket","maxLevel","memoryBiasPerFact","memoryBiasCap",
     "testScale","testMode",
 }
 -- Everything below belongs to the interface and must not leak into the

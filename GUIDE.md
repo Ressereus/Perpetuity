@@ -113,7 +113,7 @@ Owned fronts wash dirty money every 10-minute play cycle. Each front washes a pe
 | Strip club | 20% | 16% |
 | Private bank | 35% | 6% |
 
-**Stores only launder.** **Strip clubs also generate dirty receipts** themselves: Delights Cabaret adds $3,600 per cycle, while The Vault and NINE1NINE add $5,600 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
+**Stores only launder.** **Strip clubs also generate dirty receipts** themselves, modestly: Delights Cabaret adds $360 per cycle, while The Vault and NINE1NINE add $560 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
 
 The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
 
@@ -185,7 +185,7 @@ The pin label gives the business name and its status, such as `Suburban - Yours`
 
 When you come within about **28 metres** of a front, a HUD card appears in the lower-right corner. It shows the business name, owner or attacker, and two rows of statistics:
 
-- **Owned front**: `Guards 1/3`, `Security 2/3`, `Defense 7`, then `Speed 4% / c`, `Fee 22%`, `Upkeep $421`.
+- **Owned front**: guards and security levels, then `Defense`, `Speed`, `Fee` and `Upkeep`; the detail panel also shows the share stolen if this front is raided (`25%`, reduced by security).
 - **Attacked front**: the attacker and remaining deadline in the header, with the same upgrade and yield statistics; the action is shown in red as **ATTACKED**.
 - **Rival front**: the gang name, its defense, your crew force, laundering speed, fee and raid cost.
 - **Unowned front**: defense, purchase price, laundering speed, fee and dirty receipts per cycle.
@@ -203,7 +203,7 @@ Rival gangs also buy fronts from the same 512-business pool. Each clan receives 
 When a gang attacks one of your fronts:
 
 - the front is **unavailable for one game day** and stops laundering and generating dirty receipts;
-- the attackers immediately steal **25% of all your dirty stock** (every base reservoir and club receipts);
+- the attackers immediately steal a share of **all your dirty stock** (every base reservoir and club receipts): **25%** by default, reduced to **20%**, **15%** or **10%** by the security level of the attacked front;
 - the Fronts tab shows **ATTACKED**, the attacker, the amount stolen and the deadline countdown.
 
 Open **Portfolio → Enter** on the attacked front and choose **Defend** before the deadline. Defending compares the front's defense rating with the gang's strength (3 plus one per two fronts it owns). A successful defense restores the front immediately and recovers half the stolen dirty cash as club receipts. A failed attempt cannot be retried for that attack. If the deadline passes undefended, the gang takes ownership of the front.
@@ -217,11 +217,13 @@ In **Portfolio → Enter**, an owned front offers these actions:
 | Action | Cost | Effect |
 |---|---|---|
 | **Hire guard** (up to 3) | $5,000 each + $150 per day each | +2 defense per guard |
-| **Upgrade security** (up to 3) | 5%, 10% then 18% of the purchase price | +1 defense per level and higher daily upkeep |
+| **Install Alarm system** (security 1/3) | $8,000 + $35 per day | +1 defense; theft limited to 20% of dirty stock |
+| **Install Camera monitoring** (security 2/3) | $18,000 + $70 per day | +1 defense; theft limited to 15% of dirty stock |
+| **Install Reinforced vault** (security 3/3) | $35,000 + $130 per day | +1 defense; theft limited to 10% of dirty stock |
 | **Sell** | none | Half the price paid directly into your bank |
 | **Defend** | none | Only when the front is under attack |
 
-Base defense is 4 for the bank, 3 for a strip club, 2 for a car wash, pawn shop or jewelry store, and 1 for other fronts. Daily upkeep is `price / 2000`, plus $150 per guard, plus `price / 5000` per security level. Upkeep is charged every game day at noon: first from clean proceeds due, then from pending BuckMe earnings. Any shortfall becomes **arrears**. While arrears are unpaid, every front loses one defense point and laundering runs at half speed. Paying with new clean proceeds or pending money clears the arrears automatically.
+Base defense is 4 for the bank, 3 for a strip club, 2 for a car wash, pawn shop or jewelry store, and 1 for other fronts. Guards are the cheap upfront defense: $5,000 and $150/day for +2 each, up to +6 for three. Security is a fixed-price, long-term investment independent of the purchase price: each level adds +1 defense and cuts the stolen share by five points, and its daily upkeep is cumulative by level ($35, $70 then $130 per day). Daily upkeep is `price / 2000`, plus $150 per guard, plus the current security upkeep. Upkeep is charged every game day at noon: first from clean proceeds due, then from pending BuckMe earnings. Any shortfall becomes **arrears**. While arrears are unpaid, every front loses one defense point and laundering runs at half speed. Paying with new clean proceeds or pending money clears the arrears automatically.
 
 ## Who runs a site
 
