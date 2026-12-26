@@ -51,7 +51,9 @@ simulation fields:
   `testMode`.
 
 Catalogue rows are `{name, kind, area, x, y, z, price[, unavailable[, protected]]}`.
-`unavailable=true` keeps a shop listed but not for sale. These fronts are
+`unavailable=true` keeps a shop listed but not for sale; the mechanism remains
+supported for compatibility, but since 2026-12-26 all 516 fronts are active and
+no catalogue row sets it. These fronts are
 never open to attack or takeover: `Pay 'n' Spray`, `Car Rental` and every
 `* Mod Shop` kind (cars and bikes, including Racing, Chopper and Donk Mod
 Shop). They remain ordinary buyable, ownable and sellable fronts.

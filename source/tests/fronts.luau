@@ -1450,14 +1450,19 @@ test("Campaign reset erases every key of the active slot only",function()
     assert(not F.wipe(vise,""))
 end)
 
-test("About a quarter of the shops are unavailable, refused at purchase and shown as such",function()
+test("All 516 fronts are active and purchasable; a legacy unavailable flag still closes a row",function()
     local off=0
     for id=1,#F.catalog do if not F.available(id) then off+=1 end end
-    assert(off==127,"expected 127 unavailable extra shops")
-    assert(off/#F.catalog>=.24 and off/#F.catalog<=.26)
+    assert(off==0,"every front must now be available")
+    for id=1,#F.catalog do assert(F.available(id),"front "..id.." must be available") end
     -- All 29 curated fronts stay purchasable.
     for id=1,29 do assert(F.available(id),"curated front "..id.." must remain available") end
     local closed=idOf("Volcano Coffee Co. - Capri")
+    local p=F.catalog[closed]
+    local original=p[8]
+    -- Le mecanisme de fermeture reste gere pour compatibilite : on ferme
+    -- temporairement cette ligne le temps de verifier les refus.
+    p[8]=true
     assert(not F.available(closed))
     local w=S.new(719)
     local b=bank(500000)
@@ -1488,10 +1493,11 @@ test("About a quarter of the shops are unavailable, refused at purchase and show
     F.input(ui,w,S2,C,rt,0,0,true,save,b.call)
     assert(not ui.fronts.confirm and ui.fronts.msg:find("is unavailable",1,true) and saves==0)
     -- The HUD card also says unavailable when standing at the closed shop.
-    local p=F.catalog[closed]
     local card=F.card(w,C,{x=p[4],y=p[5],z=p[6]})
     assert(card.action=="Unavailable" and card.owner=="Not for sale" and card.status=="Closed to buyers")
     assert(card.frontStats[1][1]=="Not for sale" and card.frontStats[2][1]=="Unavailable" and card.frontStats[2][2]=="No laundering")
+    p[8]=original
+    assert(F.available(closed))
 end)
 
 test("Residential catalogue has 128 Vice Living homes with kinds, prices and daily rents",function()
@@ -1832,13 +1838,13 @@ end)
 test("QA: compact fronts save stays below 1024 nodes and round-trips every asset type",function()
     local w=quietWorld(730)
     local f=w.fronts
+    local closed=idOf("Volcano Coffee Co. - Capri")
     for id=1,#F.catalog do
-        if F.available(id) then f.owned[id]=true f.up[id]={g=3,s=3} end
+        if id~=closed and F.available(id) then f.owned[id]=true f.up[id]={g=3,s=3} end
     end
     for id=1,#F.homes do f.homes[id]=true f.rented[id]=true end
     for id=1,#F.garages do f.garages[id]=true end
     f.garageCars[1]={"0xDEADBEEF","0xCAFEBABE"}
-    local closed=idOf("Volcano Coffee Co. - Capri")
     f.stock[1]=1234 f.estate[closed]="M7" f.gangFunds.M7=12345
     f.attacks[6]={gang="M7",deadline=99999,stolen=50,tried=true}
     f.clean=777 f.arrears=12 f.rentEarned=3456
@@ -1894,6 +1900,9 @@ test("QA: a rival-owned shop that became unavailable can still be attacked",func
     local w=quietWorld(733)
     local f=w.fronts
     local closed=idOf("Volcano Coffee Co. - Capri")
+    local p=F.catalog[closed]
+    local original=p[8]
+    p[8]=true
     assert(not F.available(closed))
     f.estate[closed]="M7"
     local b=bank(500000)
@@ -1908,6 +1917,7 @@ test("QA: a rival-owned shop that became unavailable can still be attacked",func
     F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
     F.input(ui,w,S2,C,rt,0,0,true,function() return true end,b.call)
     assert(f.owned[closed]==true and f.estate[closed]==nil and b.balance==500000-F.attackCost(closed))
+    p[8]=original
 end)
 
 test("QA: laundering preview ignores attacked fronts, halves on arrears and uses integer rounding",function()
