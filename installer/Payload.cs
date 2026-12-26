@@ -16,7 +16,7 @@
   { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "1462953b561e6f514235d11bb70aad59848482fd45b906b7a38cda847ffcff34" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "a0ac967d06978bfad054c43d12fbaf1816255b64ba4ee41998c3ca2cb9c88767" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "9fc7bb2807acd949592d3e946a9d0426b169a5c6be57c4f3506dd3a0d533da50" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "5417a83f4feddab0a05ca70c0583c3e7ce4eccb3c610d6c243ecae19eb08ee36" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "3d37ff9852fb6d924ae53c1482dedd02511a76141b03239a14737e1493ed4a68" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "bc759c35822cc317914d7d039f75e1550480e1e05855cb642754c940e49a97e9" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "0427d5d25eda2bfa6fe28bc795a3d886c9f7c8888a1527dfb94d9125ed5b7b63" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_markers.luau", "8fba615f531e45064ff97eaf136bcd41998b71aa5a1478462484729a4e4015f8" },
