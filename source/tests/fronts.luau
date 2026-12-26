@@ -82,6 +82,15 @@ test("Catalogue carries clothing, shoe, salon, club and bank fronts with launder
         local id=idOf(name)
         assert(F.available(id)==true and F.attackable(id)==false,name.." must be for sale but not attackable")
     end
+    local protectedCount=0
+    for id,p in ipairs(F.catalog) do
+        local kind=p[2]
+        local automotive=kind=="Pay 'n' Spray" or kind=="Car Wash" or kind=="CarWash" or kind=="Car Rental" or kind:sub(-8)=="Mod Shop"
+        assert(F.attackable(id)==not automotive,p[1].." ("..kind..") protection mismatch")
+        if automotive then protectedCount+=1 end
+    end
+    assert(protectedCount==40,"17 Pay 'n' Spray + 6 car washes + 3 car rentals + 14 mod shops")
+    assert(F.attackable(idOf("Oyster Point Gas Stop")) and F.attackable(idOf("Volcano Coffee Co. - Capri")) and F.attackable(idOf("LTD Food Mart - Capri")))
 end)
 
 test("Base dirty ceilings grow with the rate and the global ceiling is ten million",function()
@@ -905,7 +914,7 @@ test("The player can attack rival fronts when strong enough and pays the operati
     assert(ok and f.owned[bankId]==true and f.estate[bankId]==nil and b.balance==before-fee)
 end)
 
-test("Protected mod shop fronts can be bought and owned but are never attacked or taken over",function()
+test("Protected automotive fronts can be bought and owned but are never attacked or taken over",function()
     local S2=dummyS()
     -- Achetable et conservable normalement par le joueur.
     local w=quietWorld(715)
@@ -927,6 +936,15 @@ test("Protected mod shop fronts can be bought and owned but are never attacked o
     local before=b2.balance
     local ok,msg=F.attackGang(w2,C,rival,b2.call)
     assert(not ok and msg:find("not open to attack",1,true) and f2.estate[rival]=="M7" and not f2.owned[rival] and b2.balance==before)
+    -- Meme refus pour tous les types automobiles : Pay 'n' Spray, lavage, location, mod shops auto et moto.
+    for _,name in ipairs({"Pay 'n' Spray - Stockyard","RON Car Wash - Bayside","Stockyard Speedshop Rentals","Capri Classic","Two Wheel Fury Motorsports","Euroform Automotive","Rideout Customs"}) do
+        local id=idOf(name)
+        f2.estate[id]="S4S"
+        local before2=b2.balance
+        local ok2,why2=F.attackGang(w2,C,id,b2.call)
+        assert(not ok2 and why2:find("not open to attack",1,true) and f2.estate[id]=="S4S" and not f2.owned[id] and b2.balance==before2,name.." must refuse the attack")
+        f2.estate[id]=nil
+    end
     -- L'interface refuse la confirmation d'attaque et affiche le statut protege.
     local ui={tabs=false}
     local rt={x=0,y=0,frontBank=500000}
@@ -949,7 +967,9 @@ test("Protected mod shop fronts can be bought and owned but are never attacked o
     local w3=quietWorld(718)
     local f3=w3.fronts
     local own=idOf("One Eyed Willie")
-    f3.owned[own]=true
+    local pay=idOf("Pay 'n' Spray - Stockyard")
+    local wash=idOf("RON Car Wash - Bayside")
+    f3.owned[own]=true f3.owned[pay]=true f3.owned[wash]=true
     w3.bases[1].owner=C.player w3.bases[1].vacantUntil=nil w3.bases[1].tasks=nil
     f3.stock[1]=1000
     f3.cash=400
@@ -964,12 +984,15 @@ test("Protected mod shop fronts can be bought and owned but are never attacked o
     local poor=C.rivals[2]
     local a=idOf("Ledford Motorcycle Workshop")
     local c=idOf("One Eyed Willie")
-    f4.estate[a]=poor f4.estate[c]=poor
+    local pay=idOf("Pay 'n' Spray - Stockyard")
+    local wash=idOf("RON Car Wash - Bayside")
+    local rent=idOf("Stockyard Speedshop Rentals")
+    f4.estate[a]=poor f4.estate[c]=poor f4.estate[pay]=poor f4.estate[wash]=poor f4.estate[rent]=poor
     w4.bases[1].owner=poor
     f4.rng=20 -- premier tirage a 21 : branche gangs contre gangs
     local events={}
     F.daily(w4,C,f4,43200,events)
-    assert(f4.estate[a]==poor and f4.estate[c]==poor,"protected fronts must never change owner through an AI takeover")
+    assert(f4.estate[a]==poor and f4.estate[c]==poor and f4.estate[pay]==poor and f4.estate[wash]==poor and f4.estate[rent]==poor,"protected automotive fronts must never change owner through an AI takeover")
     for _,e in ipairs(events) do assert(not e.text:find("took ",1,true)) end
 end)
 

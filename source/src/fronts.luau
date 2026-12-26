@@ -244,10 +244,17 @@ end
 function F.available(id)
     return PROPS[id]~=nil and PROPS[id][8]~=true
 end
--- Optional 9th catalogue field: true marks a front that can be bought, owned
--- and sold normally but never attacked or taken over, by the player or by AI.
+-- Automotive fronts are never open to attack or takeover, by the player or by
+-- AI: Pay 'n' Spray, car wash, car rental and every mod shop (cars and bikes).
+-- They remain ordinary buyable, ownable and sellable fronts. The optional 9th
+-- catalogue field (true) can also protect an individual front explicitly.
+local PROTECTED_KINDS={["Pay 'n' Spray"]=true,["Car Wash"]=true,["CarWash"]=true,["Car Rental"]=true}
+local function protectedKind(kind)
+    return PROTECTED_KINDS[kind]==true or (type(kind)=="string" and kind:sub(-8)=="Mod Shop")
+end
 function F.attackable(id)
-    return PROPS[id]~=nil and PROPS[id][9]~=true
+    local p=PROPS[id]
+    return p~=nil and p[9]~=true and not protectedKind(p[2])
 end
 function F.homeRent(id)
     return math.floor(Homes[id][7]*RENT_RATE)
