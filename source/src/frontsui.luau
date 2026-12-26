@@ -1523,9 +1523,10 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         label(val,1015,y-1,361,color or white,if weight then bold else base,1)
     end
     local receipts=F.trade(id)
+    local profit=F.cleanYield(id)
     if owned then
         local theftPct=math.floor((a.selTheft or THEFT)*100+.5)
-        row(523,"Purchase price",F.money(F.frontPrice(id)),white,true)
+        row(523,"Clean profit / cycle","+"..F.money(profit)..(if atk then "  paused while attacked" else ""),if atk then amber else mint,true)
         row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
         row(571,"Laundering fee",k.fee.."%")
         row(595,"Guards / security / theft",(a.selGuards or 0).."/3   "..(a.selSecurity or 0).."/3   "..theftPct.."%",white,true)
@@ -1550,8 +1551,8 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         row(547,"Laundering speed",k.rate.."% of dirty stock / cycle",mint,true)
         row(571,"Laundering fee",k.fee.."%")
         row(595,"Dirty receipts / cycle",if receipts>0 then "+"..F.money(receipts) else "None",if receipts>0 then amber else muted,receipts>0)
-        row(619,"Base defense rating",tostring(a.selDefense or 0))
-        row(643,"Role",if receipts>0 then "Launders + dirty receipts" else "Laundering only",if receipts>0 then white else lilac)
+        row(619,"Clean profit / cycle","+"..F.money(profit),mint,true)
+        row(643,"Base defense rating",tostring(a.selDefense or 0))
     end
     if a.manage then
         rect(720,674,676,100,fill,15)
@@ -1588,7 +1589,7 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             end
         elseif not a.selAvailable then
             hint="This business is unavailable and cannot be bought. It is listed for information only."
-        else hint="Purchases are paid from your story bank account. Stores only launder dirty stock; strip clubs also generate dirty receipts. Clean proceeds are credited to BuckMe every noon." end
+        else hint="Purchases are paid from your bank. Every owned front earns a small clean operating profit each cycle; strip clubs also generate a little dirty cash. Clean proceeds reach BuckMe every noon." end
         paragraph(hint,724,688,665,lilac,sm,26,3)
     end
 end

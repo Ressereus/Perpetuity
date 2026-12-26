@@ -234,13 +234,15 @@ test("Laundering applies a percentage of the stock per cycle and keeps the front
     w.t=cfg.payEvery
     local paid=F.accrue(w,C,cfg)
     assert(paid==0 and w.pending==0)
-    assert(f.stock[1]==960 and f.laundered==40 and f.fees==8 and f.clean==32 and f.earned==32)
+    -- $32 of laundering net + $42 clean operating profit for the $210,000 salon.
+    assert(F.cleanYield(idOf("Bellissima Hair Salon"))==42)
+    assert(f.stock[1]==960 and f.laundered==40 and f.fees==8 and f.clean==32+42 and f.earned==32+42)
     F.accrue(w,C,cfg)
-    assert(f.stock[1]==960 and f.clean==32,"same cycle settled twice")
+    assert(f.stock[1]==960 and f.clean==32+42,"same cycle settled twice")
     -- Several cycles compound: 1000 -> 960 -> 922 (floor 38.4 = 38 processed).
     w.t=2*cfg.payEvery
     F.accrue(w,C,cfg)
-    assert(f.stock[1]==922 and f.laundered==40+38 and f.fees==8+8 and f.clean==32+30)
+    assert(f.stock[1]==922 and f.laundered==40+38 and f.fees==8+8 and f.clean==32+30+42+42)
 end)
 
 test("Fronts work together: percentages add, fees are weighted and dirty is split proportionally",function()
@@ -254,7 +256,8 @@ test("Fronts work together: percentages add, fees are weighted and dirty is spli
     F.accrue(w,C,cfg)
     -- Dirty before washing: $5,000 base + $360 club receipts. Total speed 30%.
     assert(f.stock[1]==3500 and f.cash==252)
-    assert(f.laundered==1500+108 and f.fees==251 and f.clean==1357 and f.earned==1357)
+    -- Laundering net $1,357 + operating profit $56 (car wash) + $108 (club) = $1,521.
+    assert(f.laundered==1500+108 and f.fees==251 and f.clean==1357+56+108 and f.earned==1357+56+108)
     local s=F.summary(w,C)
     assert(s.rate==30 and s.totalRate==30 and s.dirty==3752 and s.dirtyBase==3500 and s.dirtyTrade==252)
     assert(s.stockCap==F.baseCap(C.sites[1]) and s.avgFee>15.66 and s.avgFee<15.67)
@@ -269,12 +272,12 @@ test("A strip club generates dirty receipts itself and launders a share of its o
     f.owned[idOf("Delights Cabaret")]=true -- 20% at 16%, $360 receipts per cycle
     w.t=cfg.payEvery
     F.accrue(w,C,cfg)
-    -- $360 receipts, 20% washed = $72, fee $11, net $61, $288 left dirty.
-    assert(f.cash==288 and f.laundered==72 and f.fees==11 and f.clean==61 and f.earned==61)
+    -- $360 receipts, 20% washed = $72, fee $11, net $61, $288 left dirty; plus $108 clean operating profit.
+    assert(f.cash==288 and f.laundered==72 and f.fees==11 and f.clean==61+108 and f.earned==61+108)
     w.t=2*cfg.payEvery
     F.accrue(w,C,cfg)
-    -- Add $360 -> $648; 20% = $129; fee $20; net $109.
-    assert(f.cash==519 and f.laundered==72+129 and f.fees==11+20 and f.clean==61+109)
+    -- Add $360 -> $648; 20% = $129; fee $20; net $109; plus another $108 operating profit.
+    assert(f.cash==519 and f.laundered==72+129 and f.fees==11+20 and f.clean==61+109+108+108)
     -- No base income was involved: clean money comes only from the club's own trade here.
     assert(w.pending==0 and next(f.stock)==nil)
 end)
@@ -289,7 +292,9 @@ test("The private bank is the fastest and cheapest front and only launders",func
     assert(F.trade(bankId)==0)
     w.t=cfg.payEvery
     F.accrue(w,C,cfg)
-    assert(f.cash==0 and f.stock[1]==650 and f.laundered==350 and f.fees==21 and f.clean==329)
+    -- $329 laundering net + $240 clean operating profit for the $1,200,000 bank.
+    assert(F.cleanYield(bankId)==240)
+    assert(f.cash==0 and f.stock[1]==650 and f.laundered==350 and f.fees==21 and f.clean==329+240)
 end)
 
 test("Total laundering speed is capped at 100% and strip receipts are fully washed",function()
@@ -303,7 +308,50 @@ test("Total laundering speed is capped at 100% and strip receipts are fully wash
     local receipts=F.trade(idOf("Delights Cabaret"))+F.trade(idOf("The Vault - Crosstown"))+F.trade(idOf("NINE1NINE - Crosstown"))
     assert(receipts==1480 and f.laundered==1480 and f.cash==0)
     local fee=math.floor(1480*s.avgFee/100)
-    assert(f.fees==fee and f.clean==1480-fee and f.earned==1480-fee)
+    local profit=0
+    for id=1,#F.catalog do profit+=F.cleanYield(id) end
+    assert(profit>0)
+    assert(f.fees==fee and f.clean==1480-fee+profit and f.earned==1480-fee+profit)
+end)
+
+test("Every operating front earns a small clean operating profit even without dirty stock",function()
+    assert(F.cleanDivisor==5000)
+    local expected={
+        ["Nifty Threads Island Wear"]=27,
+        ["Bellissima Hair Salon"]=42,
+        ["RON Car Wash - Bayside"]=56,
+        ["Delights Cabaret"]=108,
+        ["Gibson Brothers Bank"]=240,
+    }
+    for name,yield in pairs(expected) do
+        assert(F.cleanYield(idOf(name))==yield,name.." clean yield should be "..yield)
+    end
+    -- The bank earns $240 clean per cycle with no dirty money and no laundering at all.
+    local w=quietWorld(726)
+    local f=w.fronts
+    local bankId=idOf("Gibson Brothers Bank")
+    f.owned[bankId]=true
+    w.t=cfg.payEvery
+    F.accrue(w,C,cfg)
+    assert(f.clean==240 and f.earned==240 and f.laundered==0 and f.fees==0 and next(f.stock)==nil)
+    -- The same cycle is not paid twice.
+    F.accrue(w,C,cfg)
+    assert(f.clean==240 and f.earned==240)
+    -- An attacked front pauses its operating profit, like laundering and receipts.
+    local w2=quietWorld(727)
+    local f2=w2.fronts
+    f2.owned[bankId]=true
+    f2.attacks[bankId]={gang="M7",deadline=999999,stolen=0}
+    w2.t=cfg.payEvery
+    F.accrue(w2,C,cfg)
+    assert(f2.clean==0 and f2.earned==0)
+    -- Disabling Operations pauses the operating profit too.
+    local w3=quietWorld(728)
+    local f3=w3.fronts
+    f3.owned[bankId]=true
+    w3.t=cfg.payEvery
+    F.accrue(w3,C,cfg,function() return false end)
+    assert(f3.clean==0 and f3.earned==0)
 end)
 
 test("Clean proceeds and sale money wait for noon and then join pending BuckMe exactly once",function()
@@ -531,13 +579,13 @@ test("Menu view and draw render market, portfolio, confirmation, receipt and dir
     local v3={tabs=false}
     F.view(v3,ui3,w2,S2,C,rt,cfg)
     local t3=render(v3,ui3)
-    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$360","Launders + dirty receipts"}) do
+    for _,needle in ipairs({"Delights Cabaret","Strip club","20% of dirty stock / cycle","16%","+$360","Clean profit / cycle","+$108"}) do
         assert(t3:find(needle,1,true),needle.." missing from strip club view")
     end
     ui3.fronts.at=table.find(F.rows(w2,C,2),idOf("Gibson Brothers Bank"))
     F.view(v3,ui3,w2,S2,C,rt,cfg)
     local t4=render(v3,ui3)
-    for _,needle in ipairs({"Gibson Brothers Bank","Private bank","35% of dirty stock / cycle","6%","Laundering only","$1,200,000"}) do
+    for _,needle in ipairs({"Gibson Brothers Bank","Private bank","35% of dirty stock / cycle","6%","Clean profit / cycle","+$240","$1,200,000"}) do
         assert(t4:find(needle,1,true),needle.." missing from bank view")
     end
 end)
@@ -815,7 +863,8 @@ test("Guards, security, daily upkeep and unpaid arrears change speed and defense
     w2.t=cfg.payEvery
     F.accrue(w2,C,cfg)
     -- Owned shop (3% at 20%) + salon (4% at 22%) = 7% halved to 3.5%; weighted fee 148/7.
-    assert(f2.stock[1]==965 and f2.laundered==35 and f2.fees==7 and f2.clean==28)
+    -- $28 laundering net + $27 clean profit (thrift) + $42 (salon) = $97.
+    assert(f2.stock[1]==965 and f2.laundered==35 and f2.fees==7 and f2.clean==28+27+42)
 end)
 
 test("The player can attack rival fronts when strong enough and pays the operation cost",function()
@@ -1779,7 +1828,8 @@ test("QA: laundering preview ignores attacked fronts, halves on arrears and uses
     w2.bases[1].owner=C.player w2.bases[1].vacantUntil=nil w2.bases[1].tasks=nil
     f2.stock[1]=180 w2.t=cfg.payEvery
     F.accrue(w2,C,cfg)
-    assert(f2.laundered==63 and f2.fees==3 and f2.clean==60 and f2.stock[1]==117)
+    -- $60 laundering net + $240 clean operating profit for the bank.
+    assert(f2.laundered==63 and f2.fees==3 and f2.clean==60+240 and f2.stock[1]==117)
     -- Suburban (5%,18) + Callus (4%,19): 9% of 15000 is exactly 1350, weighted fee 249.
     local w3=quietWorld(736)
     local f3=w3.fronts
@@ -1787,7 +1837,8 @@ test("QA: laundering preview ignores attacked fronts, halves on arrears and uses
     w3.bases[1].owner=C.player w3.bases[1].vacantUntil=nil w3.bases[1].tasks=nil
     f3.stock[1]=15000 w3.t=cfg.payEvery
     F.accrue(w3,C,cfg)
-    assert(f3.laundered==1350 and f3.fees==249 and f3.clean==1101)
+    -- $1,101 laundering net + $80 clean profit (Suburban $400k) + $60 (Callus $300k) = $1,241.
+    assert(f3.laundered==1350 and f3.fees==249 and f3.clean==1101+80+60)
 end)
 
 test("Homes filters combine status, type, garage, price and district with F, arrows, reset and cancel",function()

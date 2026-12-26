@@ -19,6 +19,10 @@ local THEFT=.25
 local GUARD_COST=5000
 local GUARD_WAGE=150
 local MAX_LEVEL=3
+-- Small legitimate operating profit, paid in clean money every cycle.
+-- One five-thousandth of the purchase price per cycle (0.02%): a $90,000
+-- store earns $18/cycle and the $1,200,000 bank earns $240/cycle.
+local CLEAN_DIVISOR=5000
 -- Security is a fixed, three-step investment independent of the purchase
 -- price: each level adds one defense point and cuts the share stolen when
 -- this front is raided. Guards remain the cheap upfront defense option.
@@ -35,6 +39,7 @@ F.startFunds=START_FUNDS
 F.theftShare=THEFT
 F.guardCost=GUARD_COST
 F.guardWage=GUARD_WAGE
+F.cleanDivisor=CLEAN_DIVISOR
 F.securityCosts=SECURITY_COST
 F.securityUpkeep=SECURITY_UPKEEP
 F.securityTheft=SECURITY_THEFT
@@ -302,6 +307,11 @@ function F.trade(id)
     local p=PROPS[id]
     local k=KINDS[p[2]]
     return if k.trade then math.floor(p[7]/k.trade) else 0
+end
+-- Clean operating profit of one owned, operating front per cycle.
+function F.cleanYield(id)
+    local p=PROPS[id]
+    return if p then math.floor(p[7]/CLEAN_DIVISOR) else 0
 end
 -- Per-base dirty ceiling. Bigger bases hold disproportionately more.
 function F.baseCap(site)
@@ -924,7 +934,7 @@ function F.accrue(w,C,cfg,enabled)
             if b.owner==C.player and not C.sites[i].retired then ownedBases[i]=true
             else f.stock[i]=nil end
         end
-        local totalRate,weighted,clubs=0,0,{}
+        local totalRate,weighted,clubs,cleanIncome=0,0,{},0
         local degraded=f.arrears>0
         for id,p in ipairs(PROPS) do
             if f.owned[id] and not f.attacks[id] then
@@ -932,6 +942,7 @@ function F.accrue(w,C,cfg,enabled)
                 totalRate+=k.rate
                 weighted+=k.rate*k.fee
                 if k.trade then table.insert(clubs,id) end
+                cleanIncome+=F.cleanYield(id)
             end
         end
         local rawRate=totalRate
@@ -971,6 +982,11 @@ function F.accrue(w,C,cfg,enabled)
                     f.fees+=fee
                     f.earned+=net
                 end
+            end
+            -- Legitimate operating profit: clean money independent of the dirty stock.
+            if cleanIncome>0 then
+                f.clean+=cleanIncome
+                f.earned+=cleanIncome
             end
         end
         local total=f.cash

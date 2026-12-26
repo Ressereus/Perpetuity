@@ -25,7 +25,7 @@ local F=fronts.fronts
 -- Keep this list in sync with the simulation section of source/CONTRACTS.md.
 local simulationFunctions={
     "money","kind","available","homeRent","homesSummary","homeGarages",
-    "garagesSummary","garageHasCars","homePinLabel","garagePinLabel","trade",
+    "garagesSummary","garageHasCars","homePinLabel","garagePinLabel","trade","cleanYield",
     "baseCap","stock","ensure","levels","baseDefense","gangDefense",
     "attackCost","securityCost","theftShareAt","upkeepOf","upkeep","defense","playerForce",
     "protect","gangAssets","gangFronts","ownerOf","pick","relation",
@@ -37,7 +37,7 @@ local simulationFunctions={
 local simulationFields={
     "catalog","kinds","homes","garages","rentRate","homeHasGarage",
     "homeDistrictValues","homeFilterDefs","defaultHomeFilters","cashCap",
-    "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost",
+    "sellShare","noonSecond","trickle","startFunds","theftShare","guardCost","cleanDivisor",
     "guardWage","securityCosts","securityUpkeep","securityTheft","securityNames",
     "bankBucket","maxLevel","memoryBiasPerFact","memoryBiasCap",
     "testScale","testMode",

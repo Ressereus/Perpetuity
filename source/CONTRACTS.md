@@ -36,7 +36,7 @@ simulation fields:
 - data: `catalog`, `kinds`, `homes`, `garages`, `homeHasGarage`,
   `homeDistrictValues`, `homeFilterDefs`, `defaultHomeFilters`;
 - rules: `money`, `kind`, `available`, `homeRent`, `homesSummary`,
-  `homeGarages`, `garagesSummary`, `garageHasCars`, `trade`, `baseCap`,
+  `homeGarages`, `garagesSummary`, `garageHasCars`, `trade`, `cleanYield`, `baseCap`,
   `stock`, `ensure`, `levels`, `baseDefense`, `gangDefense`, `attackCost`,
   `securityCost`, `theftShareAt`, `upkeepOf`, `upkeep`, `defense`, `playerForce`, `protect`,
   `gangAssets`, `gangFronts`, `ownerOf`, `pick`, `relation`,
@@ -45,7 +45,7 @@ simulation fields:
   `attackWeight`, `frontPrice`, `homePrice`, `garagePrice`, `frontSaleValue`,
   `homeSaleValue`, `garageSaleValue`, `setTestMode`, `testModeActive`;
 - limits and identity: `cashCap`, `sellShare`, `noonSecond`, `trickle`,
-  `startFunds`, `theftShare`, `guardCost`, `guardWage`, `securityCosts`,
+  `startFunds`, `theftShare`, `guardCost`, `guardWage`, `cleanDivisor`, `securityCosts`,
   `securityUpkeep`, `securityTheft`, `securityNames`, `bankBucket`,
   `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`, `testScale`,
   `testMode`.
@@ -69,8 +69,9 @@ Rules for changes:
    (`f.estate`) and attacks (`f.attacks`) must agree; `F.valid` enforces the
    invariant and the golden suite checks it during the simulation.
 5. Money moves between the fronts' dirty reservoirs, clean balance, pending
-   BuckMe payout and arrears. `F.accrue` may only mint strip receipts; rents
-   and base income enter at noon; fees and upkeep are the only expenses.
+   BuckMe payout and arrears. `F.accrue` may only mint strip receipts (dirty)
+   and the small clean operating profit; rents and base income enter at noon;
+   fees and upkeep are the only expenses.
 6. The daily attacker choice may read `w.memory` only through the pure
    `memoryBias`/`attackWeight` rules. Memory never changes the RNG sequence:
    with an absent, empty, packed or corrupt memory the legacy weights and the
@@ -113,6 +114,18 @@ The Vault and NINE1NINE (`$840,000`) add `$560` each. All other fronts only
 launder existing dirty money. At the 20% club rate and 16% fee, a club's
 steady-state net is about `$302` or `$470` per cycle, roughly a twelve-day
 payback in game cycles rather than a money printer.
+
+### Clean operating profit
+
+In addition to laundering, every owned front that is not under attack earns a
+small legitimate profit in clean money every playable cycle:
+`F.cleanYield(id) = floor(price / 5000)` (`F.cleanDivisor = 5000`). A $90,000
+thrift store earns `$18` per cycle, a $280,000 car wash `$56`, a $540,000 club
+`$108`, the $1,200,000 bank `$240`. `F.accrue` adds the sum for all owned,
+non-attacked fronts to `f.clean` and `f.earned` once per elapsed cycle,
+independently of the dirty stock or laundering fees. The amount then follows
+the normal noon payout and upkeep rules. The profit pauses while the front is
+under attack and while Operations are disabled, exactly like laundering.
 
 ## Map markers
 

@@ -142,7 +142,15 @@ local function externalInflows(w,F,cfg,dt)
         rents=rent
         upkeep=F.upkeep(w,catalog)
     end
-    return receipts,rents,upkeep
+    -- Legitimate clean operating profit of every owned, non-attacked front.
+    local profit=0
+    if elapsed>=1 then
+        for id in ipairs(F.catalog) do
+            if f.owned[id] and not f.attacks[id] then profit+=F.cleanYield(id) end
+        end
+        profit*=elapsed
+    end
+    return receipts,rents,upkeep,profit
 end
 
 local DAY,STEP=86400,expected.stepSeconds
@@ -198,36 +206,38 @@ end
 
 local function advance(w,ticks,accounting)
     local posx,posy=catalog.sites[1].x,catalog.sites[1].y
-    local receiptsTotal,rentsTotal,upkeepTotal=0,0,0
+    local receiptsTotal,rentsTotal,upkeepTotal,profitTotal=0,0,0,0
     local v0,fees0=wealth(w)
     for tick=1,ticks do
         local beforeV,beforeFees=wealth(w)
-        local receipts,rents,upkeep=externalInflows(w,F,config,STEP)
+        local receipts,rents,upkeep,profit=externalInflows(w,F,config,STEP)
         S.update(w,STEP,posx,posy)
         local afterV,afterFees=wealth(w)
         if accounting then
-            local unexplained=(afterV-beforeV)+(afterFees-beforeFees)+upkeep-receipts-rents
-            assert(unexplained==0,string.format("money created or lost at t=%s: delta=%d fees=%d upkeep=%d receipts=%d rents=%d unexplained=%d",
-                tostring(w.t),afterV-beforeV,afterFees-beforeFees,upkeep,receipts,rents,unexplained))
+            local unexplained=(afterV-beforeV)+(afterFees-beforeFees)+upkeep-receipts-rents-profit
+            assert(unexplained==0,string.format("money created or lost at t=%s: delta=%d fees=%d upkeep=%d receipts=%d rents=%d profit=%d unexplained=%d",
+                tostring(w.t),afterV-beforeV,afterFees-beforeFees,upkeep,receipts,rents,profit,unexplained))
             receiptsTotal+=receipts
             rentsTotal+=rents
             upkeepTotal+=upkeep
+            profitTotal+=profit
         end
     end
     local v1,fees1=wealth(w)
-    assert((v1-v0)+(fees1-fees0)+upkeepTotal==receiptsTotal+rentsTotal,"cumulative front wealth is not balanced")
-    return receiptsTotal,rentsTotal,upkeepTotal
+    assert((v1-v0)+(fees1-fees0)+upkeepTotal==receiptsTotal+rentsTotal+profitTotal,"cumulative front wealth is not balanced")
+    return receiptsTotal,rentsTotal,upkeepTotal,profitTotal
 end
 
 local final,wallet,bought,club,home=setup()
 local checkpointStorage,resumed
-local receiptsTotal,rentsTotal,upkeepTotal=0,0,0
+local receiptsTotal,rentsTotal,upkeepTotal,profitTotal=0,0,0,0
 test("Thirty-day fixed-seed campaign: ownership, money and handle invariants",function()
     for tick=1,TICKS do
-        local r,rent,upkeep=advance(final,1,true)
+        local r,rent,upkeep,profit=advance(final,1,true)
         receiptsTotal+=r
         rentsTotal+=rent
         upkeepTotal+=upkeep
+        profitTotal+=profit
         if tick%60==0 or tick==TICKS then
             checkOwners(final,catalog,F)
             assert(F.valid(final,catalog) and S.valid(final),"invalid campaign state at tick "..tick)
@@ -243,7 +253,7 @@ test("Thirty-day fixed-seed campaign: ownership, money and handle invariants",fu
     end
     assert(resumed and checkpointStorage,"checkpoint save missing")
     assert(final.t==expected.days*DAY,"campaign clock did not advance thirty days")
-    assert(receiptsTotal>0 and rentsTotal>0 and upkeepTotal>0,"golden scenario must exercise strip receipts, rents and upkeep")
+    assert(receiptsTotal>0 and rentsTotal>0 and upkeepTotal>0 and profitTotal>0,"golden scenario must exercise strip receipts, rents, upkeep and clean operating profit")
     assert(final.fronts.earned>0 and final.fronts.fees>0 and final.fronts.banked>0,"fronts did not settle")
 end)
 
@@ -288,12 +298,12 @@ test("Golden reference: thirty-day state, checkpoint and saved state",function()
     checkFingerprint("saved state",saved,expected.saved)
     local f=final.fronts
     local totals={
-        owned=#bought,receipts=receiptsTotal,rents=rentsTotal,upkeep=upkeepTotal,
+        owned=#bought,receipts=receiptsTotal,rents=rentsTotal,upkeep=upkeepTotal,profit=profitTotal,
         earned=f.earned,fees=f.fees,laundered=f.laundered,banked=f.banked,
         rentEarned=f.rentEarned,pending=final.pending,clean=f.clean,cash=f.cash,arrears=f.arrears,
         storyBankSpent=wallet.spent,
     }
-    for _,k in ipairs({"owned","receipts","rents","upkeep","earned","fees","laundered","banked","rentEarned","pending","clean","cash","arrears","storyBankSpent"}) do
+    for _,k in ipairs({"owned","receipts","rents","upkeep","profit","earned","fees","laundered","banked","rentEarned","pending","clean","cash","arrears","storyBankSpent"}) do
         print("GOLDEN total "..k.."="..tostring(totals[k]))
     end
     for k,v in pairs(totals) do

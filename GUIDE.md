@@ -115,6 +115,8 @@ Owned fronts wash dirty money every 10-minute play cycle. Each front washes a pe
 
 **Stores only launder.** **Strip clubs also generate dirty receipts** themselves, modestly: Delights Cabaret adds $360 per cycle, while The Vault and NINE1NINE add $560 each. The private bank costs $1,200,000 and is the fastest, cheapest front.
 
+**Every owned front also earns a small clean operating profit** each cycle, in addition to laundering: one five-thousandth of its purchase price (`floor(price / 5000)`). A $90,000 thrift store earns $18 per cycle, a $280,000 car wash $56, a $540,000 club $108, the $1,200,000 bank $240. This legitimate profit is added to **Clean due at noon** even when there is no dirty stock to wash. An attacked front pauses both laundering and its operating profit until it is defended or seized.
+
 The clean net from washing is held as **Clean due at noon**. Every game day at **12:00**, it is added to your pending BuckMe payout, then follows the normal BuckMe deposit to your bank. The Fronts tab shows the current dirty stock, laundering speed, estimated next-cycle net and time until the next noon credit. Each business's speed, fee and dirty receipts are shown before you buy it.
 
 ## Homes and rental income
@@ -202,7 +204,7 @@ Rival gangs also buy fronts from the same 512-business pool. Each clan receives 
 
 When a gang attacks one of your fronts:
 
-- the front is **unavailable for one game day** and stops laundering and generating dirty receipts;
+- the front is **unavailable for one game day** and stops laundering, generating dirty receipts and earning its clean operating profit;
 - the attackers immediately steal a share of **all your dirty stock** (every base reservoir and club receipts): **25%** by default, reduced to **20%**, **15%** or **10%** by the security level of the attacked front;
 - the Fronts tab shows **ATTACKED**, the attacker, the amount stolen and the deadline countdown.
 
