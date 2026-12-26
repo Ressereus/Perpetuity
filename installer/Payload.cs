@@ -16,11 +16,11 @@
   { @"Files\Perpetuity\scripts\lib\inperpetuity_content.luau", "1462953b561e6f514235d11bb70aad59848482fd45b906b7a38cda847ffcff34" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_crew.luau", "a0ac967d06978bfad054c43d12fbaf1816255b64ba4ee41998c3ca2cb9c88767" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_people.luau", "9fc7bb2807acd949592d3e946a9d0426b169a5c6be57c4f3506dd3a0d533da50" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "7d75bbe2212255d5596437679a5009c58a8ee8d52dc6920f91f26d2f4849f6b8" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts.luau", "3109bb3001decbadbe92fc0ebdce5f3415f4cc07ebeb6f43e188b31325ab44c9" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_options.luau", "bc759c35822cc317914d7d039f75e1550480e1e05855cb642754c940e49a97e9" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_ui.luau", "0427d5d25eda2bfa6fe28bc795a3d886c9f7c8888a1527dfb94d9125ed5b7b63" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_markers.luau", "8fba615f531e45064ff97eaf136bcd41998b71aa5a1478462484729a4e4015f8" },
-  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "bc91d261f2d2c867e7f6d44f76c018d7b10c43446625f08b0da6b95ef01d4a96" },
+  { @"Files\Perpetuity\scripts\lib\inperpetuity_fronts_ui.luau", "77165c11c571802aebe52b5096ba5fe100b5e9c2f6daa386120726cbf12c85af" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_memory.luau", "d99d61ec490e64d332639ef181afaaac658f5851a8d59be84496b07bdbe286c6" },
   { @"Files\Perpetuity\scripts\lib\inperpetuity_causality.luau", "cc8dbe6d0e9caabbfafff273fbc0c773a64718d673561cac62d8dd26008b89ad" },
   { @"Files\Perpetuity\scripts\perpetuity\gangicons\finalchapter.png", "bd6ef1b28388f8eaae85c39cf87728ad7099f707109e582dab20278546d82289" },
@@ -63,6 +63,7 @@
   { @"Files\VISE\vise_core.dll", "db3e5c593e59865d51eb7619873fc8bd6bfc9089377f1534d3e2aa052b435c0e" },
   { @"Files\VISE\xinput1_4.dll", "bd1106b3ab66c4a902d23bd49e8696b08c7a7633d85d8511d309f87137323d6d" },
 };}
+
 
 
 
