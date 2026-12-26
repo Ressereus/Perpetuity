@@ -72,10 +72,12 @@ local KINDS={
     ["Barbershop"]={label="Barbershop",rate=4,fee=22},
     ["Car Rental"]={label="Car rental",rate=7,fee=17},
     ["Car Wash"]={label="Car wash",rate=10,fee=15},
+    ["Chopper Mod Shop"]={label="Chopper mod shop",rate=10,fee=15},
     ["Clothes Store"]={label="Clothing store",rate=5,fee=18},
     ["Convenience Store"]={label="Convenience store",rate=4,fee=20},
     ["Dessert Shop"]={label="Dessert shop",rate=3,fee=22},
     ["Dirt Bike Mod Shop"]={label="Dirt bike mod shop",rate=10,fee=15},
+    ["Donk Mod Shop"]={label="Donk mod shop",rate=10,fee=15},
     ["Electronics Store"]={label="Electronics store",rate=6,fee=18},
     ["Formal Clothes Store"]={label="Formal wear",rate=5,fee=17},
     ["Gas Station"]={label="Gas station",rate=8,fee=16},
@@ -93,6 +95,7 @@ local KINDS={
     ["Pawn Shop"]={label="Pawn shop",rate=7,fee=18},
     ["Pay 'n' Spray"]={label="Pay 'n' Spray",rate=9,fee=15},
     ["Payday Loans Store"]={label="Payday loans store",rate=8,fee=17},
+    ["Racing Mod Shop"]={label="Racing mod shop",rate=10,fee=15},
     ["Restaurant"]={label="Restaurant",rate=4,fee=20},
     ["Shoe Store"]={label="Shoe store",rate=4,fee=19},
     ["Souvenir Clothes Store"]={label="Souvenir clothing store",rate=4,fee=20},
@@ -240,6 +243,11 @@ function F.kind(id)
 end
 function F.available(id)
     return PROPS[id]~=nil and PROPS[id][8]~=true
+end
+-- Optional 9th catalogue field: true marks a front that can be bought, owned
+-- and sold normally but never attacked or taken over, by the player or by AI.
+function F.attackable(id)
+    return PROPS[id]~=nil and PROPS[id][9]~=true
 end
 function F.homeRent(id)
     return math.floor(Homes[id][7]*RENT_RATE)
@@ -718,7 +726,7 @@ function F.daily(w,C,f,now,events)
     if roll<=20 then
         local targets,total={},0
         for id in pairs(f.owned) do
-            if not f.attacks[id] then table.insert(targets,id) total+=PROPS[id][7] end
+            if not f.attacks[id] and F.attackable(id) then table.insert(targets,id) total+=PROPS[id][7] end
         end
         if #targets>0 then
             local r=F.pick(f,total)
@@ -774,7 +782,7 @@ function F.daily(w,C,f,now,events)
     elseif roll<=35 then
         local candidates={}
         for id,target in pairs(f.estate) do
-            if F.gangAssets(w,C,f,target)>1 then
+            if F.attackable(id) and F.gangAssets(w,C,f,target)>1 then
                 for _,attacker in ipairs(C.rivals) do
                     if attacker~=target then table.insert(candidates,{id=id,attacker=attacker,target=target}) end
                 end

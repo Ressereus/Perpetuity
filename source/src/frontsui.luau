@@ -640,6 +640,7 @@ end
 function F.attackGang(w,C,id,call)
     local p=PROPS[id]
     local f=F.ensure(w,C)
+    if not F.attackable(id) then return false,(if p then p[1].." is not open to attack. It cannot be taken over." else "This business is not open to attack.") end
     local owner=f.estate[id]
     if not owner then return false,"This business is not owned by a rival gang." end
     local force=F.playerForce(w,C)
@@ -904,6 +905,10 @@ function F.input(ui,w,S,C,rt,dx,dy,enter,save,call,filterKey)
             a.confirm=nil a.msg="You already own "..p[1]..". Switch to Portfolio to manage it." a.good=true
             return
         end
+        if f.estate[id] and not F.attackable(id) then
+            a.confirm=nil a.msg=p[1].." is not open to attack. It cannot be taken over." a.good=false
+            return
+        end
         if not f.estate[id] and not F.available(id) then
             a.confirm=nil a.msg=p[1].." is unavailable. It is not for sale." a.good=false
             return
@@ -1007,7 +1012,8 @@ function F.view(v,ui,w,S,C,rt,cfg)
         selAttackerStrength=selAttack and (3+math.floor(gangFronts(f,selAttack.gang)/2)) or 0,
         selActions=if selOwned then F.actions(w,C,sel) else nil,
         selAttackCost=if sel then F.attackCost(sel) else 0,
-        playerForce=force,canAttack=selEstate~=nil and force>=F.gangDefense(sel or 1),
+        selAttackable=if sel then F.attackable(sel) else false,
+        playerForce=force,canAttack=selEstate~=nil and F.attackable(sel) and force>=F.gangDefense(sel or 1),
         manage=a.manage,choice=a.choice or 1,arrears=f.arrears,upkeepTotal=F.upkeep(w,C),
         selHome=selHome,selHomeOwned=selHome~=nil and f.homes[selHome]==true,
         selHomeRented=selHome~=nil and f.rented[selHome]==true,
@@ -1533,12 +1539,13 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
         row(619,"Defense rating",tostring(a.selDefense or 0)..(atk and ("   vs gang "..(a.selAttackerStrength or 0)) or ""),if atk and (a.selDefense or 0)<(a.selAttackerStrength or 0) then amber else white,true)
         row(643,"Daily upkeep",F.money(a.selUpkeep or 0).." / day",if a.arrears>0 then amber else lilac)
     elseif rival then
+        local attackable=a.selAttackable~=false
         row(523,"Owner",a.selOwnerName or rival,pink,true)
-        row(547,"Attack cost",F.money(a.selAttackCost or 0),amber,true)
+        row(547,"Attack cost",if attackable then F.money(a.selAttackCost or 0) else "Not open to attack",if attackable then amber else muted,attackable)
         row(571,"Their defense",tostring(a.selDefense or 0))
         row(595,"Your crew force",tostring(a.playerForce or 0),if a.canAttack then mint else amber)
         row(619,"Laundering speed",k.rate.."% of dirty stock / cycle",mint)
-        row(643,"Status",if a.canAttack then "Ready to attack" else "Need more crew or reputation",if a.canAttack then mint else amber)
+        row(643,"Status",if not attackable then "Not open to attack" elseif a.canAttack then "Ready to attack" else "Need more crew or reputation",if not attackable then muted elseif a.canAttack then mint else amber)
     elseif not a.selAvailable then
         row(523,"Status","Unavailable - not for sale",amber,true)
         row(547,"Kind",k.label)
@@ -1582,7 +1589,9 @@ function F.draw(a,rect,dot,line,label,paragraph,face,heading,colors,night,rule,w
             if atk then hint="This front is under attack and cannot launder until defended. Open the action menu to defend before the deadline, or sell it now to protect your money."
             else hint="Choose Manage to sell, hire guards (+2 defense) or security (+1 defense, less theft). Upkeep is paid every noon from clean proceeds, then pending BuckMe money." end
         elseif rival then
-            if a.canAttack then
+            if a.selAttackable==false then
+                hint="This front belongs to a rival gang but is not open to attack: it cannot be taken over."
+            elseif a.canAttack then
                 hint="This front belongs to a rival gang. Attack it to take it over. The operation cost is paid from your bank."
             else
                 hint="This front belongs to a rival gang. Your crew force is too low to take it yet; grow your crew and reputation."

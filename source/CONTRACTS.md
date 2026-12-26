@@ -35,7 +35,7 @@ simulation fields:
 
 - data: `catalog`, `kinds`, `homes`, `garages`, `homeHasGarage`,
   `homeDistrictValues`, `homeFilterDefs`, `defaultHomeFilters`;
-- rules: `money`, `kind`, `available`, `homeRent`, `homesSummary`,
+- rules: `money`, `kind`, `available`, `attackable`, `homeRent`, `homesSummary`,
   `homeGarages`, `garagesSummary`, `garageHasCars`, `trade`, `cleanYield`, `baseCap`,
   `stock`, `ensure`, `levels`, `baseDefense`, `gangDefense`, `attackCost`,
   `securityCost`, `theftShareAt`, `upkeepOf`, `upkeep`, `defense`, `playerForce`, `protect`,
@@ -49,6 +49,14 @@ simulation fields:
   `securityUpkeep`, `securityTheft`, `securityNames`, `bankBucket`,
   `maxLevel`, `rentRate`, `memoryBiasPerFact`, `memoryBiasCap`, `testScale`,
   `testMode`.
+
+Catalogue rows are `{name, kind, area, x, y, z, price[, unavailable[, protected]]}`.
+`unavailable=true` keeps a shop listed but not for sale. `protected=true` (9th
+field) marks a front that can be bought, owned and sold normally but is never
+open to attack or takeover: `F.attackable(id)` is false, `F.attackGang` refuses
+it, and `F.daily` excludes it from both player-front raids and gang-versus-gang
+takeovers. The four protected mod shops are Whisler Motorsport, Ledford
+Motorcycle Workshop, One Eyed Willie and Rideout Customs.
 
 The interface adds the bank bridge, purchases and sales, guards, attacks,
 menus, pins, notices, save wiping and native door leases. It returns the same

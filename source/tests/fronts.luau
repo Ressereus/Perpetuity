@@ -43,7 +43,7 @@ local function quietWorld(seed)
 end
 
 test("Catalogue carries clothing, shoe, salon, club and bank fronts with laundering profiles",function()
-    assert(#F.catalog==512,"29 curated fronts plus the rest of the 511-shop Rent Mod catalogue")
+    assert(#F.catalog==516,"29 curated fronts, 483 Rent Mod shops and 4 real mod shops added on 2026-12-26")
     local kinds,names={},{}
     for id,p in ipairs(F.catalog) do
         local name,kind,area,x,y,z,price=p[1],p[2],p[3],p[4],p[5],p[6],p[7]
@@ -77,6 +77,11 @@ test("Catalogue carries clothing, shoe, salon, club and bank fronts with launder
     assert(F.kinds.Restaurant.rate==4 and F.kinds["Gas Station"].rate==8 and F.kinds.Gym.rate==5)
     assert(F.kinds["Tune Shop"]==nil)
     assert(F.catalog[idOf("Volcano Coffee Co. - Capri")][2]=="Restaurant")
+    assert(kinds["Racing Mod Shop"]==1 and kinds["Chopper Mod Shop"]==1 and kinds["Donk Mod Shop"]==1 and kinds["Off-Road Mod Shop"]==2)
+    for _,name in ipairs({"Whisler Motorsport","Ledford Motorcycle Workshop","One Eyed Willie","Rideout Customs"}) do
+        local id=idOf(name)
+        assert(F.available(id)==true and F.attackable(id)==false,name.." must be for sale but not attackable")
+    end
 end)
 
 test("Base dirty ceilings grow with the rate and the global ceiling is ten million",function()
@@ -898,6 +903,74 @@ test("The player can attack rival fronts when strong enough and pays the operati
     assert(fee==29000)
     ok,msg=F.attackGang(w,C,bankId,b.call)
     assert(ok and f.owned[bankId]==true and f.estate[bankId]==nil and b.balance==before-fee)
+end)
+
+test("Protected mod shop fronts can be bought and owned but are never attacked or taken over",function()
+    local S2=dummyS()
+    -- Achetable et conservable normalement par le joueur.
+    local w=quietWorld(715)
+    local f=w.fronts
+    local b=bank(1000000)
+    local protected=idOf("Rideout Customs")
+    assert(F.available(protected) and not F.attackable(protected))
+    local bought,why=F.buy(w,protected,b.call)
+    assert(bought and f.owned[protected]==true and b.balance==1000000-F.frontPrice(protected),why)
+    -- Le joueur ne peut pas attaquer un front protege detenu par un gang, meme avec la force suffisante.
+    local w2=quietWorld(716)
+    local f2=w2.fronts
+    local b2=bank(500000)
+    local rival=idOf("Whisler Motorsport")
+    f2.estate[rival]="M7"
+    for i=1,12 do w2.bases[i].owner=C.player w2.bases[i].vacantUntil=nil w2.bases[i].tasks=nil end
+    w2.rep=8
+    assert(F.playerForce(w2,C)>=F.gangDefense(rival))
+    local before=b2.balance
+    local ok,msg=F.attackGang(w2,C,rival,b2.call)
+    assert(not ok and msg:find("not open to attack",1,true) and f2.estate[rival]=="M7" and not f2.owned[rival] and b2.balance==before)
+    -- L'interface refuse la confirmation d'attaque et affiche le statut protege.
+    local ui={tabs=false}
+    local rt={x=0,y=0,frontBank=500000}
+    local v={tabs=false}
+    local saves=0
+    local function save() saves+=1 return true end
+    F.input(ui,w2,S2,C,rt,0,0,false,save,b2.call)
+    ui.fronts.at=table.find(F.rows(w2,C,2),rival)
+    F.view(v,ui,w2,S2,C,rt,cfg)
+    assert(v.business.selEstate=="M7" and v.business.selAttackable==false and v.business.canAttack==false)
+    local text=render(v,ui)
+    for _,needle in ipairs({"Rival: M7","Not open to attack","cannot be taken over"}) do
+        assert(text:find(needle,1,true),needle.." missing from protected front view")
+    end
+    F.input(ui,w2,S2,C,rt,0,0,true,save,b2.call)
+    F.view(v,ui,w2,S2,C,rt,cfg)
+    assert(v.business.confirm==nil and v.business.msg and v.business.msg:find("not open to attack",1,true))
+    assert(f2.estate[rival]=="M7" and not f2.owned[rival] and saves==0)
+    -- Les gangs n'attaquent pas un front protege possede par le joueur.
+    local w3=quietWorld(718)
+    local f3=w3.fronts
+    local own=idOf("One Eyed Willie")
+    f3.owned[own]=true
+    w3.bases[1].owner=C.player w3.bases[1].vacantUntil=nil w3.bases[1].tasks=nil
+    f3.stock[1]=1000
+    f3.cash=400
+    for _,family in ipairs(C.rivals) do f3.gangFunds[family]=0 end
+    f3.rng=10 -- premier tirage a 11 : branche attaque d'un front du joueur
+    F.daily(w3,C,f3,43200,{})
+    assert(next(f3.attacks)==nil and f3.stock[1]==1000 and f3.cash==400,"a protected player front must not be attacked")
+    -- Les gangs ne se prennent pas non plus les fronts proteges entre eux.
+    local w4=quietWorld(719)
+    local f4=w4.fronts
+    for _,family in ipairs(C.rivals) do f4.gangFunds[family]=0 end
+    local poor=C.rivals[2]
+    local a=idOf("Ledford Motorcycle Workshop")
+    local c=idOf("One Eyed Willie")
+    f4.estate[a]=poor f4.estate[c]=poor
+    w4.bases[1].owner=poor
+    f4.rng=20 -- premier tirage a 21 : branche gangs contre gangs
+    local events={}
+    F.daily(w4,C,f4,43200,events)
+    assert(f4.estate[a]==poor and f4.estate[c]==poor,"protected fronts must never change owner through an AI takeover")
+    for _,e in ipairs(events) do assert(not e.text:find("took ",1,true)) end
 end)
 
 test("Campaign validation covers gang estates, attacks, upgrades and funds",function()

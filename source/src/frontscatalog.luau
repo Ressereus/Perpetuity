@@ -484,4 +484,15 @@ return {
     {"Romeo Cole Restaurant Bar","Bar","Ocean Beach",2012.4,-86.2,3.5,400000},
     {"Muscle Sands","Gym","Ocean Beach",2016.3,403.8,4.8,600000},
     {"The Atoll","Bar","Washington Beach",2089.1,1151.6,7,400000},
+    -- Mod shops reels ajoutes le 2026-12-26 apres les 483 lignes ci-dessus :
+    -- les IDs 1..512 existants ne bougent pas. 8e champ false = achetable ;
+    -- 9e champ true = jamais attaquable ni reprenable (joueur ou gangs).
+    -- Rideout Customs et One-Eyed Willie utilisent les coordonnees de leurs
+    -- batiments repertories dans venues.luau / districts.luau. Whisler et
+    -- Ledford n'ont pas de coordonnees locales connues : positions provisoires
+    -- dans le secteur d'Ambrosia, a remplacer quand elles seront relevees.
+    {"Whisler Motorsport","Racing Mod Shop","Ambrosia",-2978.9,4638.7,25.7,560000,false,true},
+    {"Ledford Motorcycle Workshop","Chopper Mod Shop","Ambrosia",-2790.0,4550.0,23.0,560000,false,true},
+    {"One Eyed Willie","Off-Road Mod Shop","Millport",-1850.2,5649.4,28.7,560000,false,true},
+    {"Rideout Customs","Donk Mod Shop","Crosstown",-872.3,975.0,4.8,560000,false,true},
 }
